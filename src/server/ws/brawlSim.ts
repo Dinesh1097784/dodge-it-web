@@ -755,14 +755,59 @@ export class BrawlMatch {
       }
 
       const dT = dist2(bot.x, bot.z, targetX, targetZ);
-      if (dT > 0.8) {
+      if (dT > 2.2) {
         mx = (targetX - bot.x) / dT;
         mz = (targetZ - bot.z) / dT;
+      } else if (dT > 0.1) {
+        // Tangential strafe/orbit instead of jamming faces together!
+        const dirSide = bot.id.charCodeAt(bot.id.length - 1) % 2 === 0 ? 1 : -1;
+        mx = (-(targetZ - bot.z) / dT) * dirSide;
+        mz = ((targetX - bot.x) / dT) * dirSide;
       }
+
+      // Strong actor separation so bots NEVER clump together!
+      let sepX = 0;
+      let sepZ = 0;
+      for (const other of this.actors) {
+        if (other.id === bot.id || !other.alive || other.falling) continue;
+        const od = dist2(bot.x, bot.z, other.x, other.z);
+        if (od > 0.01 && od < 2.8) {
+          const push = (2.8 - od) / 2.8;
+          sepX += ((bot.x - other.x) / od) * push * 2.2;
+          sepZ += ((bot.z - other.z) / od) * push * 2.2;
+        }
+      }
+      // Keep out of the center boss body (r < 2.2)
+      if (rDist < 2.4 && rDist > 0.01) {
+        sepX += (bot.x / rDist) * 2.0;
+        sepZ += (bot.z / rDist) * 2.0;
+      }
+      mx += sepX;
+      mz += sepZ;
+
+      // Evade sweeping laser beams by jumping!
+      for (const bm of this.beams) {
+        if (bm.age < bm.warmup - 0.25) continue;
+        const bx = Math.cos(bm.angle);
+        const bz = Math.sin(bm.angle);
+        const proj = bot.x * bx + bot.z * bz;
+        if (proj > 1.2 && proj < bm.len) {
+          const perp = Math.abs(bot.x * -bz + bot.z * bx);
+          if (perp < 1.8 && bot.y <= 0.02 && this.rng() < prof.hazardAvoid) {
+            jump = true;
+          }
+        }
+      }
+
       if (avoidX !== 0 || avoidZ !== 0) {
         const al = Math.hypot(avoidX, avoidZ) || 1;
         mx = mx * 0.35 + (avoidX / al) * prof.hazardAvoid;
         mz = mz * 0.35 + (avoidZ / al) * prof.hazardAvoid;
+      }
+      const mLen = Math.hypot(mx, mz);
+      if (mLen > 1) {
+        mx /= mLen;
+        mz /= mLen;
       }
       if (this.bossEvent?.kind === 'fire_sweep' && bot.y <= 0.02 && this.rng() < 0.06) {
         jump = true;
