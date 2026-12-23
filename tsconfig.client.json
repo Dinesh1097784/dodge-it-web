@@ -1,0 +1,8 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "customConditions": ["browser"],
+    "types": ["node"]
+  },
+  "include": ["src/client/**/*.ts", "src/client/**/*.d.ts", "src/shared/**/*.ts"]
+}

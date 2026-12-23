@@ -1,0 +1,1023 @@
+/* ============================================================================
+   DODGE IT — Editorial Print Card ("Postcard") Brawl, Party Up, Map Vote &
+   Nine-Worlds Pixel Yggdrasil Skill Tree Styles
+   Inherits theme-matched --rc-* tokens from devvit-ui.css (.lb-card / .coop-card).
+   ============================================================================ */
+
+.brawl-user-btn {
+  cursor: pointer;
+  border: 1px solid rgba(34, 211, 238, 0.45);
+  transition: transform 0.12s ease, border-color 0.15s ease, background 0.15s ease;
+}
+.brawl-user-btn:hover {
+  border-color: rgba(34, 211, 238, 0.9);
+  transform: translateY(-1px);
+}
+
+/* Shared Editorial Modal Backdrop (matches #leaderboard-modal) */
+#auth-modal,
+#brawl-lobby-modal,
+#brawl-vote-modal,
+#brawl-end-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 55;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(9, 14, 26, 0.68);
+  backdrop-filter: blur(7px);
+  -webkit-backdrop-filter: blur(7px);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.22s ease;
+}
+
+#auth-modal.open,
+#brawl-lobby-modal.open,
+#brawl-vote-modal.open,
+#brawl-end-modal.open {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+/* Skill Tree is a dedicated FULL SCREEN (not a popup modal) */
+#brawl-skill-modal {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  z-index: 60;
+  padding: 0;
+  margin: 0;
+  background: #070a14;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  opacity: 0;
+  pointer-events: none;
+  overflow: hidden;
+  transition: opacity 0.16s ease;
+}
+#brawl-skill-modal.open {
+  opacity: 1;
+  pointer-events: auto;
+}
+body.skills-screen-active #start-overlay,
+body.skills-screen-active .hud,
+body.skills-screen-active #inspect-bar,
+body.skills-screen-active #live-board {
+  display: none !important;
+}
+
+/* Editorial Print Card Surface (exact match to .lb-card & .coop-card) */
+.brawl-card {
+  width: min(740px, 95vw);
+  max-height: min(90vh, 720px);
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  background: var(--rc-bg);
+  color: var(--rc-ink);
+  border: 2.5px solid var(--rc-border);
+  border-radius: 0;
+  padding: 20px 22px 18px;
+  box-shadow: 7px 7px 0 var(--rc-shadow);
+  font-family: 'IBM Plex Sans', sans-serif;
+  transform: translateY(12px);
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), background 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+}
+
+.open > .brawl-card {
+  transform: translateY(0);
+}
+
+.brawl-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 12px;
+  margin-bottom: 14px;
+  border-bottom: 2px solid var(--rc-border);
+}
+
+.brawl-kicker {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: var(--rc-muted);
+  text-transform: uppercase;
+  margin-bottom: 2px;
+}
+
+.brawl-title {
+  font-family: 'Bricolage Grotesque', sans-serif;
+  font-size: 25px;
+  font-weight: 800;
+  line-height: 1.05;
+  letter-spacing: -0.02em;
+  color: var(--rc-ink);
+  text-transform: uppercase;
+}
+
+.brawl-close-btn {
+  background: var(--rc-btn-bg);
+  border: 2px solid var(--rc-border);
+  border-radius: 0;
+  color: var(--rc-ink);
+  padding: 6px 14px;
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+  box-shadow: 2px 2px 0 var(--rc-shadow);
+  transition: transform 0.1s ease, background 0.15s ease;
+}
+.brawl-close-btn:hover {
+  background: var(--rc-score-bg);
+  color: var(--rc-score-ink);
+  transform: translate(-1px, -1px);
+}
+
+/* Auth Modal */
+.auth-card {
+  width: min(410px, 94vw);
+}
+.auth-copy {
+  font-size: 13px;
+  color: var(--rc-muted);
+  line-height: 1.45;
+}
+.auth-input {
+  width: 100%;
+  box-sizing: border-box;
+  margin-top: 10px;
+  padding: 11px 13px;
+  border-radius: 0;
+  border: 2px solid var(--rc-border);
+  background: var(--rc-btn-bg);
+  color: var(--rc-ink);
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 14px;
+  font-weight: 600;
+}
+.auth-input:focus {
+  outline: none;
+  box-shadow: 3px 3px 0 var(--rc-shadow);
+}
+.auth-err {
+  margin-top: 8px;
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 11px;
+  color: var(--rc-share-bg);
+  min-height: 16px;
+}
+
+/* Top nav Skills button */
+.btn-skills-accent {
+  border-color: rgba(250, 204, 21, 0.55) !important;
+  color: #fde047 !important;
+}
+.btn-skills-accent:hover {
+  background: rgba(250, 204, 21, 0.14) !important;
+}
+
+/* Brawl Lobby Mode Grid */
+.brawl-mode-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.brawl-mode-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  padding: 10px 11px;
+  border-radius: 0;
+  border: 2px solid var(--rc-border);
+  background: var(--rc-btn-bg);
+  color: var(--rc-ink);
+  cursor: pointer;
+  text-align: left;
+  transition: transform 0.1s ease, background 0.14s ease, color 0.14s ease;
+}
+.brawl-mode-btn:hover {
+  transform: translate(-1px, -1px);
+  box-shadow: 3px 3px 0 var(--rc-shadow);
+}
+.brawl-mode-btn.active {
+  background: var(--rc-score-bg);
+  color: var(--rc-score-ink);
+  box-shadow: 3px 3px 0 var(--rc-shadow);
+}
+.brawl-mode-btn.active .brawl-mode-sub {
+  color: var(--rc-score-ink);
+  opacity: 0.85;
+}
+.brawl-mode-btn.custom {
+  border-style: dashed;
+}
+.brawl-mode-title {
+  font-family: 'Bricolage Grotesque', sans-serif;
+  font-weight: 800;
+  font-size: 15px;
+  letter-spacing: -0.01em;
+}
+.brawl-mode-sub {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 10px;
+  color: var(--rc-muted);
+}
+
+/* Party Up & Sections (sharp print-card boxes) */
+.brawl-section {
+  background: var(--rc-btn-bg);
+  border: 2px solid var(--rc-border);
+  border-radius: 0;
+  padding: 12px 14px;
+  margin-bottom: 12px;
+}
+.brawl-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.brawl-section-label {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: var(--rc-ink);
+  text-transform: uppercase;
+}
+.party-slots {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+.party-slot {
+  border-radius: 0;
+  padding: 9px;
+  background: var(--rc-bg);
+  border: 2px solid var(--rc-border);
+  min-height: 60px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+.party-slot.empty {
+  border-style: dashed;
+  color: var(--rc-muted);
+  align-items: center;
+  justify-content: center;
+  font-size: 10px;
+  font-family: 'IBM Plex Mono', monospace;
+  font-weight: 600;
+}
+.party-slot-name {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--rc-ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.party-slot-badges {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+  margin-top: 6px;
+}
+.party-skill-chip {
+  font-size: 10px;
+  padding: 2px 5px;
+  border-radius: 0;
+  background: var(--rc-btn-bg);
+  border: 1.5px solid var(--rc-border);
+  color: var(--rc-ink);
+  font-family: 'IBM Plex Mono', monospace;
+  font-weight: 700;
+}
+
+.party-controls-row {
+  display: flex;
+  gap: 7px;
+  margin-top: 10px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.party-code-pill {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 4px 10px;
+  border-radius: 0;
+  background: var(--rc-stamp-bg);
+  border: 2px solid var(--rc-border);
+  color: var(--rc-stamp-ink);
+  letter-spacing: 0.06em;
+}
+.party-input {
+  width: 106px;
+  padding: 6px 9px;
+  border-radius: 0;
+  border: 2px solid var(--rc-border);
+  background: var(--rc-bg);
+  color: var(--rc-ink);
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 11.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+.party-input:focus {
+  outline: none;
+}
+.brawl-mini-btn {
+  padding: 6px 10px;
+  border-radius: 0;
+  border: 2px solid var(--rc-border);
+  background: var(--rc-bg);
+  color: var(--rc-ink);
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 10.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.brawl-mini-btn:hover {
+  background: var(--rc-score-bg);
+  color: var(--rc-score-ink);
+}
+
+.online-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.online-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 9px;
+  border-radius: 0;
+  background: var(--rc-bg);
+  border: 1.5px solid var(--rc-border);
+  color: var(--rc-ink);
+  font-size: 11px;
+  font-family: 'IBM Plex Mono', monospace;
+  font-weight: 600;
+}
+.online-dot {
+  width: 7px;
+  height: 7px;
+  background: #22c55e;
+  border: 1px solid var(--rc-border);
+}
+
+.brawl-queue-banner {
+  display: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 13px;
+  border-radius: 0;
+  background: var(--rc-stamp-bg);
+  border: 2px solid var(--rc-border);
+  color: var(--rc-stamp-ink);
+  margin-bottom: 12px;
+}
+.brawl-queue-banner.active {
+  display: flex;
+}
+.brawl-lobby-actions {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding-top: 8px;
+  border-top: 2px solid var(--rc-border);
+}
+.brawl-meta-note {
+  font-size: 10.5px;
+  color: var(--rc-muted);
+  font-family: 'IBM Plex Mono', monospace;
+  font-weight: 600;
+}
+.brawl-primary-btn {
+  padding: 10px 20px;
+  border-radius: 0;
+  border: 2px solid var(--rc-border);
+  background: var(--rc-retry-bg);
+  color: var(--rc-retry-ink);
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  cursor: pointer;
+  box-shadow: 3px 3px 0 var(--rc-shadow);
+  transition: transform 0.1s ease, filter 0.14s ease;
+}
+.brawl-primary-btn:hover:not(:disabled) {
+  transform: translate(-1px, -1px);
+  box-shadow: 4px 4px 0 var(--rc-shadow);
+}
+.brawl-primary-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  box-shadow: none;
+}
+
+.brawl-notice-bar {
+  display: none;
+  margin-bottom: 10px;
+  padding: 8px 12px;
+  border-radius: 0;
+  font-size: 11.5px;
+  font-family: 'IBM Plex Mono', monospace;
+  font-weight: 700;
+  background: var(--rc-share-bg);
+  border: 2px solid var(--rc-border);
+  color: var(--rc-share-ink);
+}
+.brawl-notice-bar.show {
+  display: block;
+}
+
+/* Map Voting Modal */
+.vote-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin: 10px 0 14px;
+}
+.vote-card {
+  position: relative;
+  border-radius: 0;
+  border: 2px solid var(--rc-border);
+  background: var(--rc-btn-bg);
+  padding: 12px 10px;
+  color: var(--rc-ink);
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  transition: transform 0.1s ease, box-shadow 0.12s ease;
+}
+.vote-card:hover {
+  transform: translate(-1px, -1px);
+  box-shadow: 4px 4px 0 var(--rc-shadow);
+}
+.vote-card.selected {
+  background: var(--rc-score-bg);
+  color: var(--rc-score-ink);
+  box-shadow: 4px 4px 0 var(--rc-shadow);
+}
+.vote-card.selected .vote-count-pill {
+  background: var(--rc-stamp-bg);
+  color: var(--rc-stamp-ink);
+}
+.vote-swatch {
+  width: 100%;
+  height: 52px;
+  border: 2px solid var(--rc-border);
+}
+.vote-theme-name {
+  font-family: 'Bricolage Grotesque', sans-serif;
+  font-weight: 800;
+  font-size: 17px;
+  letter-spacing: 0.02em;
+}
+.vote-count-pill {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 2px 9px;
+  border-radius: 0;
+  background: var(--rc-bg);
+  border: 1.5px solid var(--rc-border);
+  color: var(--rc-ink);
+}
+
+/* ============================================================================
+   Full-Screen Pixel-Art Yggdrasil Skill Tree + Editorial Postcard Inspector
+   ============================================================================ */
+#ygg-stage-wrap {
+  position: relative;
+  width: 100vw;
+  height: 100vh;
+  overflow: hidden;
+  background: inherit;
+}
+
+#ygg-stage {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1200px;
+  height: 760px;
+  transform-origin: 0 0;
+  overflow: hidden;
+}
+
+#ygg-scene,
+#ygg-ui {
+  position: absolute;
+  inset: 0;
+}
+
+#ygg-scene canvas {
+  display: block;
+  width: 1200px !important;
+  height: 762px !important;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+.ygg-ui-root {
+  position: relative;
+  width: 1200px;
+  height: 760px;
+  overflow: hidden;
+  color: #eef3ff;
+  font-family: 'IBM Plex Mono', 'Bricolage Grotesque', monospace;
+}
+
+.ygg-ui-title {
+  position: absolute;
+  left: 34px;
+  top: 26px;
+  margin: 0;
+  font-family: 'Bricolage Grotesque', 'IBM Plex Mono', sans-serif;
+  font-size: 42px;
+  font-weight: 800;
+  line-height: 1;
+  color: #eef3ff;
+  text-shadow: 4px 4px 0 rgba(0, 0, 0, 0.72);
+  letter-spacing: -0.02em;
+}
+
+/* Matching Editorial Postcard LEAVE button */
+.ygg-leave-btn {
+  position: absolute;
+  right: 26px;
+  top: 24px;
+  min-height: 44px;
+  padding: 0 20px;
+  background: var(--rc-bg);
+  color: var(--rc-ink);
+  border: 2.5px solid var(--rc-border);
+  border-radius: 0;
+  box-shadow: 4px 4px 0 var(--rc-shadow);
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: transform 0.1s ease, background 0.15s ease, color 0.15s ease;
+}
+.ygg-leave-btn:hover {
+  background: var(--rc-score-bg);
+  color: var(--rc-score-ink);
+  transform: translate(-1px, -1px);
+}
+
+.ygg-node-wrap {
+  position: absolute;
+  width: 140px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  pointer-events: none;
+}
+
+.ygg-node-btn {
+  pointer-events: auto;
+  width: 76px;
+  height: 76px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  padding: 0;
+}
+.ygg-node-btn:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 2px;
+}
+
+.ygg-node-tag {
+  white-space: nowrap;
+  padding: 3px 10px;
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 14px;
+  font-weight: 700;
+  background: #10152bee;
+  color: #eef3ff;
+  border: 3px solid #66708f;
+  box-shadow: 3px 3px 0 rgba(0, 0, 0, 0.55);
+  letter-spacing: 0.02em;
+}
+.ygg-node-tag.owned {
+  border-color: #5cc8f2;
+}
+.ygg-node-tag.equipped {
+  border-color: #f4cf55;
+}
+.ygg-node-tag.selected {
+  border-color: #ffffff;
+}
+
+/* True Editorial Print Card ("Postcard") — Clear Right Column, Zero Tree Overlap */
+.ygg-detail-card {
+  position: absolute;
+  right: 26px;
+  top: 162px;
+  width: 300px;
+  box-sizing: border-box;
+  padding: 20px;
+  background: var(--rc-bg);
+  color: var(--rc-ink);
+  border: 2.5px solid var(--rc-border);
+  border-radius: 0;
+  box-shadow: 7px 7px 0 var(--rc-shadow);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  font-family: 'IBM Plex Sans', sans-serif;
+}
+
+.ygg-pc-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  padding-bottom: 12px;
+  border-bottom: 2px solid var(--rc-border);
+}
+
+.ygg-detail-title {
+  margin: 0;
+  font-family: 'Bricolage Grotesque', sans-serif;
+  font-size: 27px;
+  font-weight: 800;
+  line-height: 1.05;
+  letter-spacing: -0.02em;
+  color: var(--rc-ink);
+}
+
+.ygg-pc-stamp {
+  flex-shrink: 0;
+  padding: 3px 8px;
+  background: var(--rc-stamp-bg);
+  color: var(--rc-stamp-ink);
+  border: 2px solid var(--rc-border);
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.ygg-detail-desc {
+  margin: 0;
+  font-family: 'IBM Plex Sans', sans-serif;
+  font-size: 13.5px;
+  line-height: 1.48;
+  color: var(--rc-ink);
+}
+
+.ygg-pc-stats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.ygg-pc-stat {
+  background: var(--rc-btn-bg);
+  border: 1.5px solid var(--rc-border);
+  padding: 8px 10px;
+}
+
+.ygg-pc-stat-lbl {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: var(--rc-muted);
+  text-transform: uppercase;
+  margin-bottom: 2px;
+}
+
+.ygg-pc-stat-val {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--rc-ink);
+}
+
+.ygg-detail-req {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 7px 10px;
+  background: var(--rc-share-bg);
+  color: var(--rc-share-ink);
+  border: 2px solid var(--rc-border);
+}
+
+.ygg-gold-btn {
+  min-height: 46px;
+  width: 100%;
+  border: 2px solid var(--rc-border);
+  border-radius: 0;
+  background: var(--rc-retry-bg);
+  color: var(--rc-retry-ink);
+  box-shadow: 4px 4px 0 var(--rc-shadow);
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: transform 0.1s ease;
+}
+.ygg-gold-btn:hover:not(:disabled) {
+  transform: translate(-1px, -1px);
+  box-shadow: 5px 5px 0 var(--rc-shadow);
+}
+.ygg-gold-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  box-shadow: none;
+}
+
+.ygg-slot-heading {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  color: var(--rc-muted);
+  text-transform: uppercase;
+  margin-bottom: -6px;
+}
+
+.ygg-slot-picker {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.ygg-slot-btn {
+  min-height: 42px;
+  padding: 4px 2px;
+  border: 2px solid var(--rc-border);
+  border-radius: 0;
+  background: var(--rc-btn-bg);
+  color: var(--rc-ink);
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  transition: transform 0.1s ease, background 0.14s ease, color 0.14s ease;
+}
+.ygg-slot-btn:hover {
+  transform: translate(-1px, -1px);
+  box-shadow: 3px 3px 0 var(--rc-shadow);
+}
+.ygg-slot-btn.active {
+  background: var(--rc-score-bg);
+  color: var(--rc-score-ink);
+  box-shadow: 3px 3px 0 var(--rc-shadow);
+}
+
+.ygg-unequip-btn {
+  min-height: 38px;
+  width: 100%;
+  border: 2px solid var(--rc-border);
+  border-radius: 0;
+  background: var(--rc-btn-bg);
+  color: var(--rc-ink);
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+.ygg-unequip-btn:hover {
+  background: var(--rc-share-bg);
+  color: var(--rc-share-ink);
+}
+
+/* ============================================================================
+   Live 2:30 Brawl HUD (visible only when body.brawl-active is set)
+   ============================================================================ */
+#brawl-hud {
+  position: fixed;
+  inset: 0;
+  z-index: 25;
+  pointer-events: none;
+  display: none;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 14px 18px;
+}
+body.brawl-active #brawl-hud {
+  display: flex;
+}
+body.brawl-active .hud,
+body.brawl-active #start-overlay,
+body.brawl-active #inspect-bar,
+body.brawl-active #live-board,
+body.brawl-active #mobile-dash-btn,
+body.brawl-active #intro-banner,
+body.brawl-active #streak-banner {
+  display: none !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+.brawl-hud-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+}
+.brawl-hud-pill {
+  background: rgba(11, 17, 32, 0.86);
+  border: 2px solid rgba(148, 163, 184, 0.35);
+  border-radius: 0;
+  padding: 7px 12px;
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 12px;
+  font-weight: 700;
+  color: #f8fafc;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.brawl-timer-center {
+  text-align: center;
+  background: rgba(11, 17, 32, 0.88);
+  border: 2px solid rgba(148, 163, 184, 0.4);
+  border-radius: 0;
+  padding: 6px 18px;
+}
+.brawl-timer-val {
+  font-family: 'Bricolage Grotesque', sans-serif;
+  font-size: 28px;
+  font-weight: 800;
+  line-height: 1;
+  color: #f8fafc;
+}
+.brawl-timer-val.sudden {
+  color: #fb7185;
+}
+.brawl-ring-tag {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 10px;
+  font-weight: 700;
+  color: #facc15;
+  margin-top: 2px;
+}
+
+.brawl-boss-banner {
+  display: none;
+  margin: 8px auto 0;
+  padding: 7px 18px;
+  border-radius: 0;
+  background: rgba(220, 38, 38, 0.94);
+  border: 2px solid #fde047;
+  color: #fff;
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+.brawl-boss-banner.show {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.brawl-hud-bottom {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+}
+.brawl-loadout-bar {
+  display: flex;
+  gap: 8px;
+  align-items: flex-end;
+  margin: 0 auto;
+}
+.brawl-slot {
+  min-width: 78px;
+  background: rgba(11, 17, 32, 0.9);
+  border: 2px solid rgba(148, 163, 184, 0.42);
+  border-radius: 0;
+  padding: 7px 9px;
+  text-align: center;
+  color: #f8fafc;
+  font-family: 'IBM Plex Mono', monospace;
+  position: relative;
+  overflow: hidden;
+}
+.brawl-slot.weapon {
+  border-color: rgba(250, 204, 21, 0.72);
+}
+.brawl-slot.primed {
+  border-color: #fde047;
+  box-shadow: 0 0 18px rgba(253, 224, 71, 0.65);
+  background: rgba(113, 63, 18, 0.92);
+}
+.brawl-slot.cooldown {
+  opacity: 0.62;
+}
+.brawl-slot-key {
+  font-size: 10px;
+  color: #94a3b8;
+  font-weight: 700;
+}
+.brawl-slot-ico {
+  font-size: 20px;
+  line-height: 1.15;
+}
+.brawl-slot-lbl {
+  font-size: 10px;
+  font-weight: 700;
+}
+.brawl-slot-fill {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 4px;
+  background: #fde047;
+  transition: width 0.06s linear;
+}
+.brawl-exit-btn {
+  pointer-events: auto;
+  background: rgba(15, 23, 42, 0.88);
+  border: 2px solid rgba(148, 163, 184, 0.45);
+  color: #f8fafc;
+  border-radius: 0;
+  padding: 7px 12px;
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+/* Brawl End Scoreboard Rows */
+.brawl-end-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 10px 0 14px;
+}
+.brawl-end-row {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr) 72px 58px 66px 56px;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 11px;
+  border-radius: 0;
+  background: var(--rc-btn-bg);
+  border: 2px solid var(--rc-border);
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 11.5px;
+  color: var(--rc-ink);
+}
+.brawl-end-row.win {
+  background: var(--rc-stamp-bg);
+  color: var(--rc-stamp-ink);
+}
+
+@media (max-width: 780px) {
+  .ygg-card-body {
+    grid-template-columns: 1fr;
+  }
+  .party-slots {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .vote-grid {
+    grid-template-columns: 1fr;
+  }
+}

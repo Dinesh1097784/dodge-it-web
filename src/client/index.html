@@ -1,0 +1,610 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>DODGE IT — Daily 45s Boss Gauntlet</title>
+</head>
+<body>
+  <div id="canvas-container"></div>
+  <div id="world-labels"></div>
+  <div id="danger-vignette"></div>
+  <div id="hit-vignette"></div>
+  <div id="intro-banner">READY</div>
+  <div id="pause-overlay">
+    <div class="pause-card">
+      <div class="pause-title">PAUSED</div>
+      <div class="pause-sub">PRESS P TO RESUME</div>
+    </div>
+  </div>
+  <canvas id="fx-canvas"></canvas>
+  <div id="streak-banner">
+    <div class="sb-word" id="sb-word">SWEET!</div>
+    <div class="sb-sub" id="sb-sub">3x STREAK · +150</div>
+  </div>
+
+  <!-- Viewport-Fit HUD -->
+  <div class="hud">
+    <div class="hud-top-wrap">
+      <div class="hud-top">
+        <div class="hud-left">
+          <div class="pill" title="Shields">
+            <div class="shield-pips" id="shield-pips">
+              <div class="shield-pip"></div>
+              <div class="shield-pip"></div>
+              <div class="shield-pip"></div>
+            </div>
+          </div>
+          <div class="pill">SCORE <span class="val-cyan" id="hud-score">0</span></div>
+          <div class="pill">GRAZE <span class="val-gold" id="hud-graze">0</span></div>
+          <div class="pill">KO <span class="val-coral" id="hud-ko">0</span></div>
+        </div>
+
+        <div class="hud-center-wrap" style="display:flex;flex-direction:column;align-items:center;">
+          <div class="hud-center">
+            <div class="timer-row">
+              <div class="timer-val" id="timer-val">45.0s</div>
+              <div class="pace-pill" id="pace-pill">1.0x</div>
+            </div>
+            <div class="phase-tag" id="phase-tag">PHASE 1 · FLOW</div>
+            <div class="boss-bar-wrap">
+              <div class="boss-bar-fill" id="boss-hp-fill"></div>
+            </div>
+          </div>
+          <div id="ring-alert">OUTER RING COLLAPSING</div>
+        </div>
+
+        <div class="hud-right">
+          <div class="hud-right-row">
+            <div class="pill" id="hud-alive-pill">ALIVE <span class="val-cyan" id="hud-alive">5/5</span></div>
+            <button class="icon-btn" id="btn-hud-fullscreen" title="Full Screen" aria-label="Full Screen">
+              <svg id="ico-fs-enter" viewBox="0 0 24 24"><path d="M8 3H4v4M16 3h4v4M8 21H4v-4M16 21h4v-4"/></svg>
+              <svg id="ico-fs-exit" style="display:none" viewBox="0 0 24 24"><path d="M4 8h4V4M20 8h-4V4M4 16h4v4M20 16h-4v4"/></svg>
+            </button>
+            <button class="icon-btn" id="btn-mute" title="Toggle Sound">
+              <svg id="ico-on" viewBox="0 0 24 24"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+              <svg id="ico-off" style="display:none" viewBox="0 0 24 24"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>
+            </button>
+          </div>
+        </div>
+      </div>
+      <div id="live-board" aria-label="Live Daily Top 5"></div>
+    </div>
+  </div>
+
+  <button id="mobile-dash-btn">DASH</button>
+
+  <!-- 2-Stage Homescreen: Hero Showcase -> Rotate/Zoom-Out Full-Map Setup -->
+  <div id="start-overlay">
+    <div class="start-topbar">
+      <div class="start-brand">
+        <div class="start-badge" id="start-badge">DAILY #42 · SLATE BOSS</div>
+        <div class="start-title">DODGE <span style="color:var(--coral)">IT</span></div>
+        <div id="start-daily-meta">
+          <div class="daily-meta-row">
+            <span class="daily-meta-pill" id="daily-theme-pill">THEME <span class="meta-accent">SLATE</span></span>
+            <span class="daily-meta-pill guest-pill" id="daily-user-pill">Log in to save your score</span>
+          </div>
+          <span class="daily-meta-pill winner-pill is-hidden" id="daily-winner-pill"></span>
+          <span class="daily-meta-pill daily-status-pill" id="daily-mode-status-pill">CURRENTLY PLAYING FOR DAILY POINTS</span>
+        </div>
+      </div>
+      <div class="start-top-actions">
+        <button class="top-nav-btn setup-only" id="btn-setup-back">MENU</button>
+        <button class="top-nav-btn btn-expand-accent" id="btn-fullscreen" title="Full Screen" aria-label="Full Screen">
+          <svg id="ico-menu-fs-enter" viewBox="0 0 24 24"><path d="M8 3H4v4M16 3h4v4M8 21H4v-4M16 21h4v-4"/></svg>
+          <svg id="ico-menu-fs-exit" style="display:none" viewBox="0 0 24 24"><path d="M4 8h4V4M20 8h-4V4M4 16h4v4M20 16h-4v4"/></svg>
+        </button>
+        <button class="top-nav-btn btn-skills-accent" id="btn-skills" type="button">SKILLS</button>
+        <button class="top-nav-btn" id="btn-leaderboard">LEADERBOARD</button>
+        <button class="top-nav-btn" id="btn-inspect">INSPECT ARENAS</button>
+        <button class="top-nav-btn" id="btn-tutorial">HOW TO PLAY</button>
+      </div>
+    </div>
+
+    <div class="modes-rail setup-only" aria-label="Game Modes">
+      <div class="start-themes-label">GAME MODE:</div>
+      <div class="modes-rail-bar">
+        <button class="mode-rail-btn active" id="btn-mode-solo" type="button">SOLO · DAILY</button>
+        <button class="mode-rail-btn btn-coop" id="btn-brawl" type="button">MULTIPLAYER BRAWL</button>
+      </div>
+    </div>
+
+    <div class="start-bottom-dock">
+      <div class="setup-top-row setup-only">
+        <div class="setup-mem-col setup-mem-left" id="start-mem-left"></div>
+        <button class="btn-play" id="btn-start-run">START RUN</button>
+        <div class="setup-mem-col setup-mem-right" id="start-mem-right"></div>
+      </div>
+
+      <div class="start-theme-bar setup-only" id="start-theme-bar">
+        <button class="theme-btn active" data-theme="slate">Slate</button>
+        <button class="theme-btn" data-theme="forest">Forest</button>
+        <button class="theme-btn" data-theme="sunset">Sunset</button>
+        <button class="theme-btn" data-theme="office">Office</button>
+        <button class="theme-btn" data-theme="city">City</button>
+      </div>
+
+      <div class="diff-split-row setup-only">
+        <div class="diff-group">
+          <span class="start-themes-label">GAME:</span>
+          <div class="bot-level-bar" id="game-level-bar">
+            <button class="game-lvl-btn" data-game-level="easy">Easy</button>
+            <button class="game-lvl-btn active" data-game-level="medium">Medium</button>
+            <button class="game-lvl-btn" data-game-level="hard">Hard</button>
+          </div>
+        </div>
+        <div class="diff-group">
+          <span class="start-themes-label">BOTS:</span>
+          <div class="bot-level-bar" id="bot-level-bar">
+            <button class="bot-lvl-btn" data-level="easy">Easy</button>
+            <button class="bot-lvl-btn active" data-level="medium">Medium</button>
+            <button class="bot-lvl-btn" data-level="hard">Hard</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="levels-rail setup-only">
+        <div class="start-themes-label" id="arena-level-label">ARENA LEVEL (TOTAL ×1.00):</div>
+        <div class="arena-level-bar" id="arena-level-bar">
+          <button class="arena-lvl-btn active" data-arena-level="1">Lv 1 · 1.0x</button>
+          <button class="arena-lvl-btn locked" data-arena-level="2" disabled>🔒 2 · 1.2x</button>
+          <button class="arena-lvl-btn locked" data-arena-level="3" disabled>🔒 3 · 1.4x</button>
+          <button class="arena-lvl-btn locked" data-arena-level="4" disabled>🔒 4 · 1.6x</button>
+          <button class="arena-lvl-btn locked" data-arena-level="5" disabled>🔒 5 · 2.0x</button>
+        </div>
+      </div>
+
+      <button class="btn-play hero-only" id="btn-play">PLAY DAILY #42</button>
+      <div class="start-hint">WASD / ARROWS TO MOVE · SPACE TO DASH · P TO PAUSE</div>
+    </div>
+  </div>
+
+  <!-- Unobstructed Full-Screen Arena Preset Inspector -->
+  <div id="inspect-bar">
+    <button class="btn-secondary" id="btn-inspect-back" style="padding:6px 14px;font-size:11px;border-radius:8px;font-weight:700;letter-spacing:0.08em;">BACK</button>
+    <button class="theme-btn active" data-theme="slate">Slate</button>
+    <button class="theme-btn" data-theme="forest">Forest</button>
+    <button class="theme-btn" data-theme="sunset">Sunset</button>
+    <button class="theme-btn" data-theme="office">Office</button>
+    <button class="theme-btn" data-theme="city">City</button>
+  </div>
+
+  <!-- End Card -->
+  <div id="end-modal" inert>
+    <div class="end-card">
+      <div class="end-header">
+        <div>
+          <div class="end-kicker" id="end-kicker">DODGE IT / DAILY #42</div>
+          <div class="end-title" id="end-title">Gauntlet<br>cleared</div>
+        </div>
+        <div class="rank-badge rank-splus" id="rank-badge">
+          <div class="rank-letter" id="rank-letter">S+</div>
+        </div>
+      </div>
+
+      <div class="stats-grid">
+        <div class="stat-box">
+          <div class="stat-val" id="end-time">45.0s</div>
+          <div class="stat-lbl">Survived</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-val" id="end-grazes">0</div>
+          <div class="stat-lbl">Grazes</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-val" id="end-ringouts">0</div>
+          <div class="stat-lbl">Ring-Outs</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-val" id="end-score">0</div>
+          <div class="stat-lbl">Score</div>
+        </div>
+      </div>
+
+      <div id="end-server-meta" class="is-hidden"></div>
+
+      <div class="heatmap-row">
+        <canvas id="heatmap-canvas" width="184" height="184"></canvas>
+        <div class="heatmap-info">
+          <div class="heatmap-title">Where everyone fell</div>
+          <div class="heatmap-desc">Red marks where players and rivals went over the edge across the 4 collapsing rings.</div>
+        </div>
+      </div>
+
+      <div class="end-actions">
+        <button class="btn-next-level" id="btn-next-level" style="display:none">Next Level</button>
+        <button class="btn-share" id="btn-share">Share score card</button>
+        <button class="btn-secondary btn-leaderboard-end" id="btn-end-leaderboard">Leaderboard</button>
+        <button class="btn-secondary" id="btn-menu"><span>Menu</span><kbd class="end-kbd">ESC</kbd></button>
+        <button class="btn-primary" id="btn-retry"><span>Retry</span><kbd class="end-kbd">SPACE</kbd></button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Full Leaderboard Modal -->
+  <div id="leaderboard-modal" inert>
+    <div class="lb-card">
+      <div class="lb-header">
+        <div>
+          <div class="lb-title">LEADERBOARD</div>
+          <div class="lb-subtitle" id="lb-subtitle">DAILY #1 · SLATE</div>
+        </div>
+        <button class="lb-close-btn" id="btn-lb-close">CLOSE</button>
+      </div>
+
+      <div class="lb-tabs" id="lb-tabs">
+        <button class="lb-tab" data-scope="easy">Easy</button>
+        <button class="lb-tab active" data-scope="medium">Medium</button>
+        <button class="lb-tab" data-scope="hard">Hard</button>
+        <button class="lb-tab" data-scope="career">Career</button>
+      </div>
+
+      <div class="lb-status-row">
+        <span id="lb-total-players">0 players</span>
+        <span class="lb-live-dot" id="lb-live-dot">Syncing</span>
+      </div>
+
+      <div class="lb-list" id="lb-list"></div>
+      <div class="lb-pinned-you" id="lb-pinned-you"></div>
+    </div>
+  </div>
+
+  <!-- Pre-Game Tutorial Modal -->
+  <div id="tutorial-modal" inert>
+    <div class="tut-card">
+      <div class="tut-visual cols-1" id="tut-visual"></div>
+      <div class="tut-body">
+        <div class="tut-kicker" id="tut-kicker">1 / 5</div>
+        <div class="tut-title" id="tut-title">Move &amp; Dash</div>
+        <div class="tut-desc" id="tut-desc"></div>
+        <div class="tut-footer">
+          <div class="tut-dots" id="tut-dots"></div>
+          <div class="tut-actions">
+            <button class="tut-btn-skip" id="btn-tut-prev">Back</button>
+            <button class="tut-btn-next" id="btn-tut-next">Next</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Co-op Multiplayer Modal -->
+  <div id="coop-modal" inert>
+    <div class="coop-card">
+      <div class="coop-header">
+        <div>
+          <div class="coop-kicker">DODGE IT · CO-OP</div>
+          <div class="coop-title" id="coop-modal-title">CO-OP MULTIPLAYER</div>
+        </div>
+        <button class="lb-close-btn" id="coop-btn-close">CLOSE</button>
+      </div>
+
+      <div id="coop-notice" class="coop-notice"></div>
+
+      <!-- View 1: Co-op Menu -->
+      <div class="coop-view active" data-coop-view="menu">
+        <div id="coop-guest-gate" class="coop-guest-gate" style="display:none;">
+          Log in to Reddit to play Co-op (create or join multiplayer rooms).
+        </div>
+        <div id="coop-menu-actions" class="coop-menu-grid">
+          <button class="coop-menu-btn is-primary" id="coop-go-create">
+            <span class="coop-menu-btn-title">CREATE ROOM</span>
+            <span class="coop-menu-btn-sub">Host a public or private arena with up to 10 players + bots</span>
+          </button>
+          <button class="coop-menu-btn" id="coop-go-join">
+            <span class="coop-menu-btn-title">JOIN ROOM</span>
+            <span class="coop-menu-btn-sub">Browse open public rooms or enter a private Room Key</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- View 2: Create Room -->
+      <div class="coop-view" data-coop-view="create">
+        <div class="coop-form">
+          <div class="coop-field">
+            <div class="coop-field-label">BOSS / THEME</div>
+            <div class="coop-pill-row">
+              <button class="coop-pill active" data-coop-theme="slate">Slate</button>
+              <button class="coop-pill" data-coop-theme="forest">Forest</button>
+              <button class="coop-pill" data-coop-theme="sunset">Sunset</button>
+              <button class="coop-pill" data-coop-theme="office">Office</button>
+              <button class="coop-pill" data-coop-theme="city">City</button>
+            </div>
+          </div>
+
+          <div class="coop-field">
+            <div class="coop-field-label">ARENA LEVEL (ALL UNLOCKED)</div>
+            <div class="coop-pill-row">
+              <button class="coop-pill active" data-coop-arena="1">Lv 1 · 1.0x</button>
+              <button class="coop-pill" data-coop-arena="2">Lv 2 · 1.2x</button>
+              <button class="coop-pill" data-coop-arena="3">Lv 3 · 1.4x</button>
+              <button class="coop-pill" data-coop-arena="4">Lv 4 · 1.6x</button>
+              <button class="coop-pill" data-coop-arena="5">Lv 5 · 2.0x</button>
+            </div>
+          </div>
+
+          <div class="coop-field-row">
+            <div class="coop-field">
+              <div class="coop-field-label">GAME DIFFICULTY</div>
+              <div class="coop-pill-row">
+                <button class="coop-pill" data-coop-tier="easy">Easy</button>
+                <button class="coop-pill active" data-coop-tier="medium">Medium</button>
+                <button class="coop-pill" data-coop-tier="hard">Hard</button>
+              </div>
+            </div>
+            <div class="coop-field">
+              <div class="coop-field-label">VISIBILITY</div>
+              <div class="coop-pill-row">
+                <button class="coop-pill active" data-coop-vis="public">Public</button>
+                <button class="coop-pill" data-coop-vis="private">Private</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="coop-field-row">
+            <div class="coop-field">
+              <div class="coop-field-label">MAX PLAYERS</div>
+              <div class="coop-stepper">
+                <button class="coop-step-btn" id="coop-players-minus">-</button>
+                <span class="coop-step-val" id="coop-max-players-val">4</span>
+                <button class="coop-step-btn" id="coop-players-plus">+</button>
+              </div>
+            </div>
+            <div class="coop-field">
+              <div class="coop-field-label">BOTS &amp; COUNT</div>
+              <div class="coop-stepper">
+                <button class="coop-pill active" id="coop-bots-toggle">ON</button>
+                <button class="coop-step-btn" id="coop-bot-minus">-</button>
+                <span class="coop-step-val" id="coop-bot-count-val">4</span>
+                <button class="coop-step-btn" id="coop-bot-plus">+</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="coop-field">
+            <div class="coop-field-label">BOT DIFFICULTY</div>
+            <div class="coop-pill-row">
+              <button class="coop-pill" data-coop-bot-lvl="easy">Easy</button>
+              <button class="coop-pill active" data-coop-bot-lvl="medium">Medium</button>
+              <button class="coop-pill" data-coop-bot-lvl="hard">Hard</button>
+            </div>
+          </div>
+
+          <div class="coop-cap-banner" id="coop-cap-summary">TOTAL ENTITIES: 4 HUMANS + 4 BOTS = 8 / 10</div>
+
+          <div class="coop-footer-actions">
+            <button class="btn-secondary" id="coop-create-back">BACK</button>
+            <button class="btn-primary" id="coop-btn-create-submit" data-coop-action>CREATE ROOM</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- View 3: Join Room -->
+      <div class="coop-view" data-coop-view="join">
+        <div class="coop-join-private">
+          <div class="coop-field-label">JOIN PRIVATE ROOM (ENTER KEY)</div>
+          <div class="coop-code-row">
+            <input type="text" id="coop-join-code-input" class="coop-code-input" maxlength="6" placeholder="ROOM KEY (E.G. K7M2XP)" autocomplete="off" />
+            <button class="btn-primary coop-code-join-btn" id="coop-btn-join-code" data-coop-action>JOIN KEY</button>
+          </div>
+        </div>
+
+        <div class="coop-public-head">
+          <div class="coop-field-label">OPEN PUBLIC ROOMS</div>
+          <button class="lb-close-btn" id="coop-btn-refresh-public">REFRESH</button>
+        </div>
+        <div class="coop-public-list" id="coop-public-list"></div>
+
+        <div class="coop-footer-actions" style="margin-top:10px;">
+          <button class="btn-secondary" id="coop-join-back">BACK</button>
+        </div>
+      </div>
+
+      <!-- View 4: Room Lobby -->
+      <div class="coop-view" data-coop-view="lobby">
+        <div class="coop-lobby-meta" id="coop-lobby-meta"></div>
+
+        <div class="coop-private-share" id="coop-private-share" style="display:none;">
+          <div class="coop-share-row">
+            <span class="coop-share-lbl">ROOM KEY</span>
+            <strong class="coop-share-key" id="coop-room-key-val">------</strong>
+            <button class="coop-copy-btn" id="coop-copy-key-btn">COPY KEY</button>
+          </div>
+        </div>
+
+        <div class="coop-field-label" id="coop-players-header">PLAYERS (1 / 4)</div>
+        <div class="coop-players-list" id="coop-players-list"></div>
+
+        <div class="coop-guest-wait" id="coop-guest-wait" style="display:none;">
+          Waiting for host to start the match...
+        </div>
+
+        <div class="coop-footer-actions">
+          <button class="btn-secondary" id="coop-btn-leave-room" data-coop-action>LEAVE ROOM</button>
+          <button class="btn-secondary" id="coop-btn-edit-settings" data-coop-action style="display:none;">EDIT SETTINGS</button>
+          <button class="btn-primary" id="coop-btn-start-match" data-coop-action>START MATCH</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Co-op End-of-Run Scoreboard Modal -->
+  <div id="coop-end-modal" inert>
+    <div class="coop-card coop-end-card">
+      <div class="coop-kicker" id="coop-end-kicker">DODGE IT · CO-OP</div>
+      <div class="coop-end-title" id="coop-end-title">CO-OP VICTORY</div>
+      <div class="coop-end-note">Co-op matches do not count toward Daily Boards, Career Score, streaks, or solo unlocks.</div>
+      <div class="coop-end-rows" id="coop-end-rows"></div>
+      <div class="coop-guest-wait" id="coop-end-wait-note" style="display:none;">Waiting for host to return to lobby...</div>
+      <div class="coop-footer-actions">
+        <button class="btn-secondary" id="coop-end-leave-btn">LEAVE ROOM</button>
+        <button class="btn-primary" id="coop-end-lobby-btn">BACK TO LOBBY</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast">Copied to clipboard!</div>
+
+  <!-- Dedicated 3D Brawl Renderer Container (Solo/Daily engine stays 100% untouched) -->
+  <div id="brawl-canvas-container" style="display:none;position:fixed;inset:0;z-index:20;"></div>
+
+  <!-- Live 2:30 Brawl HUD -->
+  <div id="brawl-hud" aria-label="Brawl HUD">
+    <div>
+      <div class="brawl-hud-top">
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <div class="brawl-hud-pill" id="brawl-stocks-pill">LIVES ♥♥♥</div>
+          <div class="brawl-hud-pill" id="brawl-score-pill">KO 0 · PTS 0</div>
+          <div class="brawl-hud-pill" id="brawl-buff-pill" style="display:none;border-color:#facc15;color:#fde047;"></div>
+        </div>
+        <div class="brawl-timer-center">
+          <div class="brawl-timer-val" id="brawl-timer-val">2:30</div>
+          <div class="brawl-ring-tag" id="brawl-ring-tag">OUTER RING IN 45s</div>
+        </div>
+        <button type="button" class="brawl-exit-btn" id="brawl-hud-exit">EXIT MATCH</button>
+      </div>
+      <div style="text-align:center;">
+        <div class="brawl-boss-banner" id="brawl-boss-banner"></div>
+      </div>
+    </div>
+    <div class="brawl-hud-bottom">
+      <div class="brawl-hud-pill" style="font-size:10px;opacity:0.85;">Q DASH · SPACE JUMP · E/LMB FIRE · 1/2/3 SKILLS</div>
+      <div class="brawl-loadout-bar" id="brawl-loadout-bar"></div>
+      <div style="width:120px;"></div>
+    </div>
+  </div>
+
+  <!-- Username Sign-In Modal -->
+  <div id="auth-modal" inert>
+    <div class="brawl-card auth-card">
+      <div class="brawl-card-head">
+        <div>
+          <div class="brawl-kicker">STANDALONE WEB ACCOUNT</div>
+          <div class="brawl-title">PICK USERNAME</div>
+        </div>
+        <button type="button" class="brawl-close-btn" id="auth-close-btn">CLOSE</button>
+      </div>
+      <div style="font-size:13px;" class="auth-copy">Enter a handle to save scores, unlock skills, party up, and join Brawl queues.</div>
+      <form id="auth-form">
+        <input id="auth-username-input" class="auth-input" type="text" maxlength="20" placeholder="e.g. SkyDodger" autocomplete="username" />
+        <div class="auth-err" id="auth-err"></div>
+        <div style="display:flex;justify-content:flex-end;margin-top:10px;">
+          <button type="submit" class="brawl-primary-btn">SAVE &amp; PLAY</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Multiplayer Brawl Lobby & Party Up Dock -->
+  <div id="brawl-lobby-modal" inert>
+    <div class="brawl-card">
+      <div class="brawl-card-head">
+        <div>
+          <div class="brawl-kicker">2:30 ARENA BRAWL · WEAPONS &amp; SKILLS</div>
+          <div class="brawl-title">MULTIPLAYER BRAWL</div>
+        </div>
+        <button type="button" class="brawl-close-btn" id="brawl-lobby-close">CLOSE</button>
+      </div>
+
+      <div id="brawl-notice-bar" class="brawl-notice-bar"></div>
+
+      <div class="brawl-mode-grid">
+        <button type="button" class="brawl-mode-btn active" data-brawl-mode="solos">
+          <span class="brawl-mode-title">SOLOS</span>
+          <span class="brawl-mode-sub">8-player FFA</span>
+        </button>
+        <button type="button" class="brawl-mode-btn" data-brawl-mode="duos">
+          <span class="brawl-mode-title">DUOS</span>
+          <span class="brawl-mode-sub">4 teams of 2</span>
+        </button>
+        <button type="button" class="brawl-mode-btn" data-brawl-mode="trios">
+          <span class="brawl-mode-title">TRIOS</span>
+          <span class="brawl-mode-sub">2 teams of 3</span>
+        </button>
+        <button type="button" class="brawl-mode-btn" data-brawl-mode="squads">
+          <span class="brawl-mode-title">SQUADS</span>
+          <span class="brawl-mode-sub">2 teams of 4</span>
+        </button>
+        <button type="button" class="brawl-mode-btn custom" data-brawl-mode="custom">
+          <span class="brawl-mode-title">CUSTOM</span>
+          <span class="brawl-mode-sub">Legacy Co-op room</span>
+        </button>
+      </div>
+
+      <div class="brawl-section">
+        <div class="brawl-section-head">
+          <span class="brawl-section-label">PARTY UP (MAX 4)</span>
+          <span class="party-code-pill" id="party-code-pill">SOLO PARTY</span>
+        </div>
+        <div class="party-slots" id="party-slots"></div>
+        <div class="party-controls-row">
+          <button type="button" class="brawl-mini-btn" id="party-create-btn">CREATE PARTY</button>
+          <button type="button" class="brawl-mini-btn" id="party-copy-btn" style="display:none;">COPY INVITE</button>
+          <button type="button" class="brawl-mini-btn" id="party-leave-btn" style="display:none;">LEAVE</button>
+          <span style="flex:1;"></span>
+          <input type="text" id="party-join-input" class="party-input" maxlength="6" placeholder="CODE" />
+          <button type="button" class="brawl-mini-btn" id="party-join-btn">JOIN</button>
+        </div>
+      </div>
+
+      <div class="brawl-section">
+        <div class="brawl-section-head">
+          <span class="brawl-section-label">ONLINE PLAYERS</span>
+        </div>
+        <div class="online-list" id="brawl-online-list"></div>
+      </div>
+
+      <div class="brawl-queue-banner" id="brawl-queue-banner">
+        <span id="brawl-queue-text" style="font-family:'IBM Plex Mono',monospace;font-size:12px;font-weight:700;"></span>
+        <button type="button" class="brawl-mini-btn" id="brawl-queue-cancel">CANCEL</button>
+      </div>
+
+      <div class="brawl-lobby-actions">
+        <span class="brawl-meta-note">10s smart-bot backfill · 8s map vote · 3 lives</span>
+        <button type="button" class="brawl-primary-btn" id="brawl-queue-btn">FIND SOLOS MATCH</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 8s Pre-Match Map Voting Modal -->
+  <div id="brawl-vote-modal" inert>
+    <div class="brawl-card">
+      <div class="brawl-card-head">
+        <div>
+          <div class="brawl-kicker">PRE-MATCH ARENA VOTE</div>
+          <div class="brawl-title">VOTE YOUR ARENA</div>
+        </div>
+        <div class="party-code-pill" id="brawl-vote-timer">8s</div>
+      </div>
+      <div class="vote-grid" id="brawl-vote-grid"></div>
+      <div class="brawl-meta-note" style="text-align:center;">Ties broken randomly · Match starts immediately when all players vote!</div>
+    </div>
+  </div>
+
+  <!-- Skill Tree Full Screen (100vw x 100vh WebGL Pixel Yggdrasil — Locked to Daily Theme) -->
+  <div id="brawl-skill-modal" inert>
+    <div id="ygg-stage-wrap">
+      <div id="ygg-stage">
+        <div id="ygg-scene"></div>
+        <div id="ygg-ui"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Brawl End Scoreboard Modal -->
+  <div id="brawl-end-modal" inert>
+    <div class="brawl-card">
+      <div class="brawl-kicker" id="brawl-end-kicker">SOLOS · SLATE ARENA</div>
+      <div class="brawl-title">MATCH COMPLETE</div>
+      <div class="brawl-end-rows" id="brawl-end-rows"></div>
+      <div style="display:flex;justify-content:flex-end;gap:10px;">
+        <button type="button" class="brawl-close-btn" id="brawl-end-menu-btn">MENU</button>
+        <button type="button" class="brawl-primary-btn" id="brawl-end-lobby-btn">PLAY AGAIN</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="./main.ts"></script>
+</body>
+</html>

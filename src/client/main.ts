@@ -1,0 +1,399 @@
+import '@fontsource/bricolage-grotesque/600.css';
+import '@fontsource/bricolage-grotesque/700.css';
+import '@fontsource/bricolage-grotesque/800.css';
+import '@fontsource/ibm-plex-mono/500.css';
+import '@fontsource/ibm-plex-mono/600.css';
+import '@fontsource/ibm-plex-mono/700.css';
+import '@fontsource/ibm-plex-sans/400.css';
+import '@fontsource/ibm-plex-sans/500.css';
+
+import './styles/game.css';
+import './styles/devvit-ui.css';
+import './styles/brawl-ui.css';
+
+import { getDailyInfo } from '@shared/constants';
+import type { RunSubmitResponse, ThemeKey, Tier } from '@shared/types';
+import { BrawlThreeRuntime } from './brawl/brawlRuntime';
+import { bootGame, type GameEngineHandle } from './game/engine.js';
+import {
+  fetchInit,
+  shareRunOnServer,
+  startRunOnServer,
+  submitRunOnServer,
+} from './net/api';
+import {
+  sendCoopInputToServer,
+  sendCoopMatchEndToServer,
+  sendCoopSmashToServer,
+  sendCoopSnapshotToServer,
+} from './net/coop';
+import { RealtimeLeaderboardSync } from './net/realtime';
+import { wsClient } from './net/wsClient';
+import { BrawlLobbyController } from './ui/brawlLobby';
+import { CoopController } from './ui/coop';
+import { LeaderboardController } from './ui/leaderboard';
+import { YggdrasilSkillTreeController } from './ui/yggdrasilTree';
+
+function showToastMessage(msg: string): void {
+  const el = document.getElementById('toast');
+  if (!el) return;
+  el.textContent = msg;
+  el.classList.add('show');
+  setTimeout(() => {
+    el.classList.remove('show');
+  }, 2000);
+}
+
+function setupFullscreenControls(): void {
+  const btnMenu = document.getElementById('btn-fullscreen') as HTMLButtonElement | null;
+  const btnHud = document.getElementById('btn-hud-fullscreen') as HTMLButtonElement | null;
+  const icoEnter = document.getElementById('ico-fs-enter');
+  const icoExit = document.getElementById('ico-fs-exit');
+  const icoMenuEnter = document.getElementById('ico-menu-fs-enter');
+  const icoMenuExit = document.getElementById('ico-menu-fs-exit');
+
+  const syncLabels = () => {
+    const isNativeFs = Boolean(document.fullscreenElement);
+    const titleText = isNativeFs ? 'Exit Full Screen' : 'Full Screen';
+    if (btnMenu) {
+      btnMenu.title = titleText;
+      btnMenu.setAttribute('aria-label', titleText);
+    }
+    if (btnHud) {
+      btnHud.title = titleText;
+      btnHud.setAttribute('aria-label', titleText);
+    }
+    if (icoEnter && icoExit) {
+      icoEnter.style.display = isNativeFs ? 'none' : 'block';
+      icoExit.style.display = isNativeFs ? 'block' : 'none';
+    }
+    if (icoMenuEnter && icoMenuExit) {
+      icoMenuEnter.style.display = isNativeFs ? 'none' : 'block';
+      icoMenuExit.style.display = isNativeFs ? 'block' : 'none';
+    }
+  };
+
+  const handleToggle = async () => {
+    if (document.fullscreenElement) {
+      try {
+        await document.exitFullscreen();
+      } catch {
+        // Ignore
+      }
+      syncLabels();
+      return;
+    }
+    if (document.fullscreenEnabled && document.documentElement.requestFullscreen) {
+      try {
+        await document.documentElement.requestFullscreen();
+        syncLabels();
+      } catch {
+        // Ignore
+      }
+    }
+  };
+
+  btnMenu?.addEventListener('click', () => {
+    void handleToggle();
+    btnMenu.blur();
+  });
+  btnHud?.addEventListener('click', () => {
+    void handleToggle();
+    btnHud.blur();
+  });
+
+  document.addEventListener('fullscreenchange', syncLabels);
+  syncLabels();
+}
+
+function bootstrap(): void {
+  setupFullscreenControls();
+  let pendingSubmitPromise: Promise<unknown> | null = null;
+  const leaderboard = new LeaderboardController({
+    beforeRefresh: async () => {
+      if (pendingSubmitPromise) {
+        try {
+          await pendingSubmitPromise;
+        } catch {
+          // Ignore errors on in-flight submission.
+        }
+      }
+    },
+  });
+  let currentDay = 1;
+  let currentTier: Tier = 'medium';
+  let currentTheme: ThemeKey = 'slate';
+  let initSettled = false;
+  let serverClockOffsetMs = 0;
+  let rolloverInFlight = false;
+  let gameRef: GameEngineHandle | null = null;
+
+  const brawlRuntime = new BrawlThreeRuntime();
+
+  const coop = new CoopController({
+    onStartMatch: (room, matchSeed, username) => {
+      gameRef?.startCoopMatch({ room, matchSeed, localUsername: username });
+    },
+    onRemoteInput: (from, packet) => {
+      gameRef?.applyCoopInput(from, packet);
+    },
+    onRemoteSmash: (payload) => {
+      gameRef?.applyCoopSmash(payload);
+    },
+    onSnapshot: (snapshot) => {
+      gameRef?.applyCoopSnapshot(snapshot);
+    },
+    onRemoteMatchEnd: (payload) => {
+      gameRef?.applyCoopMatchEnd(payload);
+    },
+    onPlayersChanged: (players) => {
+      gameRef?.syncCoopPlayers(players);
+    },
+    onExitMatchToMenu: (notice) => {
+      gameRef?.exitCoopMatch();
+      if (notice) showToastMessage(notice);
+    },
+    onExitMatchToLobby: () => {
+      gameRef?.exitCoopMatch();
+    },
+    onToast: showToastMessage,
+  });
+
+  let brawlLobby: BrawlLobbyController;
+
+  const skillTree = new YggdrasilSkillTreeController({
+    onToast: showToastMessage,
+    onSkillsChanged: () => {
+      // Refresh server presence skills when changed
+    },
+    requireUsername: () => brawlLobby.requireUsername(),
+  });
+
+  const applyUsernameEverywhere = async (username: string | null) => {
+    coop.setUsername(username);
+    brawlLobby.setUsername(username);
+    const userPill = document.getElementById('daily-user-pill');
+    if (userPill) {
+      userPill.textContent = username ? username : 'Pick Username';
+      userPill.classList.toggle('guest-pill', !username);
+    }
+    if (username) {
+      await skillTree.refreshFromServer();
+      await syncRolloverFromServer();
+    }
+  };
+
+  brawlLobby = new BrawlLobbyController({
+    onOpenCustomCoop: () => {
+      coop.openMenu();
+    },
+    onToast: showToastMessage,
+    onAuthChanged: (username) => {
+      void applyUsernameEverywhere(username);
+    },
+    onStartBrawlMatch: ({ theme, localPlayerId }) => {
+      brawlRuntime.start({ theme, localPlayerId });
+    },
+    onBrawlSnapshot: (snapshot) => {
+      brawlRuntime.applySnapshot(snapshot);
+    },
+    onExitBrawlMatch: () => {
+      brawlRuntime.stop();
+    },
+    onSkillPointsUpdated: (sp) => {
+      skillTree.setSkillPoints(sp);
+    },
+  });
+
+  // Wire standalone buttons
+  document.getElementById('btn-skills')?.addEventListener('click', () => {
+    skillTree.open(game.getDailyTheme());
+  });
+  document.getElementById('btn-brawl')?.addEventListener('click', () => {
+    if (!brawlLobby.requireUsername()) return;
+    brawlLobby.openLobby();
+  });
+  const userPill = document.getElementById('daily-user-pill');
+  if (userPill) {
+    userPill.classList.add('brawl-user-btn');
+    userPill.title = 'Click to pick or switch username';
+    userPill.addEventListener('click', () => {
+      void brawlLobby.openAuth();
+    });
+  }
+
+  const realtime = new RealtimeLeaderboardSync({
+    onTop10Update: (payload) => {
+      leaderboard.applyRealtimeTop10(payload);
+    },
+    onReconnectRefetch: () => {
+      void leaderboard.refreshActive();
+    },
+    onPollRefetch: () => {
+      void leaderboard.refreshActive();
+    },
+    onConnectionChange: (connected) => {
+      leaderboard.setRealtimeConnected(connected);
+    },
+  });
+
+  async function syncRolloverFromServer(): Promise<void> {
+    if (rolloverInFlight) return;
+    rolloverInFlight = true;
+    try {
+      const freshInit = await fetchInit();
+      if (!freshInit) return;
+      serverClockOffsetMs = freshInit.nowMs - Date.now();
+      const prevDay = currentDay;
+      gameRef?.applyServerInit(freshInit);
+      coop.setUsername(freshInit.username);
+      brawlLobby.setUsername(freshInit.username);
+      currentDay = freshInit.day;
+      currentTheme = freshInit.dailyTheme;
+      currentTier = gameRef ? gameRef.getCurrentTier() : currentTier;
+      if (freshInit.day !== prevDay) {
+        leaderboard.resetDailyCacheForNewDay(freshInit.day, freshInit.dailyTheme);
+      }
+      leaderboard.setContext({
+        day: freshInit.day,
+        theme: freshInit.dailyTheme,
+        tier: currentTier,
+        username: freshInit.username,
+      });
+      await leaderboard.refreshActive();
+      await realtime.subscribe(currentDay, currentTier);
+    } finally {
+      rolloverInFlight = false;
+    }
+  }
+
+  function checkUtcDayRollover(): void {
+    if (!initSettled || rolloverInFlight) return;
+    const expectedDay = getDailyInfo(Date.now() + serverClockOffsetMs).day;
+    if (expectedDay !== currentDay) {
+      void syncRolloverFromServer();
+    }
+  }
+
+  const game = bootGame({
+    onTierChange: (tier) => {
+      currentTier = tier;
+      leaderboard.setContext({ tier });
+      if (initSettled) {
+        void leaderboard.refreshScope(tier);
+        void realtime.subscribe(currentDay, tier);
+      }
+    },
+    onRunStart: async (tier) => {
+      const res = await startRunOnServer({ tier });
+      if (res.ok && res.day !== currentDay) {
+        void syncRolloverFromServer();
+      }
+      return res;
+    },
+    onRunSubmit: async (body) => {
+      const submitPromise = submitRunOnServer(body);
+      pendingSubmitPromise = submitPromise;
+      let res: RunSubmitResponse | null = null;
+      try {
+        res = await submitPromise;
+      } finally {
+        if (pendingSubmitPromise === submitPromise) {
+          pendingSubmitPromise = null;
+        }
+      }
+      if (res?.ok) {
+        if (typeof res.currentDay === 'number' && res.currentDay !== currentDay) {
+          await syncRolloverFromServer();
+        }
+        void leaderboard.refreshAfterSubmit(body.tier);
+      }
+      return res;
+    },
+    onShareRun: async (body) => shareRunOnServer(body),
+    isLeaderboardOpen: () => leaderboard.isOpen(),
+    closeLeaderboard: () => leaderboard.closeModal(),
+    isCoopOpen: () => coop.isOpen() || brawlLobby.isOpen() || skillTree.isOpen(),
+    closeCoop: () => {
+      if (skillTree.isOpen()) skillTree.close();
+      else if (brawlLobby.isOpen()) brawlLobby.closeFromEscape();
+      else coop.closeFromEscape();
+    },
+    onCoopInput: (roomId, packet) => {
+      void sendCoopInputToServer(roomId, packet);
+    },
+    onCoopSmash: (roomId, payload) => {
+      void sendCoopSmashToServer(roomId, payload);
+    },
+    onCoopSnapshot: (roomId, snapshot) => {
+      void sendCoopSnapshotToServer(roomId, snapshot);
+    },
+    onCoopMatchEnd: (roomId, payload) => {
+      void sendCoopMatchEndToServer(roomId, payload);
+    },
+    onCoopShowEnd: (victory, bossSlain, results) => {
+      coop.showEndModal(victory, bossSlain, results);
+    },
+  });
+  gameRef = game;
+
+  currentDay = game.getDailyDay();
+  currentTheme = game.getDailyTheme();
+  currentTier = game.getCurrentTier();
+  leaderboard.setContext({
+    day: currentDay,
+    theme: currentTheme,
+    tier: currentTier,
+    username: null,
+  });
+
+  const params = new URLSearchParams(window.location.search);
+  const roomCodeParam = params.get('room');
+  const partyCodeParam = params.get('party');
+
+  void fetchInit().then((initData) => {
+    initSettled = true;
+    if (initData) {
+      serverClockOffsetMs = initData.nowMs - Date.now();
+      game.applyServerInit(initData);
+      coop.setUsername(initData.username);
+      brawlLobby.setUsername(initData.username);
+      currentDay = initData.day;
+      currentTheme = initData.dailyTheme;
+      currentTier = game.getCurrentTier();
+      leaderboard.setContext({
+        day: initData.day,
+        theme: initData.dailyTheme,
+        tier: currentTier,
+        username: initData.username,
+      });
+      if (initData.username) {
+        void skillTree.refreshFromServer();
+      }
+    }
+    if (roomCodeParam && roomCodeParam.trim().length > 0) {
+      coop.openJoinWithCode(roomCodeParam);
+    } else if (partyCodeParam && partyCodeParam.trim().length > 0) {
+      brawlLobby.openLobby(partyCodeParam);
+    }
+    void leaderboard.refreshActive();
+    void realtime.subscribe(currentDay, currentTier);
+  });
+
+  const rolloverTimer = setInterval(checkUtcDayRollover, 15_000);
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) {
+      checkUtcDayRollover();
+    }
+  });
+
+  window.addEventListener('beforeunload', () => {
+    clearInterval(rolloverTimer);
+    brawlRuntime.stop();
+    coop.handleBeforeUnload();
+    void realtime.dispose();
+    wsClient.dispose();
+  });
+}
+
+bootstrap();
