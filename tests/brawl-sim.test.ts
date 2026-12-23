@@ -57,17 +57,17 @@ describe('DODGE IT Standalone Brawl Simulation & Systems', () => {
       humans: [{ username: 'Alice', teamId: 0, equippedSkills: ['hulk_leap', 'grapple_slingshot'] }],
       rng: seededRng(42),
     });
-    expect(match.getActiveRingRadius()).toBe(12.2);
+    expect(match.getActiveRingRadius()).toBe(17.8);
     match.introTimer = 0;
     match.elapsed = 46;
     match.step(BRAWL_TICK_DT);
-    expect(match.getActiveRingRadius()).toBe(9.2);
+    expect(match.getActiveRingRadius()).toBe(13.8);
     match.elapsed = 86;
     match.step(BRAWL_TICK_DT);
-    expect(match.getActiveRingRadius()).toBe(6.6);
+    expect(match.getActiveRingRadius()).toBe(10.0);
     match.elapsed = 121;
     match.step(BRAWL_TICK_DT);
-    expect(match.getActiveRingRadius()).toBe(4.0);
+    expect(match.getActiveRingRadius()).toBe(6.2);
     expect(match.suddenDeathTriggered).toBe(true);
     for (const a of match.actors) {
       expect(a.stocks).toBeLessThanOrEqual(1);

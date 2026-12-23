@@ -6,6 +6,7 @@ import {
 } from '@shared/brawlConstants';
 import { THEME_KEYS } from '@shared/constants';
 import type {
+  BotLevel,
   BrawlQueueMode,
   BrawlQueueState,
   BrawlSkillId,
@@ -19,6 +20,7 @@ import type {
 export interface ActiveQueueTicket {
   id: string;
   mode: Exclude<BrawlQueueMode, 'custom'>;
+  botLevel: BotLevel;
   partyCode: string;
   members: Array<{ username: string; equippedSkills: BrawlSkillId[] }>;
   enqueuedAtMs: number;
@@ -27,6 +29,7 @@ export interface ActiveQueueTicket {
 export interface InternalMapVote {
   voteId: string;
   mode: Exclude<BrawlQueueMode, 'custom'>;
+  botLevel: BotLevel;
   participants: Array<{ username: string; teamId: number; equippedSkills: BrawlSkillId[] }>;
   options: ThemeKey[];
   votes: Map<string, ThemeKey>;
@@ -37,6 +40,7 @@ export interface InternalMapVote {
 export interface StartedMatchDescriptor {
   matchId: string;
   mode: Exclude<BrawlQueueMode, 'custom'>;
+  botLevel: BotLevel;
   theme: ThemeKey;
   humans: Array<{ username: string; teamId: number; equippedSkills: BrawlSkillId[] }>;
 }
@@ -199,6 +203,7 @@ export class BrawlMatchmaker {
     mode: Exclude<BrawlQueueMode, 'custom'>,
     equippedSkills: BrawlSkillId[],
     nowMs = Date.now(),
+    botLevel: BotLevel = 'medium',
   ): { ok: true; ticket: ActiveQueueTicket } | { ok: false; error: string } {
     const cfg = BRAWL_QUEUE_MODES[mode];
     if (!cfg) return { ok: false, error: 'Invalid queue mode.' };
@@ -219,6 +224,7 @@ export class BrawlMatchmaker {
     const ticket: ActiveQueueTicket = {
       id: `q_${party.code}_${nowMs}`,
       mode,
+      botLevel,
       partyCode: party.code,
       members: party.members.map((m) => ({
         username: m.username,
@@ -370,6 +376,7 @@ export class BrawlMatchmaker {
         startedMatches.push({
           matchId: `brawl_${this.matchSeq++}_${nowMs}`,
           mode: vote.mode,
+          botLevel: vote.botLevel,
           theme: selected,
           humans: vote.participants,
         });
@@ -421,6 +428,7 @@ export class BrawlMatchmaker {
     const internal: InternalMapVote = {
       voteId,
       mode,
+      botLevel: tickets[0]?.botLevel ?? 'medium',
       participants,
       options,
       votes: new Map(),

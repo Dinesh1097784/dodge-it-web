@@ -1220,9 +1220,11 @@ export function bootGame(hooks = {}) {
       const w = Math.max(1, window.innerWidth);
       const h = Math.max(1, window.innerHeight);
       const aspect = w / h;
-      const outerR = (typeof getArenaLevelSpec === 'function' && typeof currentArenaLevel !== 'undefined')
-        ? getArenaLevelSpec(currentArenaLevel).outerR
-        : 22.2;
+      const outerR = brawlSession
+        ? 17.8
+        : (typeof getArenaLevelSpec === 'function' && typeof currentArenaLevel !== 'undefined')
+          ? getArenaLevelSpec(currentArenaLevel).outerR
+          : 22.2;
       if (!inspectMode && homeStage === 'hero') {
         return getHeroPose(t);
       }
@@ -1294,9 +1296,11 @@ export function bootGame(hooks = {}) {
       const h = window.innerHeight;
       if (w <= 0 || h <= 0) return;
       const aspect = w / h;
-      const outerR = (typeof getArenaLevelSpec === 'function' && typeof currentArenaLevel !== 'undefined')
-        ? getArenaLevelSpec(currentArenaLevel).outerR
-        : 22.2;
+      const outerR = brawlSession
+        ? 17.8
+        : (typeof getArenaLevelSpec === 'function' && typeof currentArenaLevel !== 'undefined')
+          ? getArenaLevelSpec(currentArenaLevel).outerR
+          : 22.2;
       const inStart = (gameState === 'START');
       const halfH = inStart ? camAnim.halfH : getPlayHalfH(aspect, outerR);
       applyOrthoFrustum(halfH);
@@ -4692,6 +4696,11 @@ export function bootGame(hooks = {}) {
     function damagePlayer(hazardObj = null, ignoreDash = false) {
       if (coopSession && !getLocalHuman()?.alive) return false;
       if ((!ignoreDash && player.dashTimer > 0) || player.invulnTimer > 0 || gameState !== 'PLAYING') return false;
+      // Airborne Space-Jump cleanly clears ground beams, bullet streams, slams & zones!
+      if (player.y >= 0.65) {
+        if (hazardObj && !hazardObj.grazed) triggerGraze(hazardObj, true);
+        return false;
+      }
       if (hazardObj) {
         if (hazardObj.hitPlayer || (!ignoreDash && hazardObj.dashGrazed)) return false;
         hazardObj.hitPlayer = true;
@@ -10288,6 +10297,9 @@ export function bootGame(hooks = {}) {
         pickupMeshes: new Map(),
         projMeshes: new Map(),
         hazardMeshes: new Map(),
+        beamMeshes: new Map(),
+        slamMeshes: new Map(),
+        sniperMeshes: new Map(),
         pendingDash: false,
         pendingJump: false,
         pendingFire: false,
@@ -10300,7 +10312,7 @@ export function bootGame(hooks = {}) {
       sound.init();
       clearHazards();
       resetRings();
-      applyOuterRingSize(12.2);
+      applyOuterRingSize(17.8);
       renderFloorHeatmap(false);
 
       const startEl = document.getElementById('start-overlay');
@@ -10436,19 +10448,36 @@ export function bootGame(hooks = {}) {
           tagEl.innerHTML = `<div class="bot-name" style="border-color:${a.color}">${a.id === brawlSession.localPlayerId ? 'YOU' : a.name}</div><div class="bot-pips"></div>`;
           if (labelsLayer) labelsLayer.appendChild(tagEl);
 
-          entry = { grp, runner, aura, shadow, tagEl, colHex, lx: a.x, lz: a.z, spd: 0 };
+          entry = { grp, runner, aura, shadow, tagEl, colHex, rx: a.x, ry: a.y, rz: a.z, rRotY: a.rotY, lx: a.x, lz: a.z, spd: 0 };
           brawlSession.actorEntries.set(a.id, entry);
         }
 
+        // Smooth 60 FPS interpolation from 25 Hz snapshots so Brawl glides like Solo!
+        const lerpK = Math.min(1, dt * 16);
+        if (Math.hypot(a.x - entry.rx, a.z - entry.rz) > 4.5) {
+          // Teleport/swap/respawn — snap immediately
+          entry.rx = a.x;
+          entry.ry = a.y;
+          entry.rz = a.z;
+        } else {
+          entry.rx += (a.x - entry.rx) * lerpK;
+          entry.ry += (a.y - entry.ry) * lerpK;
+          entry.rz += (a.z - entry.rz) * lerpK;
+        }
+        let dAng = a.rotY - entry.rRotY;
+        while (dAng > Math.PI) dAng -= Math.PI * 2;
+        while (dAng < -Math.PI) dAng += Math.PI * 2;
+        entry.rRotY += dAng * lerpK;
+
         entry.grp.visible = a.alive;
         entry.shadow.visible = a.alive && !a.falling;
-        entry.grp.position.set(a.x, a.y, a.z);
-        entry.runner.rotation.y = a.rotY;
-        entry.shadow.position.set(a.x, 0.04, a.z);
+        entry.grp.position.set(entry.rx, entry.ry, entry.rz);
+        entry.runner.rotation.y = entry.rRotY;
+        entry.shadow.position.set(entry.rx, 0.04, entry.rz);
 
-        const stepSpd = Math.hypot(a.x - entry.lx, a.z - entry.lz) / Math.max(dt, 1e-3);
-        entry.lx = a.x;
-        entry.lz = a.z;
+        const stepSpd = Math.hypot(entry.rx - entry.lx, entry.rz - entry.lz) / Math.max(dt, 1e-3);
+        entry.lx = entry.rx;
+        entry.lz = entry.rz;
         entry.spd = entry.spd * 0.75 + stepSpd * 0.25;
         if (entry.runner.userData && entry.runner.userData.r) {
           animRunner(entry.runner.userData.r, t + idx * 1.1, Math.min(1, entry.spd / 4));
@@ -10467,7 +10496,7 @@ export function bootGame(hooks = {}) {
           if (!a.alive) {
             entry.tagEl.style.display = 'none';
           } else {
-            const v = new THREE.Vector3(a.x, a.y + 1.85, a.z);
+            const v = new THREE.Vector3(entry.rx, entry.ry + 1.85, entry.rz);
             v.project(camera);
             const sx = (v.x * 0.5 + 0.5) * window.innerWidth;
             const sy = (-v.y * 0.5 + 0.5) * window.innerHeight;
@@ -10569,6 +10598,92 @@ export function bootGame(hooks = {}) {
         if (!seenHaz.has(id)) {
           brawlGroup.remove(m);
           brawlSession.hazardMeshes.delete(id);
+        }
+      });
+
+      // Sync Solo-style Boss Sweeping Laser Beams
+      const seenBeams = new Set();
+      (snap.beams || []).forEach((bm) => {
+        seenBeams.add(bm.id);
+        let mesh = brawlSession.beamMeshes.get(bm.id);
+        if (!mesh) {
+          const geo = new THREE.BoxGeometry(1, 0.26, 0.34);
+          geo.translate(0.5, 0, 0);
+          mesh = new THREE.Mesh(
+            geo,
+            new THREE.MeshBasicMaterial({ color: 0xFB7185, transparent: true, opacity: 0.85 })
+          );
+          mesh.position.y = 0.42;
+          brawlGroup.add(mesh);
+          brawlSession.beamMeshes.set(bm.id, mesh);
+        }
+        const active = bm.age >= bm.warmup;
+        mesh.scale.set(bm.len, active ? 1.0 : 0.35, active ? 1.0 : 0.35);
+        mesh.rotation.y = -bm.angle;
+        mesh.material.color.setHex(active ? 0xFB7185 : 0xFACC15);
+        mesh.material.opacity = active ? 0.92 : 0.4 + Math.sin(t * 16) * 0.2;
+      });
+      brawlSession.beamMeshes.forEach((m, id) => {
+        if (!seenBeams.has(id)) {
+          brawlGroup.remove(m);
+          brawlSession.beamMeshes.delete(id);
+        }
+      });
+
+      // Sync Solo-style Boss Circular Slams
+      const seenSlams = new Set();
+      (snap.slams || []).forEach((s) => {
+        seenSlams.add(s.id);
+        let mesh = brawlSession.slamMeshes.get(s.id);
+        if (!mesh) {
+          mesh = new THREE.Mesh(
+            new THREE.RingGeometry(0.15, 1.0, 28),
+            new THREE.MeshBasicMaterial({ color: 0xF43F5E, side: THREE.DoubleSide, transparent: true, opacity: 0.55 })
+          );
+          mesh.rotation.x = -Math.PI / 2;
+          mesh.position.y = 0.1;
+          brawlGroup.add(mesh);
+          brawlSession.slamMeshes.set(s.id, mesh);
+        }
+        const prog = Math.min(1, s.age / Math.max(0.1, s.telegraphDur));
+        const rScale = s.impacted ? s.radius : Math.max(0.35, s.radius * prog);
+        mesh.position.set(s.x, 0.1, s.z);
+        mesh.scale.set(rScale, rScale, 1);
+        mesh.material.color.setHex(s.impacted ? 0xFACC15 : 0xF43F5E);
+        mesh.material.opacity = s.impacted ? 0.85 : 0.35 + prog * 0.35;
+      });
+      brawlSession.slamMeshes.forEach((m, id) => {
+        if (!seenSlams.has(id)) {
+          brawlGroup.remove(m);
+          brawlSession.slamMeshes.delete(id);
+        }
+      });
+
+      // Sync Solo-style Boss Sniper Lines
+      const seenSnipers = new Set();
+      (snap.snipers || []).forEach((sn) => {
+        seenSnipers.add(sn.id);
+        let mesh = brawlSession.sniperMeshes.get(sn.id);
+        if (!mesh) {
+          const geo = new THREE.BoxGeometry(1, 0.18, 0.24);
+          geo.translate(0.5, 0, 0);
+          mesh = new THREE.Mesh(
+            geo,
+            new THREE.MeshBasicMaterial({ color: 0xFB7185, transparent: true, opacity: 0.5 })
+          );
+          mesh.position.y = 0.45;
+          brawlGroup.add(mesh);
+          brawlSession.sniperMeshes.set(sn.id, mesh);
+        }
+        mesh.scale.set(sn.len, sn.fired ? 1.5 : 0.35, sn.fired ? 1.5 : 0.35);
+        mesh.rotation.y = -sn.angle;
+        mesh.material.color.setHex(sn.fired ? 0xFFFFFF : 0xF43F5E);
+        mesh.material.opacity = sn.fired ? 0.95 : 0.45;
+      });
+      brawlSession.sniperMeshes.forEach((m, id) => {
+        if (!seenSnipers.has(id)) {
+          brawlGroup.remove(m);
+          brawlSession.sniperMeshes.delete(id);
         }
       });
 

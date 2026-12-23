@@ -352,7 +352,8 @@ body.skills-screen-active #live-board {
   font-weight: 700;
   cursor: pointer;
 }
-.brawl-mini-btn:hover {
+.brawl-mini-btn:hover,
+.brawl-mini-btn.active {
   background: var(--rc-score-bg);
   color: var(--rc-score-ink);
 }
@@ -487,9 +488,12 @@ body.skills-screen-active #live-board {
   background: var(--rc-stamp-bg);
   color: var(--rc-stamp-ink);
 }
-.vote-swatch {
+.vote-swatch,
+.vote-thumb {
   width: 100%;
-  height: 52px;
+  height: 108px;
+  object-fit: cover;
+  display: block;
   border: 2px solid var(--rc-border);
 }
 .vote-theme-name {

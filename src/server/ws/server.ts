@@ -2,7 +2,7 @@ import type { Server } from 'node:http';
 import { WebSocket, WebSocketServer } from 'ws';
 import { BRAWL_TICK_DT, BRAWL_TICK_HZ } from '@shared/brawlConstants';
 import { THEME_KEYS } from '@shared/constants';
-import type { BrawlInputMessage, BrawlQueueMode, ThemeKey } from '@shared/types';
+import type { BotLevel, BrawlInputMessage, BrawlQueueMode, ThemeKey } from '@shared/types';
 import type { RedisStore } from '../lib/deps.js';
 import {
   StandaloneRealtimeBus,
@@ -206,8 +206,11 @@ export function attachBrawlWebSocketServer(
           sendJson(ws, { type: 'brawl_error', error: 'Unsupported queue mode.' });
           return;
         }
+        const botLevelRaw = msg.botLevel;
+        const botLevel: BotLevel =
+          botLevelRaw === 'easy' || botLevelRaw === 'hard' ? botLevelRaw : 'medium';
         void getPlayerSkills(opts.redis, username).then((skills) => {
-          const res = matchmaker.enqueue(username, mode, skills.equippedSkills, Date.now());
+          const res = matchmaker.enqueue(username, mode, skills.equippedSkills, Date.now(), botLevel);
           if (!res.ok) {
             sendJson(ws, { type: 'brawl_error', error: res.error });
             return;
@@ -308,6 +311,7 @@ export function attachBrawlWebSocketServer(
       const match = new BrawlMatch({
         matchId: started.matchId,
         mode: started.mode,
+        botLevel: started.botLevel,
         theme: started.theme,
         humans: started.humans,
       });

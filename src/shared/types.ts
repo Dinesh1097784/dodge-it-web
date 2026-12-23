@@ -608,7 +608,7 @@ export interface BrawlFloorPickupSnapshot {
 
 export interface BrawlProjectileSnapshot {
   id: number;
-  kind: 'rocket' | 'pistol' | 'lasso' | 'fire_wave';
+  kind: 'rocket' | 'pistol' | 'lasso' | 'fire_wave' | 'boss_orb';
   ownerId: string;
   teamId: number;
   x: number;
@@ -618,6 +618,33 @@ export interface BrawlProjectileSnapshot {
   vz: number;
   radius: number;
   color: string;
+}
+
+export interface BrawlBossBeamSnapshot {
+  id: number;
+  angle: number;
+  len: number;
+  age: number;
+  warmup: number;
+}
+
+export interface BrawlBossSlamSnapshot {
+  id: number;
+  x: number;
+  z: number;
+  radius: number;
+  age: number;
+  telegraphDur: number;
+  impacted: boolean;
+}
+
+export interface BrawlBossSniperSnapshot {
+  id: number;
+  angle: number;
+  len: number;
+  age: number;
+  telegraphDur: number;
+  fired: boolean;
 }
 
 export interface BrawlHazardSnapshot {
@@ -685,6 +712,9 @@ export interface BrawlSnapshot {
   pickups: BrawlFloorPickupSnapshot[];
   projectiles: BrawlProjectileSnapshot[];
   hazards: BrawlHazardSnapshot[];
+  beams: BrawlBossBeamSnapshot[];
+  slams: BrawlBossSlamSnapshot[];
+  snipers: BrawlBossSniperSnapshot[];
   bossEvent: BrawlBossEventSnapshot | null;
   winnerTeamId: number | null;
 }

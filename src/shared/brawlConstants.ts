@@ -20,25 +20,25 @@ export const BRAWL_RESPAWN_INVULN = 1.6;
 export const BRAWL_TICK_HZ = 25;
 export const BRAWL_TICK_DT = 1 / BRAWL_TICK_HZ;
 
-export const BRAWL_BASE_OUTER_R = 12.2;
-export const BRAWL_RING_RADII = [4.0, 6.6, 9.2, 12.2] as const;
+export const BRAWL_BASE_OUTER_R = 17.8;
+export const BRAWL_RING_RADII = [6.2, 10.0, 13.8, 17.8] as const;
 
 export const BRAWL_RING_SCHEDULE = [
-  { id: 3, warnAt: 37, dropAt: 45, remainingRadius: 9.2, label: 'OUTER RING' },
-  { id: 2, warnAt: 77, dropAt: 85, remainingRadius: 6.6, label: 'MID RING' },
-  { id: 1, warnAt: 112, dropAt: 120, remainingRadius: 4.0, label: 'SUDDEN DEATH RING' },
+  { id: 3, warnAt: 37, dropAt: 45, remainingRadius: 13.8, label: 'OUTER RING' },
+  { id: 2, warnAt: 77, dropAt: 85, remainingRadius: 10.0, label: 'MID RING' },
+  { id: 1, warnAt: 112, dropAt: 120, remainingRadius: 6.2, label: 'SUDDEN DEATH RING' },
 ] as const;
 
 // Movement, Q-Dash, and Space-Jump
 export const BRAWL_PLAYER_RADIUS = 0.48;
-export const BRAWL_BASE_SPEED = 7.4;
+export const BRAWL_BASE_SPEED = 10.2;
 export const BRAWL_DASH_CD = 1.45;
 export const BRAWL_DASH_DURATION = 0.22;
-export const BRAWL_DASH_SPEED = 18.5;
-export const BRAWL_JUMP_VELOCITY = 9.2;
+export const BRAWL_DASH_SPEED = 24.0;
+export const BRAWL_JUMP_VELOCITY = 9.4;
 export const BRAWL_GRAVITY = 24.0;
 export const BRAWL_COYOTE_TIME = 0.1; // 100ms coyote grace after stepping off edge
-export const BRAWL_JUMP_CLEAR_Y = 0.85; // Clears low shockwaves/fire rings
+export const BRAWL_JUMP_CLEAR_Y = 0.65; // Clears beams, bullet streams, slams & fire rings
 
 // Boss Chaos Event (around 65s for 10s)
 export const BRAWL_BOSS_EVENT_AT = 65.0;

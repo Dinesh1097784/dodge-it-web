@@ -31,9 +31,14 @@ import {
   BRAWL_WEAPON_IDS,
   BRAWL_WEAPON_SPAWN_INTERVAL,
 } from '@shared/brawlConstants';
+import { BOT_LEVEL_PROFILES } from '@shared/constants';
 import type {
+  BotLevel,
   BrawlActorSnapshot,
+  BrawlBossBeamSnapshot,
   BrawlBossEventSnapshot,
+  BrawlBossSlamSnapshot,
+  BrawlBossSniperSnapshot,
   BrawlFloorPickupSnapshot,
   BrawlHazardSnapshot,
   BrawlInputMessage,
@@ -116,6 +121,7 @@ interface HazardInternal extends BrawlHazardSnapshot {
 export interface BrawlMatchInit {
   matchId: string;
   mode: Exclude<BrawlQueueMode, 'custom'>;
+  botLevel?: BotLevel;
   theme: ThemeKey;
   humans: Array<{ username: string; teamId: number; equippedSkills: BrawlSkillId[] }>;
   rng?: () => number;
@@ -132,6 +138,7 @@ function dist2(x1: number, z1: number, x2: number, z2: number): number {
 export class BrawlMatch {
   readonly matchId: string;
   readonly mode: Exclude<BrawlQueueMode, 'custom'>;
+  readonly botLevel: BotLevel;
   readonly theme: ThemeKey;
   private rng: () => number;
 
@@ -147,6 +154,9 @@ export class BrawlMatch {
   pickups: BrawlFloorPickupSnapshot[] = [];
   projectiles: ProjectileInternal[] = [];
   hazards: HazardInternal[] = [];
+  beams: Array<BrawlBossBeamSnapshot & { speed: number }> = [];
+  slams: Array<BrawlBossSlamSnapshot & { activeDur: number }> = [];
+  snipers: Array<BrawlBossSniperSnapshot & { activeDur: number }> = [];
   rings: BrawlRingSnapshot[] = [
     { id: 0, state: 'solid', y: 0 },
     { id: 1, state: 'solid', y: 0 },
@@ -157,12 +167,17 @@ export class BrawlMatch {
   bossEvent: BrawlBossEventSnapshot | null = null;
   private bossEventTriggered = false;
   private bossSubTimer = 0;
+  private nextBurstAt = 3.0;
+  private nextSlamAt = 5.0;
+  private nextSniperAt = 8.5;
+  private beamCountSpawned = 0;
   private weaponSpawnTimer = 2.0;
   private nextEntityId = 1;
 
   constructor(init: BrawlMatchInit) {
     this.matchId = init.matchId;
     this.mode = init.mode;
+    this.botLevel = init.botLevel ?? 'medium';
     this.theme = init.theme;
     this.rng = init.rng ?? Math.random;
 
@@ -195,10 +210,10 @@ export class BrawlMatch {
       }
     }
 
-    // Place actors evenly around the arena ring
+    // Place actors evenly around the massive arena ring
     this.actors.forEach((actor, idx) => {
       const ang = (idx / Math.max(1, this.actors.length)) * Math.PI * 2;
-      const r = 6.2;
+      const r = 10.2;
       actor.x = Math.cos(ang) * r;
       actor.z = Math.sin(ang) * r;
       actor.rotY = Math.atan2(-actor.x, -actor.z);
@@ -494,12 +509,167 @@ export class BrawlMatch {
     // Update hazards
     this.updateHazards(dt);
 
+    // Slower, fairer Solo-style Boss Attacks (bullet streams, slams, beams, snipers)
+    this.updateBossAttacks(dt, activeR);
+
     // Check victory conditions
     this.checkMatchEnd();
   }
 
+  private updateBossAttacks(dt: number, activeR: number): void {
+    // 1. Slow Rotating Laser Beams (1 at 14s, 2nd at 75s)
+    if (this.beamCountSpawned === 0 && this.elapsed >= 14.0) {
+      this.beamCountSpawned = 1;
+      this.beams.push({
+        id: this.nextEntityId++,
+        angle: this.rng() * Math.PI * 2,
+        len: activeR + 1.0,
+        age: 0,
+        warmup: 1.8,
+        speed: 0.42,
+      });
+    } else if (this.beamCountSpawned === 1 && this.elapsed >= 75.0) {
+      this.beamCountSpawned = 2;
+      this.beams.push({
+        id: this.nextEntityId++,
+        angle: (this.beams[0]?.angle ?? 0) + Math.PI,
+        len: activeR + 1.0,
+        age: 0,
+        warmup: 1.8,
+        speed: -0.38,
+      });
+    }
+
+    for (const bm of this.beams) {
+      bm.age += dt;
+      bm.len = activeR + 1.0;
+      if (bm.age >= bm.warmup) {
+        bm.angle += bm.speed * dt;
+        const bx = Math.cos(bm.angle);
+        const bz = Math.sin(bm.angle);
+        for (const a of this.actors) {
+          if (!a.alive || a.falling || a.y >= BRAWL_JUMP_CLEAR_Y || a.dashTimer > 0) continue;
+          const proj = a.x * bx + a.z * bz;
+          if (proj > 1.2 && proj < bm.len) {
+            const perp = Math.abs(a.x * -bz + a.z * bx);
+            if (perp < 0.65) {
+              const outD = Math.max(0.01, Math.hypot(a.x, a.z));
+              this.applyKnockback(null, a, a.x / outD, a.z / outD, 11.5, 10);
+            }
+          }
+        }
+      }
+    }
+
+    // 2. Slower Bullet Streams / Radial Bursts (jumpable with Space!)
+    if (this.elapsed >= this.nextBurstAt) {
+      this.nextBurstAt = this.elapsed + (this.suddenDeathTriggered ? 3.8 : 4.9);
+      const count = this.suddenDeathTriggered ? 10 : 8;
+      const baseAng = this.rng() * Math.PI * 2;
+      const speed = 7.4;
+      for (let i = 0; i < count; i++) {
+        const ang = baseAng + (i / count) * Math.PI * 2;
+        this.projectiles.push({
+          id: this.nextEntityId++,
+          kind: 'boss_orb',
+          ownerId: '__boss__',
+          teamId: -1,
+          x: Math.cos(ang) * 1.4,
+          y: 0.45,
+          z: Math.sin(ang) * 1.4,
+          vx: Math.cos(ang) * speed,
+          vz: Math.sin(ang) * speed,
+          radius: 0.42,
+          color: '#fb7185',
+          age: 0,
+          maxAge: 3.2,
+        });
+      }
+    }
+
+    // 3. Circular Slams (generous 1.45s telegraph, jumpable/dashable)
+    if (this.elapsed >= this.nextSlamAt) {
+      this.nextSlamAt = this.elapsed + (this.suddenDeathTriggered ? 4.2 : 5.6);
+      const aliveList = this.actors.filter((a) => a.alive && !a.falling);
+      const pick = aliveList[Math.floor(this.rng() * aliveList.length)];
+      if (pick) {
+        this.slams.push({
+          id: this.nextEntityId++,
+          x: pick.x,
+          z: pick.z,
+          radius: 2.6,
+          age: 0,
+          telegraphDur: 1.45,
+          activeDur: 0.35,
+          impacted: false,
+        });
+      }
+    }
+    for (let i = this.slams.length - 1; i >= 0; i--) {
+      const s = this.slams[i];
+      s.age += dt;
+      if (!s.impacted && s.age >= s.telegraphDur) {
+        s.impacted = true;
+        for (const a of this.actors) {
+          if (!a.alive || a.falling || a.y >= BRAWL_JUMP_CLEAR_Y || a.dashTimer > 0) continue;
+          const d = dist2(s.x, s.z, a.x, a.z);
+          if (d < s.radius) {
+            const nx = d > 0.01 ? (a.x - s.x) / d : 1;
+            const nz = d > 0.01 ? (a.z - s.z) / d : 0;
+            this.applyKnockback(null, a, nx, nz, 12.5, 12);
+          }
+        }
+      }
+      if (s.age >= s.telegraphDur + s.activeDur) {
+        this.slams.splice(i, 1);
+      }
+    }
+
+    // 4. Sniper Lines (generous 1.5s telegraph)
+    if (this.elapsed >= this.nextSniperAt) {
+      this.nextSniperAt = this.elapsed + (this.suddenDeathTriggered ? 6.0 : 7.8);
+      const aliveList = this.actors.filter((a) => a.alive && !a.falling);
+      const pick = aliveList[Math.floor(this.rng() * aliveList.length)];
+      if (pick) {
+        this.snipers.push({
+          id: this.nextEntityId++,
+          angle: Math.atan2(pick.z, pick.x),
+          len: activeR + 1.0,
+          age: 0,
+          telegraphDur: 1.5,
+          activeDur: 0.32,
+          fired: false,
+        });
+      }
+    }
+    for (let i = this.snipers.length - 1; i >= 0; i--) {
+      const sn = this.snipers[i];
+      sn.age += dt;
+      if (!sn.fired && sn.age >= sn.telegraphDur) {
+        sn.fired = true;
+        const sx = Math.cos(sn.angle);
+        const sz = Math.sin(sn.angle);
+        for (const a of this.actors) {
+          if (!a.alive || a.falling || a.y >= BRAWL_JUMP_CLEAR_Y || a.dashTimer > 0) continue;
+          const proj = a.x * sx + a.z * sz;
+          if (proj > 0.8 && proj < sn.len) {
+            const perp = Math.abs(a.x * -sz + a.z * sx);
+            if (perp < 0.72) {
+              const outD = Math.max(0.01, Math.hypot(a.x, a.z));
+              this.applyKnockback(null, a, a.x / outD, a.z / outD, 13.0, 14);
+            }
+          }
+        }
+      }
+      if (sn.age >= sn.telegraphDur + sn.activeDur) {
+        this.snipers.splice(i, 1);
+      }
+    }
+  }
+
   private updateBotInput(bot: ActorInternal, dt: number): void {
     bot.botThinkTimer -= dt;
+    const prof = BOT_LEVEL_PROFILES[this.botLevel] || BOT_LEVEL_PROFILES.medium;
     const activeR = this.getActiveRingRadius();
     const rDist = Math.hypot(bot.x, bot.z);
 
@@ -510,13 +680,35 @@ export class BrawlMatch {
     let fire = false;
     let skillSlot: 0 | 1 | 2 | null = null;
 
-    // 1. Stay on arena
-    if (rDist > activeR - 1.7) {
+    // 1. Stay safely inside the collapsing ring (save-dash using Solo profile's saveChance)
+    if (rDist > activeR - 2.2) {
       mx = -bot.x / Math.max(0.01, rDist);
       mz = -bot.z / Math.max(0.01, rDist);
-      if (rDist > activeR - 0.6 && bot.dashCd <= 0) dash = true;
+      if (rDist > activeR - 0.9 && bot.dashCd <= 0 && this.rng() < prof.saveChance) dash = true;
     } else {
-      // 2. Chase nearest pickup if unarmed
+      // 2. Evade nearby boss slams & incoming boss orbs/beams using Solo bot difficulty profile!
+      let avoidX = 0;
+      let avoidZ = 0;
+      for (const s of this.slams) {
+        const d = dist2(bot.x, bot.z, s.x, s.z);
+        if (d < s.radius + 1.2) {
+          avoidX += (bot.x - s.x) / Math.max(0.1, d);
+          avoidZ += (bot.z - s.z) / Math.max(0.1, d);
+          if (s.age > s.telegraphDur - 0.35 && bot.y <= 0.02 && this.rng() < prof.hazardAvoid) jump = true;
+        }
+      }
+      if (prof.dodgesProjectiles) {
+        for (const pr of this.projectiles) {
+          if (pr.ownerId === bot.id || (pr.teamId >= 0 && pr.teamId === bot.teamId)) continue;
+          const d = dist2(bot.x, bot.z, pr.x, pr.z);
+          if (d < prof.projLookDist) {
+            avoidX += (bot.x - pr.x) / Math.max(0.1, d);
+            avoidZ += (bot.z - pr.z) / Math.max(0.1, d);
+            if (d < 2.2 && bot.y <= 0.02 && this.rng() < 0.25) jump = true;
+          }
+        }
+      }
+
       let targetX = 0;
       let targetZ = 0;
       let enemy: ActorInternal | null = null;
@@ -535,7 +727,7 @@ export class BrawlMatch {
         let bestD = Infinity;
         for (const p of this.pickups) {
           const d = dist2(bot.x, bot.z, p.x, p.z);
-          if (d < bestD && Math.hypot(p.x, p.z) < activeR - 0.8) {
+          if (d < bestD && Math.hypot(p.x, p.z) < activeR - 1.2) {
             bestD = d;
             bestP = p;
           }
@@ -548,10 +740,13 @@ export class BrawlMatch {
         bot.aimX = (enemy.x - bot.x) / Math.max(0.01, enemyDist);
         bot.aimZ = (enemy.z - bot.z) / Math.max(0.01, enemyDist);
 
-        if (bot.weapon && bot.fireCd <= 0 && enemyDist < 8.5 && this.rng() < 0.08) {
+        if (bot.weapon && bot.fireCd <= 0 && enemyDist < 10.5 && this.rng() < 0.06 * prof.aggressionBase + 0.04) {
           fire = true;
         }
-        if (enemyDist < 4.5 && this.rng() < 0.018) {
+        if (enemyDist < 4.2 && bot.dashCd <= 0 && this.rng() < prof.dashChanceNormal * 0.12) {
+          dash = true;
+        }
+        if (enemyDist < 5.0 && this.rng() < 0.015 * prof.aggressionBase + 0.008) {
           const readyIdx = bot.skills.findIndex((s) => s.state === 'ready');
           if (readyIdx >= 0 && readyIdx <= 2) {
             skillSlot = readyIdx as 0 | 1 | 2;
@@ -560,11 +755,16 @@ export class BrawlMatch {
       }
 
       const dT = dist2(bot.x, bot.z, targetX, targetZ);
-      if (dT > 0.6) {
+      if (dT > 0.8) {
         mx = (targetX - bot.x) / dT;
         mz = (targetZ - bot.z) / dT;
       }
-      if (this.bossEvent?.kind === 'fire_sweep' && bot.y <= 0.02 && this.rng() < 0.05) {
+      if (avoidX !== 0 || avoidZ !== 0) {
+        const al = Math.hypot(avoidX, avoidZ) || 1;
+        mx = mx * 0.35 + (avoidX / al) * prof.hazardAvoid;
+        mz = mz * 0.35 + (avoidZ / al) * prof.hazardAvoid;
+      }
+      if (this.bossEvent?.kind === 'fire_sweep' && bot.y <= 0.02 && this.rng() < 0.06) {
         jump = true;
       }
     }
@@ -1179,8 +1379,8 @@ export class BrawlMatch {
       for (const target of this.actors) {
         if (!target.alive || target.falling) continue;
         if (target.id === p.ownerId || (p.teamId >= 0 && target.teamId === p.teamId)) continue;
-        // Fire waves can be jumped over!
-        if (p.kind === 'fire_wave' && target.y >= BRAWL_JUMP_CLEAR_Y) continue;
+        // Fire waves and boss bullet streams can be jumped over!
+        if ((p.kind === 'fire_wave' || p.kind === 'boss_orb') && (target.y >= BRAWL_JUMP_CLEAR_Y || target.dashTimer > 0)) continue;
         if (dist2(p.x, p.z, target.x, target.z) < p.radius + BRAWL_PLAYER_RADIUS) {
           const spd = Math.max(0.01, Math.hypot(p.vx, p.vz));
           const nx = p.vx / spd;
@@ -1198,8 +1398,8 @@ export class BrawlMatch {
             target.x = ox;
             target.z = oz;
             owner.score += 40;
-          } else if (p.kind === 'fire_wave') {
-            this.applyKnockback(null, target, nx, nz, 13.0, 15);
+          } else if (p.kind === 'fire_wave' || p.kind === 'boss_orb') {
+            this.applyKnockback(null, target, nx, nz, p.kind === 'boss_orb' ? 10.5 : 13.0, 12);
           }
           hit = true;
           break;
@@ -1473,6 +1673,30 @@ export class BrawlMatch {
         radius: h.radius,
         age: Number(h.age.toFixed(2)),
         dur: h.dur,
+      })),
+      beams: this.beams.map((b) => ({
+        id: b.id,
+        angle: Number(b.angle.toFixed(3)),
+        len: Number(b.len.toFixed(2)),
+        age: Number(b.age.toFixed(2)),
+        warmup: b.warmup,
+      })),
+      slams: this.slams.map((s) => ({
+        id: s.id,
+        x: Number(s.x.toFixed(2)),
+        z: Number(s.z.toFixed(2)),
+        radius: s.radius,
+        age: Number(s.age.toFixed(2)),
+        telegraphDur: s.telegraphDur,
+        impacted: s.impacted,
+      })),
+      snipers: this.snipers.map((sn) => ({
+        id: sn.id,
+        angle: Number(sn.angle.toFixed(3)),
+        len: Number(sn.len.toFixed(2)),
+        age: Number(sn.age.toFixed(2)),
+        telegraphDur: sn.telegraphDur,
+        fired: sn.fired,
       })),
       bossEvent: this.bossEvent ? { ...this.bossEvent } : null,
       winnerTeamId: this.winnerTeamId,

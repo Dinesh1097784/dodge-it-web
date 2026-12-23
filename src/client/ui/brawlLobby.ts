@@ -5,6 +5,7 @@ import {
   YGGDRASIL_THEMES,
 } from '@shared/brawlConstants';
 import type {
+  BotLevel,
   BrawlMatchResultRow,
   BrawlQueueMode,
   BrawlQueueState,
@@ -40,6 +41,7 @@ export class BrawlLobbyController {
 
   private username: string | null = null;
   private selectedMode: BrawlQueueMode = 'solos';
+  private selectedBotLevel: BotLevel = 'medium';
   private party: PartyState | null = null;
   private onlinePlayers: OnlinePlayerSummary[] = [];
   private queue: BrawlQueueState | null = null;
@@ -109,6 +111,16 @@ export class BrawlLobbyController {
       wsClient.send({ type: 'party_join', code });
     });
 
+    document.querySelectorAll<HTMLButtonElement>('[data-brawl-bot-lvl]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const lvl = btn.getAttribute('data-brawl-bot-lvl') as BotLevel;
+        if (lvl === 'easy' || lvl === 'medium' || lvl === 'hard') {
+          this.selectedBotLevel = lvl;
+          this.renderBotLevels();
+        }
+      });
+    });
+
     document.getElementById('brawl-queue-btn')?.addEventListener('click', () => {
       if (!this.requireUsername()) return;
       if (this.queue) {
@@ -120,7 +132,7 @@ export class BrawlLobbyController {
         this.callbacks.onOpenCustomCoop();
         return;
       }
-      wsClient.send({ type: 'queue_join', mode: this.selectedMode });
+      wsClient.send({ type: 'queue_join', mode: this.selectedMode, botLevel: this.selectedBotLevel });
     });
 
     document.getElementById('brawl-queue-cancel')?.addEventListener('click', () => {
@@ -343,6 +355,13 @@ export class BrawlLobbyController {
     if (queueBtn && !this.queue && this.selectedMode !== 'custom') {
       queueBtn.textContent = `FIND ${BRAWL_QUEUE_MODES[this.selectedMode].label} MATCH`;
     }
+    this.renderBotLevels();
+  }
+
+  private renderBotLevels(): void {
+    document.querySelectorAll<HTMLButtonElement>('[data-brawl-bot-lvl]').forEach((btn) => {
+      btn.classList.toggle('active', btn.getAttribute('data-brawl-bot-lvl') === this.selectedBotLevel);
+    });
   }
 
   private renderParty(): void {
@@ -441,8 +460,23 @@ export class BrawlLobbyController {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = `vote-card${myChoice === theme ? ' selected' : ''}`;
+
+      // Pull the REAL 3D arena snapshot photo rendered by engine.js!
+      const srcCanvas = document.querySelector<HTMLCanvasElement>(
+        `.start-theme-bar .theme-btn[data-theme="${theme}"] canvas.map-thumb`,
+      );
+      let thumbHtml = `<div class="vote-swatch" style="background:linear-gradient(135deg, ${spec.bgTop}, ${spec.bgMid}, ${spec.accent});"></div>`;
+      if (srcCanvas && srcCanvas.width > 0 && srcCanvas.height > 0) {
+        try {
+          const dataUrl = srcCanvas.toDataURL('image/png');
+          thumbHtml = `<img class="vote-thumb" src="${dataUrl}" alt="${theme.toUpperCase()} Arena" />`;
+        } catch {
+          // Keep gradient fallback if canvas tainted
+        }
+      }
+
       btn.innerHTML = `
-        <div class="vote-swatch" style="background:linear-gradient(135deg, ${spec.bgTop}, ${spec.bgMid}, ${spec.accent});"></div>
+        ${thumbHtml}
         <div class="vote-theme-name">${theme.toUpperCase()}</div>
         <div class="vote-count-pill">${vote.counts[theme] ?? 0} VOTE${(vote.counts[theme] ?? 0) === 1 ? '' : 'S'}</div>
       `;
