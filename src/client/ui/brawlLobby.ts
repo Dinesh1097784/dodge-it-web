@@ -9,10 +9,13 @@ import type {
   BrawlMatchResultRow,
   BrawlQueueMode,
   BrawlQueueState,
+  BrawlRankLeaderboardRow,
+  BrawlRankProfile,
   BrawlSkillId,
   MapVoteState,
   OnlinePlayerSummary,
   PartyState,
+  PovMode,
   ThemeKey,
 } from '@shared/types';
 import type { BrawlLoadoutHudState, BrawlStartMatchOptions } from '../game/engine.js';
@@ -35,6 +38,9 @@ export interface BrawlLobbyCallbacks {
   ) => void;
   onExitBrawlMatch: () => void;
   onSkillPointsUpdated: (sp: number) => void;
+  onSetPovMode?: (mode: PovMode) => void;
+  onCycleSpectate?: () => void;
+  onSkipSpectate?: () => void;
 }
 
 export class BrawlLobbyController {
@@ -53,6 +59,8 @@ export class BrawlLobbyController {
   private activeVote: MapVoteState | null = null;
   private localPlayerId: string | null = null;
   private activeMatchId: string | null = null;
+  private rankProfile: BrawlRankProfile | null = null;
+  private rankTop: BrawlRankLeaderboardRow[] = [];
   private authPromiseResolvers: Array<(ok: boolean) => void> = [];
 
   constructor(callbacks: BrawlLobbyCallbacks) {
@@ -148,7 +156,24 @@ export class BrawlLobbyController {
       wsClient.send({ type: 'brawl_leave' });
       this.activeMatchId = null;
       document.body.classList.remove('brawl-active');
+      this.renderSpectateHud({ active: false, targetName: '', anyHumanAlive: true });
       this.callbacks.onExitBrawlMatch();
+    });
+
+    document.getElementById('brawl-spec-next')?.addEventListener('click', () => {
+      this.callbacks.onCycleSpectate?.();
+    });
+    document.getElementById('brawl-spec-skip')?.addEventListener('click', () => {
+      this.callbacks.onSkipSpectate?.();
+    });
+
+    document.querySelectorAll<HTMLButtonElement>('[data-pov-mode]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const mode = btn.getAttribute('data-pov-mode') as PovMode;
+        if (mode === 'top' || mode === 'third' || mode === 'first') {
+          this.callbacks.onSetPovMode?.(mode);
+        }
+      });
     });
 
     document.getElementById('brawl-end-lobby-btn')?.addEventListener('click', () => {
@@ -167,6 +192,10 @@ export class BrawlLobbyController {
       this.party = (msg.party as PartyState | null) ?? null;
       this.queue = (msg.queue as BrawlQueueState | null) ?? null;
       this.activeVote = (msg.vote as MapVoteState | null) ?? null;
+      if (msg.brawlRank && typeof msg.brawlRank === 'object') {
+        this.rankProfile = msg.brawlRank as BrawlRankProfile;
+        this.renderRankUI();
+      }
       this.renderParty();
       this.renderQueue();
       if (this.activeVote) this.showMapVote(this.activeVote);
@@ -256,10 +285,12 @@ export class BrawlLobbyController {
     wsClient.on('brawl_end', (msg) => {
       this.activeMatchId = null;
       document.body.classList.remove('brawl-active');
+      this.renderSpectateHud({ active: false, targetName: '', anyHumanAlive: true });
       this.callbacks.onExitBrawlMatch();
       if (typeof msg.skillPoints === 'number') {
         this.callbacks.onSkillPointsUpdated(msg.skillPoints);
       }
+      void this.refreshRankFromServer();
       this.showEndModal(
         msg.mode as string,
         msg.theme as ThemeKey,
@@ -352,6 +383,8 @@ export class BrawlLobbyController {
     this.renderParty();
     this.renderOnline();
     this.renderQueue();
+    this.renderRankUI();
+    void this.refreshRankFromServer();
     wsClient.ensureConnected();
     if (autoPartyCode) {
       const input = document.getElementById('party-join-input') as HTMLInputElement | null;
@@ -553,6 +586,70 @@ export class BrawlLobbyController {
     bar.innerHTML = html;
   }
 
+  async refreshRankFromServer(): Promise<void> {
+    try {
+      const res = await fetch('/api/brawl/rank', { credentials: 'same-origin', cache: 'no-store' });
+      if (!res.ok) return;
+      const data = (await res.json()) as {
+        ok?: boolean;
+        profile?: BrawlRankProfile;
+        top?: BrawlRankLeaderboardRow[];
+      };
+      if (data.ok && data.profile) {
+        this.rankProfile = data.profile;
+        this.rankTop = Array.isArray(data.top) ? data.top : [];
+        this.renderRankUI();
+      }
+    } catch {
+      // Ignore transient rank refresh errors
+    }
+  }
+
+  private renderRankUI(): void {
+    const badge = document.getElementById('brawl-rank-badge');
+    if (badge && this.rankProfile) {
+      badge.textContent = `${this.rankProfile.tier} · ${this.rankProfile.rating} RP`;
+      badge.style.color = this.rankProfile.color;
+    }
+    const rec = document.getElementById('brawl-rank-record');
+    if (rec && this.rankProfile) {
+      rec.textContent = `${this.rankProfile.wins}W · ${this.rankProfile.matches}M`;
+    }
+    const listEl = document.getElementById('brawl-rank-lb-list');
+    if (!listEl) return;
+    if (this.rankTop.length === 0) {
+      listEl.innerHTML = `<span style="font-size:10.5px;color:var(--rc-muted);font-family:'IBM Plex Mono',monospace;">Finish a Brawl match to place on the ranked ladder!</span>`;
+      return;
+    }
+    listEl.innerHTML = this.rankTop
+      .slice(0, 10)
+      .map(
+        (r) => `
+        <div class="brawl-rank-lb-row${r.isCaller ? ' me' : ''}">
+          <strong>#${r.rank}</strong>
+          <span>${r.username}</span>
+          <span style="color:${r.color};font-weight:700;">${r.tier}</span>
+          <span>${r.rating} RP</span>
+          <span>${r.wins}W</span>
+        </div>`,
+      )
+      .join('');
+  }
+
+  renderSpectateHud(hud: { active: boolean; targetName: string; anyHumanAlive: boolean }): void {
+    const bar = document.getElementById('brawl-spec-bar');
+    if (!bar) return;
+    bar.classList.toggle('show', hud.active);
+    const lbl = document.getElementById('brawl-spec-target');
+    if (lbl && hud.active) {
+      lbl.textContent = `SPECTATING · ${hud.targetName}`;
+    }
+    const skipBtn = document.getElementById('brawl-spec-skip') as HTMLButtonElement | null;
+    if (skipBtn) {
+      skipBtn.style.display = hud.active && !hud.anyHumanAlive ? 'inline-flex' : 'none';
+    }
+  }
+
   private showEndModal(
     mode: string,
     theme: ThemeKey,
@@ -562,21 +659,35 @@ export class BrawlLobbyController {
     this.endModal?.classList.add('open');
     this.endModal?.removeAttribute('inert');
     const kicker = document.getElementById('brawl-end-kicker');
-    if (kicker) kicker.textContent = `${mode.toUpperCase()} · ${theme.toUpperCase()} ARENA`;
+    if (kicker) kicker.textContent = `${mode.toUpperCase()} · ${theme.toUpperCase()} · LAST STANDING`;
     const rowsEl = document.getElementById('brawl-end-rows');
     if (!rowsEl) return;
     rowsEl.innerHTML = results
-      .map(
-        (r) => `
-      <div class="brawl-end-row ${r.teamId === winnerTeamId ? 'win' : ''}">
+      .map((r) => {
+        const timeStr = typeof r.survivedSec === 'number' ? `${r.survivedSec.toFixed(0)}s` : `♥${r.stocksLeft}`;
+        const rpStr =
+          typeof r.ratingDelta === 'number'
+            ? `${r.ratingDelta >= 0 ? '+' : ''}${r.ratingDelta} RP`
+            : `${r.score}`;
+        const rpCol =
+          typeof r.ratingDelta === 'number'
+            ? r.ratingDelta >= 0
+              ? '#15803d'
+              : '#be123c'
+            : '#111827';
+        const tierLabel = r.rankTier ? ` · ${r.rankTier}` : '';
+        const isMe = Boolean(this.username && r.name === this.username);
+        const isWin = winnerTeamId !== null ? r.teamId === winnerTeamId : r.placement === 1;
+        return `
+      <div class="brawl-end-row${isWin ? ' win' : ''}${isMe ? ' me' : ''}">
         <strong>#${r.placement}</strong>
-        <span style="color:${r.color};font-weight:700;">${r.name}</span>
-        <span>♥ ${r.stocksLeft}</span>
+        <span class="brawl-end-name" style="color:${isMe ? '#0369a1' : '#111827'};">${r.name}${isMe ? ' (YOU)' : ''}</span>
+        <span>${timeStr}</span>
         <span>KO ${r.ko}</span>
-        <span>${r.score}</span>
-        <span style="color:#fde047;">+${r.skillPointsEarned} SP</span>
-      </div>`,
-      )
+        <span style="color:${rpCol};font-weight:700;">${rpStr}${tierLabel}</span>
+        <span class="brawl-end-sp">+${r.skillPointsEarned} SP</span>
+      </div>`;
+      })
       .join('');
   }
 }

@@ -57,6 +57,7 @@
         <div class="hud-right">
           <div class="hud-right-row">
             <div class="pill" id="hud-alive-pill">ALIVE <span class="val-cyan" id="hud-alive">5/5</span></div>
+            <button class="pill pov-toggle-btn" id="btn-pov-toggle" type="button" title="Switch Camera POV (V)">POV: TOP</button>
             <button class="pill brawl-hud-leave-btn" id="brawl-hud-exit" type="button" title="Leave Match">LEAVE</button>
             <button class="icon-btn" id="btn-hud-fullscreen" title="Full Screen" aria-label="Full Screen">
               <svg id="ico-fs-enter" viewBox="0 0 24 24"><path d="M8 3H4v4M16 3h4v4M8 21H4v-4M16 21h4v-4"/></svg>
@@ -447,8 +448,16 @@
 
   <div id="toast">Copied to clipboard!</div>
 
-  <!-- Compact Bottom Loadout Dock for Multiplayer Brawl (uses Solo .hud on top, minus GRAZE) -->
+  <!-- Crosshair overlay (visible only in 3rd-Person and 1st-Person POV during gameplay) -->
+  <div id="pov-crosshair" aria-hidden="true"></div>
+
+  <!-- Compact Bottom Loadout Dock & Spectator Bar for Multiplayer Brawl (uses Solo .hud on top, minus GRAZE) -->
   <div id="brawl-hud" aria-label="Brawl Loadout">
+    <div id="brawl-spec-bar" aria-label="Spectator Controls">
+      <span class="brawl-spec-label" id="brawl-spec-target">SPECTATING</span>
+      <button type="button" class="brawl-spec-btn" id="brawl-spec-next">[TAB] NEXT</button>
+      <button type="button" class="brawl-spec-btn accent" id="brawl-spec-skip" style="display:none;">SKIP TO RESULTS</button>
+    </div>
     <div class="brawl-hud-bottom">
       <div class="brawl-loadout-bar" id="brawl-loadout-bar"></div>
     </div>
@@ -480,10 +489,13 @@
     <div class="brawl-card">
       <div class="brawl-card-head">
         <div>
-          <div class="brawl-kicker">2:30 ARENA BRAWL · WEAPONS &amp; SKILLS</div>
+          <div class="brawl-kicker">LAST ONE STANDING · 2:15 SHRINK · WEAPONS &amp; SKILLS</div>
           <div class="brawl-title">MULTIPLAYER BRAWL</div>
         </div>
-        <button type="button" class="brawl-close-btn" id="brawl-lobby-close">CLOSE</button>
+        <div style="display:flex;align-items:center;gap:8px;">
+          <span class="brawl-rank-pill" id="brawl-rank-badge">Bronze I · 1000 RP</span>
+          <button type="button" class="brawl-close-btn" id="brawl-lobby-close">CLOSE</button>
+        </div>
       </div>
 
       <div id="brawl-notice-bar" class="brawl-notice-bar"></div>
@@ -529,9 +541,28 @@
 
       <div class="brawl-section">
         <div class="brawl-section-head">
+          <span class="brawl-section-label">CAMERA POV (OR PRESS V IN GAME)</span>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            <button type="button" class="brawl-mini-btn active" data-pov-mode="top">TOP-DOWN</button>
+            <button type="button" class="brawl-mini-btn" data-pov-mode="third">3RD PERSON</button>
+            <button type="button" class="brawl-mini-btn" data-pov-mode="first">1ST PERSON</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="brawl-section">
+        <div class="brawl-section-head">
           <span class="brawl-section-label">ONLINE PLAYERS</span>
         </div>
         <div class="online-list" id="brawl-online-list"></div>
+      </div>
+
+      <div class="brawl-section" id="brawl-rank-lb-section">
+        <div class="brawl-section-head">
+          <span class="brawl-section-label">RANKED LEADERBOARD</span>
+          <span class="brawl-meta-note" id="brawl-rank-record">0W · 0M</span>
+        </div>
+        <div class="brawl-rank-lb-list" id="brawl-rank-lb-list"></div>
       </div>
 
       <div class="brawl-queue-banner" id="brawl-queue-banner">

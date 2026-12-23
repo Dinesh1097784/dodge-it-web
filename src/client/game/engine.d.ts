@@ -10,6 +10,7 @@ import type {
   CoopRoomState,
   CoopSnapshotPayload,
   InitResponse,
+  PovMode,
   RunSubmitBody,
   RunSubmitResponse,
   ShareRunBody,
@@ -75,6 +76,11 @@ export interface GameEngineHooks {
   ) => void;
   onCoopShowEnd?: (victory: boolean, bossSlain: boolean, results: CoopPlayerResult[]) => void;
   onBrawlLoadoutHud?: (hud: BrawlLoadoutHudState) => void;
+  onBrawlSpectateHud?: (hud: {
+    active: boolean;
+    targetName: string;
+    anyHumanAlive: boolean;
+  }) => void;
   onBrawlRelaySend?: (kind: string, payload: unknown) => void;
   onBrawlComplete?: (payload: {
     winnerTeamId: number | null;
@@ -88,6 +94,11 @@ export interface GameEngineHandle {
   getCurrentTheme: () => ThemeKey;
   getDailyDay: () => number;
   getDailyTheme: () => ThemeKey;
+  setPovMode: (mode: PovMode) => void;
+  cyclePovMode: () => void;
+  getPovMode: () => PovMode;
+  cycleBrawlSpectate: () => void;
+  finishBrawlSpectateEarly: () => void;
   startBrawlMatch: (opts: BrawlStartMatchOptions) => void;
   applyBrawlRelay: (from: string, kind: string, payload: unknown) => void;
   syncBrawlPlayers: (

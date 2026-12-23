@@ -203,9 +203,22 @@ function bootstrap(): void {
     onSkillPointsUpdated: (sp) => {
       skillTree.setSkillPoints(sp);
     },
+    onSetPovMode: (mode) => {
+      gameRef?.setPovMode(mode);
+    },
+    onCycleSpectate: () => {
+      gameRef?.cycleBrawlSpectate();
+    },
+    onSkipSpectate: () => {
+      gameRef?.finishBrawlSpectateEarly();
+    },
   });
 
   // Wire standalone buttons — Skill Tree always tracks the CURRENTLY selected arena theme!
+  document.getElementById('btn-pov-toggle')?.addEventListener('click', (e) => {
+    gameRef?.cyclePovMode();
+    (e.currentTarget as HTMLButtonElement | null)?.blur();
+  });
   document.getElementById('btn-skills')?.addEventListener('click', () => {
     skillTree.open(gameRef ? gameRef.getCurrentTheme() : currentTheme);
   });
@@ -346,6 +359,9 @@ function bootstrap(): void {
     },
     onBrawlLoadoutHud: (hud) => {
       brawlLobby.renderLoadoutHud(hud);
+    },
+    onBrawlSpectateHud: (hud) => {
+      brawlLobby.renderSpectateHud(hud);
     },
     onBrawlRelaySend: (kind, payload) => {
       wsClient.sendNow({ type: 'brawl_relay', kind, payload });

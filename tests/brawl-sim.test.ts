@@ -11,7 +11,12 @@ import {
   BRAWL_WEAPON_IDS,
   BRAWL_SKILLS,
   BRAWL_SKILL_IDS,
+  BRAWL_SHRINK_START,
+  BRAWL_SHRINK_RATE,
+  getBrawlRankTier,
+  computeBrawlRatingDelta,
 } from '../src/shared/brawlConstants.js';
+import { recordBrawlMatchRank } from '../src/server/routes/brawlRank.js';
 import { StandaloneRedisStore } from '../src/server/lib/store.js';
 import { createApp } from '../src/server/index.js';
 import { BrawlMatch } from '../src/server/ws/brawlSim.js';
@@ -374,5 +379,50 @@ describe('DODGE IT Standalone Brawl Simulation & Systems', () => {
       body: JSON.stringify({ skillId: 'anchor_slam' }),
     });
     expect(guestRes.status).toBe(401);
+  });
+
+  it('computes Brawl shrink constants, ranking tiers, RP deltas, and persists /api/brawl/rank leaderboard', async () => {
+    expect(BRAWL_SHRINK_START).toBe(135.0);
+    expect(BRAWL_SHRINK_RATE).toBeGreaterThan(0);
+    expect(BRAWL_SHRINK_RATE).toBeLessThan(0.25);
+
+    expect(getBrawlRankTier(1000).tier).toBe('Bronze I');
+    expect(getBrawlRankTier(1050).tier).toBe('Bronze II');
+    expect(getBrawlRankTier(1300).tier).toBe('Silver I');
+    expect(getBrawlRankTier(1600).tier).toBe('Gold I');
+    expect(getBrawlRankTier(2050).tier).toBe('Platinum I');
+    expect(getBrawlRankTier(2700).tier).toBe('Diamond I');
+    expect(getBrawlRankTier(3500).tier).toBe('Champion');
+
+    expect(computeBrawlRatingDelta(1, 8, 2)).toBe(39);
+    expect(computeBrawlRatingDelta(8, 8, 0)).toBe(-24);
+    expect(computeBrawlRatingDelta(1, 6, 6)).toBe(45); // KO bonus capped at +10
+
+    const redis = new StandaloneRedisStore(null);
+    await recordBrawlMatchRank(redis, 'Alpha', 1, 8, 3, true);
+    await recordBrawlMatchRank(redis, 'Beta', 8, 8, 0, false);
+
+    const app = createApp({
+      redis,
+      reddit: {
+        getCurrentUsername: async () => 'Alpha',
+        submitCustomPost: async () => ({ id: 'p1' }),
+        submitComment: async () => ({ id: 'c1' }),
+      },
+    });
+    const res = await app.request('/api/brawl/rank');
+    expect(res.status).toBe(200);
+    const data = (await res.json()) as {
+      ok: boolean;
+      profile: { rating: number; tier: string; wins: number; matches: number };
+      top: Array<{ rank: number; username: string; rating: number; isCaller: boolean }>;
+    };
+    expect(data.ok).toBe(true);
+    expect(data.profile.rating).toBe(1041);
+    expect(data.profile.wins).toBe(1);
+    expect(data.profile.matches).toBe(1);
+    expect(data.top[0].username).toBe('Alpha');
+    expect(data.top[0].isCaller).toBe(true);
+    expect(data.top[1].username).toBe('Beta');
   });
 });

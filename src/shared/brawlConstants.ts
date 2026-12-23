@@ -450,3 +450,70 @@ export const YGGDRASIL_THEMES: Record<ThemeKey, YggdrasilThemeSpec> = {
     fxKind: 'rain_neon',
   },
 };
+
+// ============================================================================
+// Last-One-Standing Shrink & Persistent Ranked Rating Tiers
+// ============================================================================
+
+export const BRAWL_SHRINK_START = 135.0; // 2m 15s -> very slow shrink begins
+export const BRAWL_SHRINK_RATE = 0.14; // world units/sec until everyone falls off
+export const BRAWL_DEFAULT_RATING = 1000;
+
+export interface BrawlRankTierSpec {
+  tier: string;
+  minRating: number;
+  color: string;
+}
+
+export const BRAWL_RANK_TIERS: readonly BrawlRankTierSpec[] = [
+  { tier: 'Champion', minRating: 3400, color: '#fde047' },
+  { tier: 'Diamond III', minRating: 3100, color: '#38bdf8' },
+  { tier: 'Diamond II', minRating: 2850, color: '#38bdf8' },
+  { tier: 'Diamond I', minRating: 2600, color: '#38bdf8' },
+  { tier: 'Platinum III', minRating: 2400, color: '#2dd4bf' },
+  { tier: 'Platinum II', minRating: 2200, color: '#2dd4bf' },
+  { tier: 'Platinum I', minRating: 2000, color: '#2dd4bf' },
+  { tier: 'Gold III', minRating: 1850, color: '#facc15' },
+  { tier: 'Gold II', minRating: 1700, color: '#facc15' },
+  { tier: 'Gold I', minRating: 1550, color: '#facc15' },
+  { tier: 'Silver III', minRating: 1450, color: '#cbd5e1' },
+  { tier: 'Silver II', minRating: 1350, color: '#cbd5e1' },
+  { tier: 'Silver I', minRating: 1250, color: '#cbd5e1' },
+  { tier: 'Bronze III', minRating: 1150, color: '#d97706' },
+  { tier: 'Bronze II', minRating: 1050, color: '#d97706' },
+  { tier: 'Bronze I', minRating: 0, color: '#d97706' },
+] as const;
+
+export function getBrawlRankTier(rating: number): { tier: string; color: string; rating: number } {
+  const safe = Number.isFinite(rating) ? Math.max(0, Math.round(rating)) : BRAWL_DEFAULT_RATING;
+  for (const spec of BRAWL_RANK_TIERS) {
+    if (safe >= spec.minRating) {
+      return { tier: spec.tier, color: spec.color, rating: safe };
+    }
+  }
+  return { tier: 'Bronze I', color: '#d97706', rating: safe };
+}
+
+const BRAWL_BASE_DELTAS_8 = [35, 22, 12, 4, -6, -12, -18, -24] as const;
+
+export function computeBrawlRatingDelta(
+  placement: number,
+  totalPlayers: number,
+  ko: number,
+): number {
+  const n = Math.max(2, Math.round(totalPlayers || 8));
+  const p = Math.max(1, Math.min(n, Math.round(placement || n)));
+  let base: number;
+  if (n === 8) {
+    base = BRAWL_BASE_DELTAS_8[p - 1] ?? -24;
+  } else {
+    const t = (p - 1) / (n - 1);
+    const idx = t * (BRAWL_BASE_DELTAS_8.length - 1);
+    const lo = Math.floor(idx);
+    const hi = Math.min(BRAWL_BASE_DELTAS_8.length - 1, Math.ceil(idx));
+    const frac = idx - lo;
+    base = Math.round(BRAWL_BASE_DELTAS_8[lo] * (1 - frac) + BRAWL_BASE_DELTAS_8[hi] * frac);
+  }
+  const koBonus = Math.min(10, Math.max(0, Math.round(ko || 0)) * 2);
+  return base + koBonus;
+}

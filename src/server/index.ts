@@ -11,6 +11,7 @@ import {
 } from './lib/store.js';
 import { createAuthRoutes } from './routes/auth.js';
 import { createBoardRoutes } from './routes/board.js';
+import { createBrawlRankRoutes } from './routes/brawlRank.js';
 import { createDailyRoutes } from './routes/daily.js';
 import { createPhase0Routes } from './routes/phase0.js';
 import { createRoomRoutes } from './routes/room.js';
@@ -54,6 +55,7 @@ export function createApp(overrides?: Partial<ServerDeps>): Hono {
 
   app.route('/api/auth', createAuthRoutes(deps));
   app.route('/api/skills', createSkillsRoutes(deps));
+  app.route('/api/brawl/rank', createBrawlRankRoutes(deps));
   app.route('/api', createBoardRoutes(deps));
   app.route('/api/run', createRunRoutes(deps));
   app.route('/api/room', createRoomRoutes(deps));

@@ -681,6 +681,27 @@ export interface BrawlBossEventSnapshot {
   remainingSec: number;
 }
 
+export type PovMode = 'top' | 'third' | 'first';
+
+export interface BrawlRankProfile {
+  rating: number;
+  tier: string;
+  color: string;
+  wins: number;
+  matches: number;
+  bestPlacement: number;
+}
+
+export interface BrawlRankLeaderboardRow {
+  rank: number;
+  username: string;
+  rating: number;
+  tier: string;
+  color: string;
+  wins: number;
+  isCaller: boolean;
+}
+
 export interface BrawlMatchResultRow {
   id: string;
   name: string;
@@ -693,6 +714,11 @@ export interface BrawlMatchResultRow {
   score: number;
   placement: number;
   skillPointsEarned: number;
+  survivedSec?: number;
+  ratingDelta?: number;
+  newRating?: number;
+  rankTier?: string;
+  rankColor?: string;
 }
 
 export interface BrawlSnapshot {
