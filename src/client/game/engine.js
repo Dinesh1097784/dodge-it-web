@@ -1211,10 +1211,10 @@ export function bootGame(hooks = {}) {
     container.appendChild(renderer.domElement);
 
     const camera = new THREE.OrthographicCamera(-16, 16, 16, -16, 0.1, 150);
-    const perspCamera = new THREE.PerspectiveCamera(62, Math.max(0.5, window.innerWidth / Math.max(1, window.innerHeight)), 0.1, 260);
+    const perspCamera = new THREE.PerspectiveCamera(76, Math.max(0.5, window.innerWidth / Math.max(1, window.innerHeight)), 0.1, 260);
     let povMode = 'top';
     let povYaw = Math.PI;
-    let povPitch = -0.14;
+    let povPitch = -0.18;
     let povDragActive = false;
 
     function getActiveCamera() {
@@ -1246,7 +1246,9 @@ export function bootGame(hooks = {}) {
     function setPovMode(nextMode) {
       if (nextMode !== 'top' && nextMode !== 'third' && nextMode !== 'first') return;
       povMode = nextMode;
-      perspCamera.fov = povMode === 'first' ? 72 : 62;
+      perspCamera.fov = povMode === 'first' ? 94 : 76;
+      if (povMode === 'first') povPitch = -0.10;
+      else if (povMode === 'third') povPitch = -0.18;
       perspCamera.updateProjectionMatrix();
       if (povMode === 'top') releasePovPointerLock();
       syncPovUI();
@@ -8273,7 +8275,7 @@ export function bootGame(hooks = {}) {
     const TUTORIAL_SLIDES = [
       {
         title: 'Move, Dash & Jump',
-        desc: 'Move with WASD or Arrow Keys. Press Q to Dash through danger and Space to Jump over hazards.',
+        desc: 'Move with WASD or Arrow Keys. Press Q or Shift to Dash through danger and Space to Jump over hazards. Press V in-game to switch camera modes (Top-Down, 3rd Person, 1st Person).',
         panels: [{ scene: 'arena', label: '' }]
       },
       {
@@ -10560,13 +10562,13 @@ export function bootGame(hooks = {}) {
           if (shakeIntensity > 0.005) shakeIntensity *= Math.pow(0.015, rawDt);
 
           if (povMode === 'third') {
-            const dist = 5.4;
-            const camY = Math.max(fy + 1.1, fy + 2.45 - Math.sin(povPitch) * 2.0);
+            const dist = 9.2;
+            const camY = Math.max(fy + 2.2, fy + 4.4 - Math.sin(povPitch) * 2.6);
             perspCamera.position.set(focus.x - fx * dist + shakeX, camY + shakeY, focus.z - fz * dist + shakeZ);
-            perspCamera.lookAt(focus.x + fx * 4.4, fy + 1.38 + Math.sin(povPitch) * 3.0, focus.z + fz * 4.4);
+            perspCamera.lookAt(focus.x + fx * 6.0, fy + 1.2 + Math.sin(povPitch) * 3.5, focus.z + fz * 6.0);
           } else {
-            const eyeY = fy + 1.48;
-            perspCamera.position.set(focus.x + fx * 0.15 + shakeX, eyeY + shakeY, focus.z + fz * 0.15 + shakeZ);
+            const eyeY = fy + 1.95;
+            perspCamera.position.set(focus.x - fx * 0.65 + shakeX, eyeY + shakeY, focus.z - fz * 0.65 + shakeZ);
             perspCamera.lookAt(focus.x + fx * 10.0, eyeY + Math.sin(povPitch) * 10.0, focus.z + fz * 10.0);
           }
         } else {

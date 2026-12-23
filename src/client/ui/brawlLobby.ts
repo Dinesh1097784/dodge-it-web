@@ -9,13 +9,10 @@ import type {
   BrawlMatchResultRow,
   BrawlQueueMode,
   BrawlQueueState,
-  BrawlRankLeaderboardRow,
-  BrawlRankProfile,
   BrawlSkillId,
   MapVoteState,
   OnlinePlayerSummary,
   PartyState,
-  PovMode,
   ThemeKey,
 } from '@shared/types';
 import type { BrawlLoadoutHudState, BrawlStartMatchOptions } from '../game/engine.js';
@@ -38,7 +35,6 @@ export interface BrawlLobbyCallbacks {
   ) => void;
   onExitBrawlMatch: () => void;
   onSkillPointsUpdated: (sp: number) => void;
-  onSetPovMode?: (mode: PovMode) => void;
   onCycleSpectate?: () => void;
   onSkipSpectate?: () => void;
 }
@@ -59,8 +55,6 @@ export class BrawlLobbyController {
   private activeVote: MapVoteState | null = null;
   private localPlayerId: string | null = null;
   private activeMatchId: string | null = null;
-  private rankProfile: BrawlRankProfile | null = null;
-  private rankTop: BrawlRankLeaderboardRow[] = [];
   private authPromiseResolvers: Array<(ok: boolean) => void> = [];
 
   constructor(callbacks: BrawlLobbyCallbacks) {
@@ -167,15 +161,6 @@ export class BrawlLobbyController {
       this.callbacks.onSkipSpectate?.();
     });
 
-    document.querySelectorAll<HTMLButtonElement>('[data-pov-mode]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const mode = btn.getAttribute('data-pov-mode') as PovMode;
-        if (mode === 'top' || mode === 'third' || mode === 'first') {
-          this.callbacks.onSetPovMode?.(mode);
-        }
-      });
-    });
-
     document.getElementById('brawl-end-lobby-btn')?.addEventListener('click', () => {
       this.endModal?.classList.remove('open');
       this.endModal?.setAttribute('inert', '');
@@ -192,10 +177,6 @@ export class BrawlLobbyController {
       this.party = (msg.party as PartyState | null) ?? null;
       this.queue = (msg.queue as BrawlQueueState | null) ?? null;
       this.activeVote = (msg.vote as MapVoteState | null) ?? null;
-      if (msg.brawlRank && typeof msg.brawlRank === 'object') {
-        this.rankProfile = msg.brawlRank as BrawlRankProfile;
-        this.renderRankUI();
-      }
       this.renderParty();
       this.renderQueue();
       if (this.activeVote) this.showMapVote(this.activeVote);
@@ -290,7 +271,6 @@ export class BrawlLobbyController {
       if (typeof msg.skillPoints === 'number') {
         this.callbacks.onSkillPointsUpdated(msg.skillPoints);
       }
-      void this.refreshRankFromServer();
       this.showEndModal(
         msg.mode as string,
         msg.theme as ThemeKey,
@@ -383,8 +363,6 @@ export class BrawlLobbyController {
     this.renderParty();
     this.renderOnline();
     this.renderQueue();
-    this.renderRankUI();
-    void this.refreshRankFromServer();
     wsClient.ensureConnected();
     if (autoPartyCode) {
       const input = document.getElementById('party-join-input') as HTMLInputElement | null;
@@ -586,56 +564,6 @@ export class BrawlLobbyController {
     bar.innerHTML = html;
   }
 
-  async refreshRankFromServer(): Promise<void> {
-    try {
-      const res = await fetch('/api/brawl/rank', { credentials: 'same-origin', cache: 'no-store' });
-      if (!res.ok) return;
-      const data = (await res.json()) as {
-        ok?: boolean;
-        profile?: BrawlRankProfile;
-        top?: BrawlRankLeaderboardRow[];
-      };
-      if (data.ok && data.profile) {
-        this.rankProfile = data.profile;
-        this.rankTop = Array.isArray(data.top) ? data.top : [];
-        this.renderRankUI();
-      }
-    } catch {
-      // Ignore transient rank refresh errors
-    }
-  }
-
-  private renderRankUI(): void {
-    const badge = document.getElementById('brawl-rank-badge');
-    if (badge && this.rankProfile) {
-      badge.textContent = `${this.rankProfile.tier} · ${this.rankProfile.rating} RP`;
-      badge.style.color = this.rankProfile.color;
-    }
-    const rec = document.getElementById('brawl-rank-record');
-    if (rec && this.rankProfile) {
-      rec.textContent = `${this.rankProfile.wins}W · ${this.rankProfile.matches}M`;
-    }
-    const listEl = document.getElementById('brawl-rank-lb-list');
-    if (!listEl) return;
-    if (this.rankTop.length === 0) {
-      listEl.innerHTML = `<span style="font-size:10.5px;color:var(--rc-muted);font-family:'IBM Plex Mono',monospace;">Finish a Brawl match to place on the ranked ladder!</span>`;
-      return;
-    }
-    listEl.innerHTML = this.rankTop
-      .slice(0, 10)
-      .map(
-        (r) => `
-        <div class="brawl-rank-lb-row${r.isCaller ? ' me' : ''}">
-          <strong>#${r.rank}</strong>
-          <span>${r.username}</span>
-          <span style="color:${r.color};font-weight:700;">${r.tier}</span>
-          <span>${r.rating} RP</span>
-          <span>${r.wins}W</span>
-        </div>`,
-      )
-      .join('');
-  }
-
   renderSpectateHud(hud: { active: boolean; targetName: string; anyHumanAlive: boolean }): void {
     const bar = document.getElementById('brawl-spec-bar');
     if (!bar) return;
@@ -660,31 +588,59 @@ export class BrawlLobbyController {
     this.endModal?.removeAttribute('inert');
     const kicker = document.getElementById('brawl-end-kicker');
     if (kicker) kicker.textContent = `${mode.toUpperCase()} · ${theme.toUpperCase()} · LAST STANDING`;
+
+    const sorted = [...results].sort((a, b) => a.placement - b.placement);
+    const podiumEl = document.getElementById('brawl-podium');
+    if (podiumEl) {
+      const topByPlace = new Map<number, BrawlMatchResultRow>();
+      for (const r of sorted) {
+        if (r.placement >= 1 && r.placement <= 3 && !topByPlace.has(r.placement)) {
+          topByPlace.set(r.placement, r);
+        }
+      }
+      const order: Array<{ place: 1 | 2 | 3; cls: string; label: string; crown: string }> = [
+        { place: 2, cls: 'is-2nd', label: '2ND', crown: '' },
+        { place: 1, cls: 'is-1st', label: '1ST', crown: '👑' },
+        { place: 3, cls: 'is-3rd', label: '3RD', crown: '' },
+      ];
+      podiumEl.innerHTML = order
+        .map(({ place, cls, label, crown }) => {
+          const r = topByPlace.get(place);
+          if (!r) return `<div class="podium-col ${cls} is-empty"></div>`;
+          const timeStr = typeof r.survivedSec === 'number' ? `${r.survivedSec.toFixed(0)}s` : `♥${r.stocksLeft}`;
+          const isMe = Boolean(this.username && r.name === this.username);
+          const isWin = winnerTeamId !== null ? r.teamId === winnerTeamId : r.placement === 1;
+          return `
+        <div class="podium-col ${cls}${isMe ? ' is-me' : ''}${isWin ? ' is-win' : ''}">
+          <div class="podium-meta">
+            ${crown ? `<div class="podium-crown" aria-hidden="true">${crown}</div>` : ''}
+            <div class="podium-name" title="${r.name}">${r.name}${isMe ? ' (YOU)' : ''}</div>
+            <div class="podium-stats">${timeStr} · KO ${r.ko}</div>
+            <div class="podium-sp">+${r.skillPointsEarned} SP</div>
+          </div>
+          <div class="podium-step">
+            <span class="podium-place">${label}</span>
+          </div>
+        </div>`;
+        })
+        .join('');
+    }
+
     const rowsEl = document.getElementById('brawl-end-rows');
     if (!rowsEl) return;
-    rowsEl.innerHTML = results
+    const rest = sorted.filter((r) => r.placement > 3);
+    rowsEl.innerHTML = rest
       .map((r) => {
         const timeStr = typeof r.survivedSec === 'number' ? `${r.survivedSec.toFixed(0)}s` : `♥${r.stocksLeft}`;
-        const rpStr =
-          typeof r.ratingDelta === 'number'
-            ? `${r.ratingDelta >= 0 ? '+' : ''}${r.ratingDelta} RP`
-            : `${r.score}`;
-        const rpCol =
-          typeof r.ratingDelta === 'number'
-            ? r.ratingDelta >= 0
-              ? '#15803d'
-              : '#be123c'
-            : '#111827';
-        const tierLabel = r.rankTier ? ` · ${r.rankTier}` : '';
         const isMe = Boolean(this.username && r.name === this.username);
-        const isWin = winnerTeamId !== null ? r.teamId === winnerTeamId : r.placement === 1;
+        const isWin = winnerTeamId !== null && r.teamId === winnerTeamId;
         return `
       <div class="brawl-end-row${isWin ? ' win' : ''}${isMe ? ' me' : ''}">
         <strong>#${r.placement}</strong>
         <span class="brawl-end-name" style="color:${isMe ? '#0369a1' : '#111827'};">${r.name}${isMe ? ' (YOU)' : ''}</span>
         <span>${timeStr}</span>
         <span>KO ${r.ko}</span>
-        <span style="color:${rpCol};font-weight:700;">${rpStr}${tierLabel}</span>
+        <span class="brawl-end-score">${r.score} PTS</span>
         <span class="brawl-end-sp">+${r.skillPointsEarned} SP</span>
       </div>`;
       })

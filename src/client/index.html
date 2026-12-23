@@ -158,7 +158,7 @@
       </div>
 
       <button class="btn-play hero-only" id="btn-play">PLAY DAILY #42</button>
-      <div class="start-hint">WASD / ARROWS TO MOVE · Q / SHIFT TO DASH · SPACE TO JUMP · P TO PAUSE</div>
+      <div class="start-hint">WASD / ARROWS TO MOVE · Q / SHIFT TO DASH · SPACE TO JUMP · V CAMERA · P TO PAUSE</div>
     </div>
   </div>
 
@@ -493,7 +493,6 @@
           <div class="brawl-title">MULTIPLAYER BRAWL</div>
         </div>
         <div style="display:flex;align-items:center;gap:8px;">
-          <span class="brawl-rank-pill" id="brawl-rank-badge">Bronze I · 1000 RP</span>
           <button type="button" class="brawl-close-btn" id="brawl-lobby-close">CLOSE</button>
         </div>
       </div>
@@ -539,30 +538,13 @@
         </div>
       </div>
 
-      <div class="brawl-section">
-        <div class="brawl-section-head">
-          <span class="brawl-section-label">CAMERA POV (OR PRESS V IN GAME)</span>
-          <div style="display:flex;gap:6px;flex-wrap:wrap;">
-            <button type="button" class="brawl-mini-btn active" data-pov-mode="top">TOP-DOWN</button>
-            <button type="button" class="brawl-mini-btn" data-pov-mode="third">3RD PERSON</button>
-            <button type="button" class="brawl-mini-btn" data-pov-mode="first">1ST PERSON</button>
-          </div>
-        </div>
-      </div>
+      <div class="brawl-pov-tip">TIP: Press V in-game to switch camera modes (Top-Down, 3rd Person, 1st Person).</div>
 
       <div class="brawl-section">
         <div class="brawl-section-head">
           <span class="brawl-section-label">ONLINE PLAYERS</span>
         </div>
         <div class="online-list" id="brawl-online-list"></div>
-      </div>
-
-      <div class="brawl-section" id="brawl-rank-lb-section">
-        <div class="brawl-section-head">
-          <span class="brawl-section-label">RANKED LEADERBOARD</span>
-          <span class="brawl-meta-note" id="brawl-rank-record">0W · 0M</span>
-        </div>
-        <div class="brawl-rank-lb-list" id="brawl-rank-lb-list"></div>
       </div>
 
       <div class="brawl-queue-banner" id="brawl-queue-banner">
@@ -612,6 +594,7 @@
     <div class="brawl-card">
       <div class="brawl-kicker" id="brawl-end-kicker">SOLOS · SLATE ARENA</div>
       <div class="brawl-title">MATCH COMPLETE</div>
+      <div class="brawl-podium" id="brawl-podium"></div>
       <div class="brawl-end-rows" id="brawl-end-rows"></div>
       <div style="display:flex;justify-content:flex-end;gap:10px;">
         <button type="button" class="brawl-close-btn" id="brawl-end-menu-btn">MENU</button>

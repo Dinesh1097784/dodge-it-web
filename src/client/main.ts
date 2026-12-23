@@ -203,9 +203,6 @@ function bootstrap(): void {
     onSkillPointsUpdated: (sp) => {
       skillTree.setSkillPoints(sp);
     },
-    onSetPovMode: (mode) => {
-      gameRef?.setPovMode(mode);
-    },
     onCycleSpectate: () => {
       gameRef?.cycleBrawlSpectate();
     },
