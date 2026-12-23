@@ -4399,7 +4399,10 @@ export function bootGame(hooks = {}) {
           return;
         }
         keys[e.code] = true;
-        if (e.code === 'KeyQ') brawlSession.pendingDash = true;
+        if (e.code === 'KeyQ' || e.code === 'ShiftLeft' || e.code === 'ShiftRight') {
+          e.preventDefault();
+          brawlSession.pendingDash = true;
+        }
         if (e.code === 'Space') brawlSession.pendingJump = true;
         if (e.code === 'KeyE') brawlSession.pendingFire = true;
         if (e.code === 'Digit1') brawlSession.pendingSkillSlot = 0;
@@ -10627,11 +10630,12 @@ export function bootGame(hooks = {}) {
           grp.add(outerMesh, coreMesh);
           grp.position.y = 0.58;
           brawlGroup.add(grp);
-          entry = { grp, mat, outerMesh, coreMesh };
+          entry = { grp, mat, outerMesh, coreMesh, initLen: bm.len };
           brawlSession.beamMeshes.set(bm.id, entry);
         }
         const active = bm.age >= bm.warmup;
         entry.outerMesh.scale.z = bm.len / 13.6;
+        entry.coreMesh.scale.z = bm.len / Math.max(1, entry.initLen);
         entry.grp.rotation.y = -bm.angle + Math.PI / 2;
         entry.coreMesh.visible = active;
         entry.mat.color.setHex(active ? 0xE11D48 : 0xFACC15);

@@ -21,12 +21,13 @@ export const BRAWL_TICK_HZ = 25;
 export const BRAWL_TICK_DT = 1 / BRAWL_TICK_HZ;
 
 export const BRAWL_BASE_OUTER_R = 17.8;
-export const BRAWL_RING_RADII = [6.2, 10.0, 13.8, 17.8] as const;
+// Matches engine.js RING_SPECS [4.4, 7.4, 10.4, 13.4] scaled by (17.8 / 13.4)
+export const BRAWL_RING_RADII = [5.84, 9.83, 13.81, 17.8] as const;
 
 export const BRAWL_RING_SCHEDULE = [
-  { id: 3, warnAt: 37, dropAt: 45, remainingRadius: 13.8, label: 'OUTER RING' },
-  { id: 2, warnAt: 77, dropAt: 85, remainingRadius: 10.0, label: 'MID RING' },
-  { id: 1, warnAt: 112, dropAt: 120, remainingRadius: 6.2, label: 'SUDDEN DEATH RING' },
+  { id: 3, warnAt: 37, dropAt: 45, remainingRadius: 13.81, label: 'OUTER RING' },
+  { id: 2, warnAt: 77, dropAt: 85, remainingRadius: 9.83, label: 'MID RING' },
+  { id: 1, warnAt: 112, dropAt: 120, remainingRadius: 5.84, label: 'SUDDEN DEATH RING' },
 ] as const;
 
 // Movement, Q-Dash, and Space-Jump

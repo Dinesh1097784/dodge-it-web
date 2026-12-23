@@ -135,6 +135,14 @@ function dist2(x1: number, z1: number, x2: number, z2: number): number {
   return Math.hypot(x2 - x1, z2 - z1);
 }
 
+/** Exact octagon edge radius matching engine.js createOctagonRingGeo (rotated by PI/8). */
+function getOctagonEdgeRadius(x: number, z: number, vertexRadius: number): number {
+  const seg = Math.PI / 4; // 45 deg per side
+  let a = Math.atan2(z, x);
+  a = (((a % seg) + seg) % seg) - seg * 0.5;
+  return (vertexRadius * Math.cos(Math.PI / 8)) / Math.max(0.5, Math.cos(a));
+}
+
 export class BrawlMatch {
   readonly matchId: string;
   readonly mode: Exclude<BrawlQueueMode, 'custom'>;
@@ -680,11 +688,12 @@ export class BrawlMatch {
     let fire = false;
     let skillSlot: 0 | 1 | 2 | null = null;
 
-    // 1. Stay safely inside the collapsing ring (save-dash using Solo profile's saveChance)
-    if (rDist > activeR - 2.2) {
+    // 1. Stay safely inside the collapsing octagon ring (never walk into center boss!)
+    const edgeR = getOctagonEdgeRadius(bot.x, bot.z, activeR);
+    if (rDist > edgeR - 2.2) {
       mx = -bot.x / Math.max(0.01, rDist);
       mz = -bot.z / Math.max(0.01, rDist);
-      if (rDist > activeR - 0.9 && bot.dashCd <= 0 && this.rng() < prof.saveChance) dash = true;
+      if (rDist > edgeR - 0.85 && bot.dashCd <= 0 && this.rng() < prof.saveChance) dash = true;
     } else {
       // 2. Evade nearby boss slams & incoming boss orbs/beams using Solo bot difficulty profile!
       let avoidX = 0;
@@ -709,8 +718,12 @@ export class BrawlMatch {
         }
       }
 
-      let targetX = 0;
-      let targetZ = 0;
+      // Personal patrol orbit point around the ring so bots NEVER default to (0, 0) center dogpile!
+      const botHash = bot.id.charCodeAt(bot.id.length - 1) + bot.id.charCodeAt(0);
+      const patrolAng = (botHash % 12) * (Math.PI / 6) + this.elapsed * 0.28;
+      const patrolR = Math.max(4.4, edgeR * 0.58);
+      let targetX = Math.cos(patrolAng) * patrolR;
+      let targetZ = Math.sin(patrolAng) * patrolR;
       let enemy: ActorInternal | null = null;
       let enemyDist = Infinity;
       for (const other of this.actors) {
@@ -727,14 +740,14 @@ export class BrawlMatch {
         let bestD = Infinity;
         for (const p of this.pickups) {
           const d = dist2(bot.x, bot.z, p.x, p.z);
-          if (d < bestD && Math.hypot(p.x, p.z) < activeR - 1.2) {
+          if (d < bestD && Math.hypot(p.x, p.z) < getOctagonEdgeRadius(p.x, p.z, activeR) - 1.2) {
             bestD = d;
             bestP = p;
           }
         }
         targetX = bestP.x;
         targetZ = bestP.z;
-      } else if (enemy) {
+      } else if (enemy && enemyDist < 12.0) {
         targetX = enemy.x;
         targetZ = enemy.z;
         bot.aimX = (enemy.x - bot.x) / Math.max(0.01, enemyDist);
@@ -755,32 +768,31 @@ export class BrawlMatch {
       }
 
       const dT = dist2(bot.x, bot.z, targetX, targetZ);
-      if (dT > 2.2) {
+      if (dT > 2.6) {
         mx = (targetX - bot.x) / dT;
         mz = (targetZ - bot.z) / dT;
       } else if (dT > 0.1) {
-        // Tangential strafe/orbit instead of jamming faces together!
-        const dirSide = bot.id.charCodeAt(bot.id.length - 1) % 2 === 0 ? 1 : -1;
+        const dirSide = botHash % 2 === 0 ? 1 : -1;
         mx = (-(targetZ - bot.z) / dT) * dirSide;
         mz = ((targetX - bot.x) / dT) * dirSide;
       }
 
-      // Strong actor separation so bots NEVER clump together!
+      // Strong separation from other bots (d < 3.6) & strong repulsion from center boss (r < 3.8)
       let sepX = 0;
       let sepZ = 0;
       for (const other of this.actors) {
         if (other.id === bot.id || !other.alive || other.falling) continue;
         const od = dist2(bot.x, bot.z, other.x, other.z);
-        if (od > 0.01 && od < 2.8) {
-          const push = (2.8 - od) / 2.8;
-          sepX += ((bot.x - other.x) / od) * push * 2.2;
-          sepZ += ((bot.z - other.z) / od) * push * 2.2;
+        if (od > 0.01 && od < 3.6) {
+          const push = (3.6 - od) / 3.6;
+          sepX += ((bot.x - other.x) / od) * push * 2.8;
+          sepZ += ((bot.z - other.z) / od) * push * 2.8;
         }
       }
-      // Keep out of the center boss body (r < 2.2)
-      if (rDist < 2.4 && rDist > 0.01) {
-        sepX += (bot.x / rDist) * 2.0;
-        sepZ += (bot.z / rDist) * 2.0;
+      if (rDist < 3.8 && rDist > 0.01) {
+        const bossPush = (3.8 - rDist) / 3.8;
+        sepX += (bot.x / rDist) * bossPush * 3.5;
+        sepZ += (bot.z / rDist) * bossPush * 3.5;
       }
       mx += sepX;
       mz += sepZ;
@@ -1023,7 +1035,7 @@ export class BrawlMatch {
   }
 
   private isOverSolidFloor(x: number, z: number, activeR: number): boolean {
-    if (Math.hypot(x, z) > activeR) return false;
+    if (Math.hypot(x, z) > getOctagonEdgeRadius(x, z, activeR) + 0.12) return false;
     // Tile breaker pits remove floor locally
     for (const h of this.hazards) {
       if (h.kind === 'tile_pit' && dist2(x, z, h.x, h.z) < h.radius) {

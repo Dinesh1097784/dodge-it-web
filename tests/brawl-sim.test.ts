@@ -61,13 +61,13 @@ describe('DODGE IT Standalone Brawl Simulation & Systems', () => {
     match.introTimer = 0;
     match.elapsed = 46;
     match.step(BRAWL_TICK_DT);
-    expect(match.getActiveRingRadius()).toBe(13.8);
+    expect(match.getActiveRingRadius()).toBe(13.81);
     match.elapsed = 86;
     match.step(BRAWL_TICK_DT);
-    expect(match.getActiveRingRadius()).toBe(10.0);
+    expect(match.getActiveRingRadius()).toBe(9.83);
     match.elapsed = 121;
     match.step(BRAWL_TICK_DT);
-    expect(match.getActiveRingRadius()).toBe(6.2);
+    expect(match.getActiveRingRadius()).toBe(5.84);
     expect(match.suddenDeathTriggered).toBe(true);
     for (const a of match.actors) {
       expect(a.stocks).toBeLessThanOrEqual(1);
