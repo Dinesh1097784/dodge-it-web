@@ -36,7 +36,7 @@
             </div>
           </div>
           <div class="pill">SCORE <span class="val-cyan" id="hud-score">0</span></div>
-          <div class="pill">GRAZE <span class="val-gold" id="hud-graze">0</span></div>
+          <div class="pill" id="hud-graze-pill">GRAZE <span class="val-gold" id="hud-graze">0</span></div>
           <div class="pill">KO <span class="val-coral" id="hud-ko">0</span></div>
         </div>
 
@@ -57,6 +57,7 @@
         <div class="hud-right">
           <div class="hud-right-row">
             <div class="pill" id="hud-alive-pill">ALIVE <span class="val-cyan" id="hud-alive">5/5</span></div>
+            <button class="pill brawl-hud-leave-btn" id="brawl-hud-exit" type="button" title="Leave Match">LEAVE</button>
             <button class="icon-btn" id="btn-hud-fullscreen" title="Full Screen" aria-label="Full Screen">
               <svg id="ico-fs-enter" viewBox="0 0 24 24"><path d="M8 3H4v4M16 3h4v4M8 21H4v-4M16 21h4v-4"/></svg>
               <svg id="ico-fs-exit" style="display:none" viewBox="0 0 24 24"><path d="M4 8h4V4M20 8h-4V4M4 16h4v4M20 16h-4v4"/></svg>
@@ -446,29 +447,10 @@
 
   <div id="toast">Copied to clipboard!</div>
 
-  <!-- Live 2:30 Brawl HUD (rendered directly over the real DODGE IT 3D scene) -->
-  <div id="brawl-hud" aria-label="Brawl HUD">
-    <div>
-      <div class="brawl-hud-top">
-        <div style="display:flex;gap:8px;flex-wrap:wrap;">
-          <div class="brawl-hud-pill" id="brawl-stocks-pill">LIVES ♥♥♥</div>
-          <div class="brawl-hud-pill" id="brawl-score-pill">KO 0 · PTS 0</div>
-          <div class="brawl-hud-pill" id="brawl-buff-pill" style="display:none;border-color:#facc15;color:#fde047;"></div>
-        </div>
-        <div class="brawl-timer-center">
-          <div class="brawl-timer-val" id="brawl-timer-val">2:30</div>
-          <div class="brawl-ring-tag" id="brawl-ring-tag">OUTER RING IN 45s</div>
-        </div>
-        <button type="button" class="brawl-exit-btn" id="brawl-hud-exit">EXIT MATCH</button>
-      </div>
-      <div style="text-align:center;">
-        <div class="brawl-boss-banner" id="brawl-boss-banner"></div>
-      </div>
-    </div>
+  <!-- Compact Bottom Loadout Dock for Multiplayer Brawl (uses Solo .hud on top, minus GRAZE) -->
+  <div id="brawl-hud" aria-label="Brawl Loadout">
     <div class="brawl-hud-bottom">
-      <div class="brawl-hud-pill" style="font-size:10px;opacity:0.85;">Q / SHIFT DASH · SPACE JUMP · E/LMB FIRE · 1/2/3 SKILLS</div>
       <div class="brawl-loadout-bar" id="brawl-loadout-bar"></div>
-      <div style="width:120px;"></div>
     </div>
   </div>
 

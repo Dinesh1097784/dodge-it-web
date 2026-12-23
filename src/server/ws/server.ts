@@ -1,8 +1,13 @@
 import type { Server } from 'node:http';
 import { WebSocket, WebSocketServer } from 'ws';
-import { BRAWL_TICK_DT, BRAWL_TICK_HZ } from '@shared/brawlConstants';
 import { THEME_KEYS } from '@shared/constants';
-import type { BotLevel, BrawlInputMessage, BrawlQueueMode, ThemeKey } from '@shared/types';
+import type {
+  BotLevel,
+  BrawlMatchResultRow,
+  BrawlQueueMode,
+  BrawlSkillId,
+  ThemeKey,
+} from '@shared/types';
 import type { RedisStore } from '../lib/deps.js';
 import {
   StandaloneRealtimeBus,
@@ -10,7 +15,6 @@ import {
   sanitizeUsername,
 } from '../lib/store.js';
 import { awardSkillPoints, getPlayerSkills } from '../routes/skills.js';
-import { BrawlMatch } from './brawlSim.js';
 import { BrawlMatchmaker } from './matchmaker.js';
 
 interface ClientConn {
@@ -18,6 +22,24 @@ interface ClientConn {
   username: string | null;
   channels: Set<string>;
   matchId: string | null;
+}
+
+interface ActiveBrawlHuman {
+  username: string;
+  teamId: number;
+  colorIdx: number;
+  equippedSkills: BrawlSkillId[];
+}
+
+interface ActiveBrawlRoom {
+  matchId: string;
+  mode: Exclude<BrawlQueueMode, 'custom'>;
+  botLevel: BotLevel;
+  theme: ThemeKey;
+  matchSeed: number;
+  host: string;
+  humans: ActiveBrawlHuman[];
+  ended: boolean;
 }
 
 export function attachBrawlWebSocketServer(
@@ -31,7 +53,7 @@ export function attachBrawlWebSocketServer(
   const clients = new Set<ClientConn>();
   const userConns = new Map<string, Set<ClientConn>>();
   const matchmaker = new BrawlMatchmaker();
-  const matches = new Map<string, BrawlMatch>();
+  const activeRooms = new Map<string, ActiveBrawlRoom>();
 
   const sendJson = (ws: WebSocket, payload: Record<string, unknown>) => {
     if (ws.readyState === WebSocket.OPEN) {
@@ -59,6 +81,62 @@ export function attachBrawlWebSocketServer(
     for (const m of party.members) {
       sendToUser(m.username, { type: 'party_state', party });
     }
+  };
+
+  const removeUserFromBrawlRoom = (matchId: string, username: string) => {
+    const room = activeRooms.get(matchId);
+    if (!room) return;
+    room.humans = room.humans.filter((h) => h.username !== username);
+    if (room.humans.length === 0) {
+      activeRooms.delete(matchId);
+      return;
+    }
+    if (room.host === username) {
+      room.host = room.humans[0].username;
+    }
+    for (const h of room.humans) {
+      sendToUser(h.username, {
+        type: 'brawl_players_sync',
+        matchId,
+        host: room.host,
+        players: room.humans,
+      });
+    }
+  };
+
+  const finishBrawlRoom = (
+    room: ActiveBrawlRoom,
+    winnerTeamId: number | null,
+    results: BrawlMatchResultRow[],
+  ) => {
+    if (room.ended) return;
+    room.ended = true;
+    activeRooms.delete(room.matchId);
+
+    const participants = [...room.humans];
+    for (const h of participants) {
+      const conns = userConns.get(h.username);
+      if (conns) {
+        for (const c of conns) {
+          if (c.matchId === room.matchId) c.matchId = null;
+        }
+      }
+      matchmaker.setOnline(h.username, 'lobby');
+      const row = results.find((r) => r.name === h.username || r.id === h.username);
+      const earned = Math.max(1, Math.min(5, Math.round(Number(row?.skillPointsEarned) || 1)));
+      void awardSkillPoints(opts.redis, h.username, earned).then((skills) => {
+        sendToUser(h.username, {
+          type: 'brawl_end',
+          matchId: room.matchId,
+          mode: room.mode,
+          theme: room.theme,
+          winnerTeamId,
+          results,
+          skillPoints: skills?.skillPoints ?? null,
+        });
+      });
+    }
+    broadcastPresence();
   };
 
   const bindUsername = async (conn: ClientConn, rawName: string | null) => {
@@ -94,7 +172,7 @@ export function attachBrawlWebSocketServer(
     broadcastPresence();
   };
 
-  // Bridge StandaloneRealtimeBus -> subscribed WebSocket clients (Leaderboards + Legacy Co-op)
+  // Bridge StandaloneRealtimeBus -> subscribed WebSocket clients (Leaderboards + Custom Co-op)
   const unsubscribeBus = opts.realtimeBus.subscribeAll((channel, data) => {
     for (const c of clients) {
       if (c.channels.has(channel)) {
@@ -210,7 +288,13 @@ export function attachBrawlWebSocketServer(
         const botLevel: BotLevel =
           botLevelRaw === 'easy' || botLevelRaw === 'hard' ? botLevelRaw : 'medium';
         void getPlayerSkills(opts.redis, username).then((skills) => {
-          const res = matchmaker.enqueue(username, mode, skills.equippedSkills, Date.now(), botLevel);
+          const res = matchmaker.enqueue(
+            username,
+            mode,
+            skills.equippedSkills,
+            Date.now(),
+            botLevel,
+          );
           if (!res.ok) {
             sendJson(ws, { type: 'brawl_error', error: res.error });
             return;
@@ -245,18 +329,40 @@ export function attachBrawlWebSocketServer(
         return;
       }
 
-      if (type === 'brawl_input' && conn.matchId) {
-        const match = matches.get(conn.matchId);
-        if (match) {
-          match.setInput(username, msg as unknown as BrawlInputMessage);
+      // Low-latency peer relay for engine.js host-authoritative Brawl sync!
+      if (type === 'brawl_relay' && conn.matchId) {
+        const room = activeRooms.get(conn.matchId);
+        if (!room || room.ended) return;
+        const kind = typeof msg.kind === 'string' ? msg.kind : '';
+        for (const h of room.humans) {
+          if (h.username === username) continue;
+          sendToUser(h.username, {
+            type: 'brawl_relay',
+            matchId: room.matchId,
+            from: username,
+            kind,
+            payload: msg.payload ?? null,
+          });
         }
         return;
       }
 
+      if (type === 'brawl_complete' && conn.matchId) {
+        const room = activeRooms.get(conn.matchId);
+        if (!room || room.ended) return;
+        const winnerTeamId =
+          typeof msg.winnerTeamId === 'number' ? msg.winnerTeamId : null;
+        const results = Array.isArray(msg.results)
+          ? (msg.results as BrawlMatchResultRow[])
+          : [];
+        finishBrawlRoom(room, winnerTeamId, results);
+        return;
+      }
+
       if (type === 'brawl_leave' && conn.matchId) {
-        const match = matches.get(conn.matchId);
-        if (match) match.removeHuman(username);
+        const oldMatchId = conn.matchId;
         conn.matchId = null;
+        removeUserFromBrawlRoom(oldMatchId, username);
         matchmaker.setOnline(username, 'lobby');
         broadcastPresence();
       }
@@ -272,7 +378,7 @@ export function attachBrawlWebSocketServer(
           if (set.size === 0) {
             userConns.delete(u);
             if (conn.matchId) {
-              matches.get(conn.matchId)?.removeHuman(u);
+              removeUserFromBrawlRoom(conn.matchId, u);
             }
             const prevParty = matchmaker.setOffline(u);
             broadcastParty(prevParty);
@@ -308,24 +414,39 @@ export function attachBrawlWebSocketServer(
     }
 
     for (const started of res.startedMatches) {
-      const match = new BrawlMatch({
+      const matchSeed = ((Date.now() * 2654435761) >>> 0) || 1337;
+      const humans: ActiveBrawlHuman[] = started.humans.map((h, idx) => ({
+        username: h.username,
+        teamId: h.teamId,
+        colorIdx: idx,
+        equippedSkills: h.equippedSkills,
+      }));
+      const room: ActiveBrawlRoom = {
         matchId: started.matchId,
         mode: started.mode,
         botLevel: started.botLevel,
         theme: started.theme,
-        humans: started.humans,
-      });
-      matches.set(match.matchId, match);
-      for (const h of started.humans) {
+        matchSeed,
+        host: humans[0]?.username ?? '',
+        humans,
+        ended: false,
+      };
+      activeRooms.set(room.matchId, room);
+
+      for (const h of humans) {
         const conns = userConns.get(h.username);
         if (conns) {
           for (const c of conns) {
-            c.matchId = match.matchId;
+            c.matchId = room.matchId;
             sendJson(c.ws, {
               type: 'brawl_start',
-              matchId: match.matchId,
-              mode: match.mode,
-              theme: match.theme,
+              matchId: room.matchId,
+              mode: room.mode,
+              botLevel: room.botLevel,
+              theme: room.theme,
+              matchSeed: room.matchSeed,
+              host: room.host,
+              players: room.humans,
               localPlayerId: h.username,
             });
           }
@@ -335,51 +456,9 @@ export function attachBrawlWebSocketServer(
     }
   }, 1000);
 
-  // Authoritative 25 Hz Brawl simulation loop
-  const simInterval = setInterval(() => {
-    if (matches.size === 0) return;
-    for (const [id, match] of matches.entries()) {
-      match.step(BRAWL_TICK_DT);
-      const snap = match.getSnapshot();
-      for (const actor of match.actors) {
-        if (!actor.isBot) {
-          sendToUser(actor.id, { type: 'brawl_snapshot', snapshot: snap });
-        }
-      }
-
-      if (match.ended) {
-        matches.delete(id);
-        for (const r of match.results) {
-          if (!r.isBot) {
-            const conns = userConns.get(r.id);
-            if (conns) {
-              for (const c of conns) {
-                if (c.matchId === id) c.matchId = null;
-              }
-            }
-            matchmaker.setOnline(r.id, 'lobby');
-            void awardSkillPoints(opts.redis, r.id, r.skillPointsEarned).then((skills) => {
-              sendToUser(r.id, {
-                type: 'brawl_end',
-                matchId: id,
-                mode: match.mode,
-                theme: match.theme,
-                winnerTeamId: match.winnerTeamId,
-                results: match.results,
-                skillPoints: skills?.skillPoints ?? null,
-              });
-            });
-          }
-        }
-        broadcastPresence();
-      }
-    }
-  }, Math.round(1000 / BRAWL_TICK_HZ));
-
   return {
     close: () => {
       clearInterval(mmInterval);
-      clearInterval(simInterval);
       unsubscribeBus();
       wss.close();
     },

@@ -191,8 +191,11 @@ function bootstrap(): void {
     onStartBrawlMatch: (opts) => {
       gameRef?.startBrawlMatch(opts);
     },
-    onBrawlSnapshot: (snapshot) => {
-      gameRef?.applyBrawlSnapshot(snapshot);
+    onBrawlRelay: (from, kind, payload) => {
+      gameRef?.applyBrawlRelay(from, kind, payload);
+    },
+    onBrawlPlayersSync: (host, players) => {
+      gameRef?.syncBrawlPlayers(host, players);
     },
     onExitBrawlMatch: () => {
       gameRef?.exitBrawlMatch();
@@ -317,22 +320,42 @@ function bootstrap(): void {
       else coop.closeFromEscape();
     },
     onCoopInput: (roomId, packet) => {
+      if (roomId.startsWith('brawl_')) {
+        wsClient.sendNow({ type: 'brawl_relay', kind: 'coop_input', payload: packet });
+        return;
+      }
       void sendCoopInputToServer(roomId, packet);
     },
     onCoopSmash: (roomId, payload) => {
+      if (roomId.startsWith('brawl_')) {
+        wsClient.sendNow({ type: 'brawl_relay', kind: 'coop_smash', payload });
+        return;
+      }
       void sendCoopSmashToServer(roomId, payload);
     },
     onCoopSnapshot: (roomId, snapshot) => {
+      if (roomId.startsWith('brawl_')) return;
       void sendCoopSnapshotToServer(roomId, snapshot);
     },
     onCoopMatchEnd: (roomId, payload) => {
+      if (roomId.startsWith('brawl_')) return;
       void sendCoopMatchEndToServer(roomId, payload);
     },
     onCoopShowEnd: (victory, bossSlain, results) => {
       coop.showEndModal(victory, bossSlain, results);
     },
-    onBrawlInput: (packet) => {
-      wsClient.sendNow(packet as unknown as Record<string, unknown>);
+    onBrawlLoadoutHud: (hud) => {
+      brawlLobby.renderLoadoutHud(hud);
+    },
+    onBrawlRelaySend: (kind, payload) => {
+      wsClient.sendNow({ type: 'brawl_relay', kind, payload });
+    },
+    onBrawlComplete: (payload) => {
+      wsClient.sendNow({
+        type: 'brawl_complete',
+        winnerTeamId: payload.winnerTeamId,
+        results: payload.results,
+      });
     },
   });
   gameRef = game;

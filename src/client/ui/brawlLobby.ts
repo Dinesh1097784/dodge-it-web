@@ -9,25 +9,30 @@ import type {
   BrawlMatchResultRow,
   BrawlQueueMode,
   BrawlQueueState,
-  BrawlSnapshot,
+  BrawlSkillId,
   MapVoteState,
   OnlinePlayerSummary,
   PartyState,
   ThemeKey,
 } from '@shared/types';
+import type { BrawlLoadoutHudState, BrawlStartMatchOptions } from '../game/engine.js';
 import { wsClient } from '../net/wsClient';
 
 export interface BrawlLobbyCallbacks {
   onOpenCustomCoop: () => void;
   onToast: (msg: string) => void;
   onAuthChanged: (username: string | null) => void;
-  onStartBrawlMatch: (opts: {
-    matchId: string;
-    mode: Exclude<BrawlQueueMode, 'custom'>;
-    theme: ThemeKey;
-    localPlayerId: string;
-  }) => void;
-  onBrawlSnapshot: (snapshot: BrawlSnapshot) => void;
+  onStartBrawlMatch: (opts: BrawlStartMatchOptions) => void;
+  onBrawlRelay: (from: string, kind: string, payload: unknown) => void;
+  onBrawlPlayersSync: (
+    host: string,
+    players: Array<{
+      username: string;
+      teamId: number;
+      colorIdx: number;
+      equippedSkills: BrawlSkillId[];
+    }>,
+  ) => void;
   onExitBrawlMatch: () => void;
   onSkillPointsUpdated: (sp: number) => void;
 }
@@ -210,20 +215,42 @@ export class BrawlLobbyController {
       this.activeMatchId = String(msg.matchId || '');
       this.localPlayerId = String(msg.localPlayerId || this.username || '');
       document.body.classList.add('brawl-active');
+      const players: BrawlStartMatchOptions['players'] = Array.isArray(msg.players)
+        ? (msg.players as BrawlStartMatchOptions['players'])
+        : [
+            {
+              username: this.localPlayerId,
+              teamId: 0,
+              colorIdx: 0,
+              equippedSkills: ['hulk_leap', 'grapple_slingshot'],
+            },
+          ];
       this.callbacks.onStartBrawlMatch({
         matchId: this.activeMatchId,
-        mode: msg.mode as Exclude<BrawlQueueMode, 'custom'>,
-        theme: msg.theme as ThemeKey,
+        mode: (msg.mode as Exclude<BrawlQueueMode, 'custom'>) || 'solos',
+        botLevel: (msg.botLevel as BotLevel) || this.selectedBotLevel,
+        theme: (msg.theme as ThemeKey) || 'slate',
+        matchSeed: typeof msg.matchSeed === 'number' ? msg.matchSeed : 1337,
+        host: String(msg.host || players[0]?.username || this.localPlayerId),
+        players,
         localPlayerId: this.localPlayerId,
       });
     });
 
-    wsClient.on('brawl_snapshot', (msg) => {
-      const snap = msg.snapshot as BrawlSnapshot | undefined;
-      if (!snap) return;
+    wsClient.on('brawl_relay', (msg) => {
       if (!this.activeMatchId) return;
-      this.updateBrawlHud(snap);
-      this.callbacks.onBrawlSnapshot(snap);
+      const from = String(msg.from || '');
+      const kind = String(msg.kind || '');
+      this.callbacks.onBrawlRelay(from, kind, msg.payload);
+    });
+
+    wsClient.on('brawl_players_sync', (msg) => {
+      if (!this.activeMatchId) return;
+      const host = String(msg.host || '');
+      const players = Array.isArray(msg.players)
+        ? (msg.players as BrawlStartMatchOptions['players'])
+        : [];
+      this.callbacks.onBrawlPlayersSync(host, players);
     });
 
     wsClient.on('brawl_end', (msg) => {
@@ -493,68 +520,20 @@ export class BrawlLobbyController {
     this.voteModal?.setAttribute('inert', '');
   }
 
-  private updateBrawlHud(snap: BrawlSnapshot): void {
-    const remaining = Math.max(0, snap.duration - snap.elapsed);
-    const mm = Math.floor(remaining / 60);
-    const ss = Math.floor(remaining % 60).toString().padStart(2, '0');
-    const timerEl = document.getElementById('brawl-timer-val');
-    if (timerEl) {
-      timerEl.textContent = `${mm}:${ss}`;
-      timerEl.classList.toggle('sudden', snap.suddenDeath);
-    }
-    const ringEl = document.getElementById('brawl-ring-tag');
-    if (ringEl) {
-      ringEl.textContent = snap.suddenDeath
-        ? 'SUDDEN DEATH · 1 LIFE LEFT'
-        : snap.nextRingLabel
-          ? `${snap.nextRingLabel} IN ${snap.nextRingInSec}s`
-          : 'FINAL RING';
-    }
-
-    const bossBanner = document.getElementById('brawl-boss-banner');
-    if (bossBanner) {
-      if (snap.bossEvent?.active) {
-        bossBanner.textContent = `⚠ ${snap.bossEvent.label} · ${Math.ceil(snap.bossEvent.remainingSec)}s`;
-        bossBanner.classList.add('show');
-      } else {
-        bossBanner.classList.remove('show');
-      }
-    }
-
-    const me = snap.actors.find((a) => a.id === this.localPlayerId);
-    if (!me) return;
-
-    const stocksEl = document.getElementById('brawl-stocks-pill');
-    if (stocksEl) {
-      stocksEl.textContent = `LIVES ${'♥'.repeat(me.stocks)}${'♡'.repeat(Math.max(0, 3 - me.stocks))}`;
-    }
-    const scoreEl = document.getElementById('brawl-score-pill');
-    if (scoreEl) {
-      scoreEl.textContent = `KO ${me.ko} · PTS ${me.score}`;
-    }
-    const buffEl = document.getElementById('brawl-buff-pill');
-    if (buffEl) {
-      if (me.slateBuffTimer > 0) {
-        buffEl.style.display = 'inline-flex';
-        buffEl.textContent = `⚡ SNOO BUFF ${me.slateBuffTimer.toFixed(1)}s`;
-      } else {
-        buffEl.style.display = 'none';
-      }
-    }
-
-    // Loadout bar (Weapon + 2–3 Skills)
+  renderLoadoutHud(hud: BrawlLoadoutHudState): void {
     const bar = document.getElementById('brawl-loadout-bar');
     if (!bar) return;
-    const wDef = me.weapon ? BRAWL_WEAPONS[me.weapon] : null;
+    const wDef = hud.weapon ? BRAWL_WEAPONS[hud.weapon] : null;
     let html = `
       <div class="brawl-slot weapon">
         <div class="brawl-slot-key">[E / LMB]</div>
         <div class="brawl-slot-ico">${wDef ? wDef.icon : '—'}</div>
-        <div class="brawl-slot-lbl">${wDef ? `${wDef.shortName} ×${me.weaponAmmo}` : 'EMPTY'}</div>
+        <div class="brawl-slot-lbl">${wDef ? `${wDef.shortName} ×${hud.weaponAmmo}` : 'EMPTY'}</div>
       </div>
     `;
-    me.skills.forEach((s, idx) => {
+    hud.skills.forEach((s, idx) => {
       const sDef = BRAWL_SKILLS[s.id];
+      if (!sDef) return;
       const pct = s.maxSec > 0 ? Math.max(0, Math.min(100, (s.remainingSec / s.maxSec) * 100)) : 0;
       const lbl =
         s.state === 'primed'

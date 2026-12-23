@@ -830,31 +830,47 @@ body.skills-screen-active #live-board {
 }
 
 /* ============================================================================
-   Live 2:30 Brawl HUD (visible only when body.brawl-active is set)
+   Multiplayer Brawl HUD Integration — Uses exact Solo .hud (hiding ONLY GRAZE)
+   + Compact Bottom Weapon & Yggdrasil Skill Loadout Bar
    ============================================================================ */
+.brawl-hud-leave-btn {
+  display: none;
+  cursor: pointer;
+  pointer-events: auto;
+  border-color: rgba(244, 63, 94, 0.55) !important;
+  color: #fecdd3 !important;
+  font-weight: 800;
+  transition: background 0.14s ease, border-color 0.14s ease, transform 0.1s ease;
+}
+.brawl-hud-leave-btn:hover {
+  background: rgba(225, 29, 72, 0.28) !important;
+  border-color: rgba(251, 113, 133, 0.9) !important;
+  transform: translateY(-1px);
+}
+body.brawl-active .brawl-hud-leave-btn {
+  display: inline-flex;
+}
+
 #brawl-hud {
   position: fixed;
-  inset: 0;
+  left: 0;
+  right: 0;
+  bottom: 14px;
   width: 100%;
-  height: 100%;
   box-sizing: border-box;
   z-index: 25;
   pointer-events: none;
   display: none;
-  flex-direction: column;
-  justify-content: space-between;
-  padding: 16px 20px;
+  justify-content: center;
+  padding: 0 16px;
 }
 body.brawl-active #brawl-hud {
   display: flex;
 }
-body.brawl-active .hud,
+body.brawl-active #hud-graze-pill,
 body.brawl-active #start-overlay,
 body.brawl-active #inspect-bar,
-body.brawl-active #live-board,
-body.brawl-active #mobile-dash-btn,
-body.brawl-active #intro-banner,
-body.brawl-active #streak-banner {
+body.brawl-active #live-board {
   display: none !important;
   opacity: 0 !important;
   pointer-events: none !important;

@@ -1,7 +1,9 @@
 import type {
-  BrawlInputMessage,
+  BotLevel,
+  BrawlMatchResultRow,
   BrawlQueueMode,
-  BrawlSnapshot,
+  BrawlSkillId,
+  BrawlWeaponId,
   CoopInputPacket,
   CoopPlayerResult,
   CoopRealtimeMessage,
@@ -16,6 +18,33 @@ import type {
   Tier,
 } from '@shared/types';
 import type { ClientRunStartResult } from '../net/api';
+
+export interface BrawlLoadoutHudState {
+  weapon: BrawlWeaponId | null;
+  weaponAmmo: number;
+  skills: Array<{
+    id: BrawlSkillId;
+    state: 'ready' | 'primed' | 'cooldown';
+    remainingSec: number;
+    maxSec: number;
+  }>;
+}
+
+export interface BrawlStartMatchOptions {
+  matchId: string;
+  mode: Exclude<BrawlQueueMode, 'custom'>;
+  botLevel: BotLevel;
+  theme: ThemeKey;
+  matchSeed: number;
+  host: string;
+  players: Array<{
+    username: string;
+    teamId: number;
+    colorIdx: number;
+    equippedSkills: BrawlSkillId[];
+  }>;
+  localPlayerId: string;
+}
 
 export interface GameEngineHooks {
   onTierChange?: (tier: Tier) => void;
@@ -45,7 +74,12 @@ export interface GameEngineHooks {
     payload: { victory: boolean; bossSlain: boolean; results: CoopPlayerResult[] },
   ) => void;
   onCoopShowEnd?: (victory: boolean, bossSlain: boolean, results: CoopPlayerResult[]) => void;
-  onBrawlInput?: (packet: BrawlInputMessage) => void;
+  onBrawlLoadoutHud?: (hud: BrawlLoadoutHudState) => void;
+  onBrawlRelaySend?: (kind: string, payload: unknown) => void;
+  onBrawlComplete?: (payload: {
+    winnerTeamId: number | null;
+    results: BrawlMatchResultRow[];
+  }) => void;
 }
 
 export interface GameEngineHandle {
@@ -54,13 +88,17 @@ export interface GameEngineHandle {
   getCurrentTheme: () => ThemeKey;
   getDailyDay: () => number;
   getDailyTheme: () => ThemeKey;
-  startBrawlMatch: (opts: {
-    matchId: string;
-    mode: Exclude<BrawlQueueMode, 'custom'>;
-    theme: ThemeKey;
-    localPlayerId: string;
-  }) => void;
-  applyBrawlSnapshot: (snapshot: BrawlSnapshot) => void;
+  startBrawlMatch: (opts: BrawlStartMatchOptions) => void;
+  applyBrawlRelay: (from: string, kind: string, payload: unknown) => void;
+  syncBrawlPlayers: (
+    host: string,
+    players: Array<{
+      username: string;
+      teamId: number;
+      colorIdx: number;
+      equippedSkills: BrawlSkillId[];
+    }>,
+  ) => void;
   exitBrawlMatch: () => void;
   startCoopMatch: (opts: {
     room: CoopRoomState;
