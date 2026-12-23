@@ -13,7 +13,6 @@ import './styles/brawl-ui.css';
 
 import { getDailyInfo } from '@shared/constants';
 import type { RunSubmitResponse, ThemeKey, Tier } from '@shared/types';
-import { BrawlThreeRuntime } from './brawl/brawlRuntime';
 import { bootGame, type GameEngineHandle } from './game/engine.js';
 import {
   fetchInit,
@@ -128,8 +127,6 @@ function bootstrap(): void {
   let rolloverInFlight = false;
   let gameRef: GameEngineHandle | null = null;
 
-  const brawlRuntime = new BrawlThreeRuntime();
-
   const coop = new CoopController({
     onStartMatch: (room, matchSeed, username) => {
       gameRef?.startCoopMatch({ room, matchSeed, localUsername: username });
@@ -191,23 +188,23 @@ function bootstrap(): void {
     onAuthChanged: (username) => {
       void applyUsernameEverywhere(username);
     },
-    onStartBrawlMatch: ({ theme, localPlayerId }) => {
-      brawlRuntime.start({ theme, localPlayerId });
+    onStartBrawlMatch: (opts) => {
+      gameRef?.startBrawlMatch(opts);
     },
     onBrawlSnapshot: (snapshot) => {
-      brawlRuntime.applySnapshot(snapshot);
+      gameRef?.applyBrawlSnapshot(snapshot);
     },
     onExitBrawlMatch: () => {
-      brawlRuntime.stop();
+      gameRef?.exitBrawlMatch();
     },
     onSkillPointsUpdated: (sp) => {
       skillTree.setSkillPoints(sp);
     },
   });
 
-  // Wire standalone buttons
+  // Wire standalone buttons — Skill Tree always tracks the CURRENTLY selected arena theme!
   document.getElementById('btn-skills')?.addEventListener('click', () => {
-    skillTree.open(game.getDailyTheme());
+    skillTree.open(gameRef ? gameRef.getCurrentTheme() : currentTheme);
   });
   document.getElementById('btn-brawl')?.addEventListener('click', () => {
     if (!brawlLobby.requireUsername()) return;
@@ -334,6 +331,9 @@ function bootstrap(): void {
     onCoopShowEnd: (victory, bossSlain, results) => {
       coop.showEndModal(victory, bossSlain, results);
     },
+    onBrawlInput: (packet) => {
+      wsClient.sendNow(packet as unknown as Record<string, unknown>);
+    },
   });
   gameRef = game;
 
@@ -389,7 +389,7 @@ function bootstrap(): void {
 
   window.addEventListener('beforeunload', () => {
     clearInterval(rolloverTimer);
-    brawlRuntime.stop();
+    gameRef?.exitBrawlMatch();
     coop.handleBeforeUnload();
     void realtime.dispose();
     wsClient.dispose();

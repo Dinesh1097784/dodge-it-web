@@ -831,12 +831,15 @@ body.skills-screen-active #live-board {
 #brawl-hud {
   position: fixed;
   inset: 0;
+  width: 100%;
+  height: 100%;
+  box-sizing: border-box;
   z-index: 25;
   pointer-events: none;
   display: none;
   flex-direction: column;
   justify-content: space-between;
-  padding: 14px 18px;
+  padding: 16px 20px;
 }
 body.brawl-active #brawl-hud {
   display: flex;
@@ -858,32 +861,36 @@ body.brawl-active #streak-banner {
   justify-content: space-between;
   align-items: flex-start;
   gap: 12px;
+  width: 100%;
+  box-sizing: border-box;
 }
 .brawl-hud-pill {
-  background: rgba(11, 17, 32, 0.86);
-  border: 2px solid rgba(148, 163, 184, 0.35);
+  background: rgba(11, 17, 32, 0.88);
+  border: 2px solid rgba(148, 163, 184, 0.38);
   border-radius: 0;
-  padding: 7px 12px;
+  padding: 6px 12px;
   font-family: 'IBM Plex Mono', monospace;
   font-size: 12px;
   font-weight: 700;
   color: #f8fafc;
-  display: flex;
+  display: inline-flex;
   align-items: center;
   gap: 8px;
+  white-space: nowrap;
 }
 .brawl-timer-center {
   text-align: center;
-  background: rgba(11, 17, 32, 0.88);
-  border: 2px solid rgba(148, 163, 184, 0.4);
+  background: rgba(11, 17, 32, 0.9);
+  border: 2px solid rgba(148, 163, 184, 0.42);
   border-radius: 0;
   padding: 6px 18px;
+  flex-shrink: 0;
 }
 .brawl-timer-val {
   font-family: 'Bricolage Grotesque', sans-serif;
-  font-size: 28px;
+  font-size: 26px;
   font-weight: 800;
-  line-height: 1;
+  line-height: 1.05;
   color: #f8fafc;
 }
 .brawl-timer-val.sudden {
@@ -921,6 +928,9 @@ body.brawl-active #streak-banner {
   align-items: flex-end;
   justify-content: space-between;
   gap: 12px;
+  width: 100%;
+  box-sizing: border-box;
+  flex-wrap: wrap;
 }
 .brawl-loadout-bar {
   display: flex;

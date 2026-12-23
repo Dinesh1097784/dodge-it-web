@@ -156,7 +156,7 @@
       </div>
 
       <button class="btn-play hero-only" id="btn-play">PLAY DAILY #42</button>
-      <div class="start-hint">WASD / ARROWS TO MOVE · SPACE TO DASH · P TO PAUSE</div>
+      <div class="start-hint">WASD / ARROWS TO MOVE · Q TO DASH · SPACE TO JUMP · P TO PAUSE</div>
     </div>
   </div>
 
@@ -446,10 +446,7 @@
 
   <div id="toast">Copied to clipboard!</div>
 
-  <!-- Dedicated 3D Brawl Renderer Container (Solo/Daily engine stays 100% untouched) -->
-  <div id="brawl-canvas-container" style="display:none;position:fixed;inset:0;z-index:20;"></div>
-
-  <!-- Live 2:30 Brawl HUD -->
+  <!-- Live 2:30 Brawl HUD (rendered directly over the real DODGE IT 3D scene) -->
   <div id="brawl-hud" aria-label="Brawl HUD">
     <div>
       <div class="brawl-hud-top">

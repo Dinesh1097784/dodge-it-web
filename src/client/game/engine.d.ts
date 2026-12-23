@@ -1,4 +1,7 @@
 import type {
+  BrawlInputMessage,
+  BrawlQueueMode,
+  BrawlSnapshot,
   CoopInputPacket,
   CoopPlayerResult,
   CoopRealtimeMessage,
@@ -42,13 +45,23 @@ export interface GameEngineHooks {
     payload: { victory: boolean; bossSlain: boolean; results: CoopPlayerResult[] },
   ) => void;
   onCoopShowEnd?: (victory: boolean, bossSlain: boolean, results: CoopPlayerResult[]) => void;
+  onBrawlInput?: (packet: BrawlInputMessage) => void;
 }
 
 export interface GameEngineHandle {
   applyServerInit: (initData: InitResponse) => void;
   getCurrentTier: () => Tier;
+  getCurrentTheme: () => ThemeKey;
   getDailyDay: () => number;
   getDailyTheme: () => ThemeKey;
+  startBrawlMatch: (opts: {
+    matchId: string;
+    mode: Exclude<BrawlQueueMode, 'custom'>;
+    theme: ThemeKey;
+    localPlayerId: string;
+  }) => void;
+  applyBrawlSnapshot: (snapshot: BrawlSnapshot) => void;
+  exitBrawlMatch: () => void;
   startCoopMatch: (opts: {
     room: CoopRoomState;
     matchSeed: number;

@@ -16,6 +16,7 @@ export function bootGame(hooks = {}) {
     let activeRunSession = null;
     let lastRunMeta = null;
     let coopSession = null;
+    let brawlSession = null;
     const COOP_COLORS = [0x38BDF8, 0x22C55E, 0xF472B6, 0xFBBF24, 0xA78BFA, 0xFB923C, 0xE879F9, 0x2DD4BF, 0xF87171, 0x818CF8];
 
     const RUN_DURATION = 45.0;
@@ -3653,8 +3654,9 @@ export function bootGame(hooks = {}) {
     const fxGroup = new THREE.Group();
     const botGroup = new THREE.Group();
     const coopGroup = new THREE.Group();
+    const brawlGroup = new THREE.Group();
     const floorHeatmapGroup = new THREE.Group();
-    scene.add(hazardGroup, fxGroup, botGroup, coopGroup, floorHeatmapGroup);
+    scene.add(hazardGroup, fxGroup, botGroup, coopGroup, brawlGroup, floorHeatmapGroup);
 
     // Player Avatar
     const playerGroup = new THREE.Group();
@@ -4329,6 +4331,7 @@ export function bootGame(hooks = {}) {
     const player = {
       x: 0, y: 0, z: 7.6,
       vx: 0, vy: 0, vz: 0,
+      coyoteTimer: 0.1,
       targetX: 0, targetZ: 7.6,
       shields: 3, falling: false, fallTimer: 0,
       dashTimer: 0, dashCooldown: 0,
@@ -4384,6 +4387,22 @@ export function bootGame(hooks = {}) {
     }
 
     window.addEventListener('keydown', (e) => {
+      if (brawlSession) {
+        if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) {
+          e.preventDefault();
+        }
+        if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) {
+          return;
+        }
+        keys[e.code] = true;
+        if (e.code === 'KeyQ') brawlSession.pendingDash = true;
+        if (e.code === 'Space') brawlSession.pendingJump = true;
+        if (e.code === 'KeyE') brawlSession.pendingFire = true;
+        if (e.code === 'Digit1') brawlSession.pendingSkillSlot = 0;
+        if (e.code === 'Digit2') brawlSession.pendingSkillSlot = 1;
+        if (e.code === 'Digit3') brawlSession.pendingSkillSlot = 2;
+        return;
+      }
       if (typeof hooks.isCoopOpen === 'function' && hooks.isCoopOpen()) {
         if (e.code === 'Escape') {
           e.preventDefault();
@@ -4421,11 +4440,15 @@ export function bootGame(hooks = {}) {
       if (e.code === 'KeyP') {
         togglePause();
       }
-      if (e.code === 'Space' || e.code === 'ShiftLeft' || e.code === 'ShiftRight') {
+      if (e.code === 'KeyQ' || e.code === 'ShiftLeft' || e.code === 'ShiftRight') {
         e.preventDefault();
         if (gameState === 'PLAYING' && !paused) triggerDash();
-        else if (e.code === 'Space' && gameState === 'ENDED' && !coopSession) startRun();
-        else if (e.code === 'Space' && gameState === 'START' && !inspectMode && !coopSession) {
+      }
+      if (e.code === 'Space') {
+        e.preventDefault();
+        if (gameState === 'PLAYING' && !paused) triggerJump();
+        else if (gameState === 'ENDED' && !coopSession && !brawlSession) startRun();
+        else if (gameState === 'START' && !inspectMode && !coopSession && !brawlSession) {
           if (homeStage === 'hero') enterSetupStage();
           else openTutorial(false);
         }
@@ -4613,6 +4636,20 @@ export function bootGame(hooks = {}) {
           if (myRun === runId && gameState === 'PLAYING' && !paused && introTimer <= 0) spawnAfterimage();
         }, 110)
       );
+    }
+
+    function triggerJump() {
+      if (coopSession) {
+        const lh = getLocalHuman();
+        if (!lh || !lh.alive || lh.falling) return;
+      }
+      if (gameState !== 'PLAYING' || paused || introTimer > 0) return;
+      if (player.y <= 0.02 || player.coyoteTimer > 0) {
+        player.vy = 9.4;
+        player.y = Math.max(player.y, 0.03);
+        player.coyoteTimer = 0;
+        spawnParticles(player.x, 0.15, player.z, 0xE2E8F0, 5, 2.2);
+      }
     }
 
     function triggerGraze(hazardObj, viaDash = false) {
@@ -5430,7 +5467,7 @@ export function bootGame(hooks = {}) {
       playerMesh.visible = true;
       cooldownRingMesh.visible = true;
       document.getElementById('hit-vignette').classList.remove('flash');
-      playerGroup.position.set(player.x, 0, player.z);
+      playerGroup.position.set(player.x, Math.max(0, player.y), player.z);
       playerMesh.rotation.set(0, 0, 0);
       playerRim.rotation.set(0, 0, 0);
       player.dashTimer = 0;
@@ -6549,7 +6586,7 @@ export function bootGame(hooks = {}) {
       player.vz = h.vz;
       player.stunTimer = h.stunTimer;
       player.dashTimer = h.dashTimer;
-      playerGroup.position.set(player.x, 0, player.z);
+      playerGroup.position.set(player.x, Math.max(0, player.y), player.z);
     }
 
     function collideHumanPair(a, b) {
@@ -7942,8 +7979,8 @@ export function bootGame(hooks = {}) {
 
     const TUTORIAL_SLIDES = [
       {
-        title: 'Move & Dash',
-        desc: 'Move with WASD or Arrow Keys. Press Space to Dash across danger.',
+        title: 'Move, Dash & Jump',
+        desc: 'Move with WASD or Arrow Keys. Press Q to Dash through danger and Space to Jump over hazards.',
         panels: [{ scene: 'arena', label: '' }]
       },
       {
@@ -9205,7 +9242,7 @@ export function bootGame(hooks = {}) {
         player.vz = 0;
         player.targetX = player.x;
         player.targetZ = player.z;
-        playerGroup.position.set(player.x, 0, player.z);
+        playerGroup.position.set(player.x, Math.max(0, player.y), player.z);
         if (coopSession) {
           syncLocalHumanFromPlayer();
           coopSession.humans.forEach((h) => {
@@ -9320,9 +9357,28 @@ export function bootGame(hooks = {}) {
 
       updateBotsAndCollisions(dt, pace);
 
-      // Ring-Out: plummet into the void before showing the Rank screen
+      // Vertical Jump Physics + Coyote Time
       const activeR = getActiveArenaRadius();
-      if (localAlive && Math.hypot(player.x, player.z) > getOctagonEdgeRadius(player.x, player.z, activeR) + 0.12) {
+      const overSafeFloor = Math.hypot(player.x, player.z) <= getOctagonEdgeRadius(player.x, player.z, activeR) + 0.12;
+      if (localAlive) {
+        if (player.y > 0 || player.vy > 0) {
+          player.vy -= 24.0 * dt;
+          player.y += player.vy * dt;
+          if (player.y <= 0 && overSafeFloor) {
+            player.y = 0;
+            player.vy = 0;
+            player.coyoteTimer = 0.1;
+          }
+        } else if (overSafeFloor) {
+          player.y = 0;
+          player.coyoteTimer = 0.1;
+        } else {
+          player.coyoteTimer = Math.max(0, (player.coyoteTimer || 0) - dt);
+        }
+      }
+
+      // Ring-Out: plummet into the void before showing the Rank screen (respects Jump height & coyote grace!)
+      if (localAlive && !overSafeFloor && player.y <= 0.02 && (player.coyoteTimer || 0) <= 0) {
         player.falling = true;
         player.fallTimer = 0;
         player.vy = 2.4;
@@ -9358,7 +9414,7 @@ export function bootGame(hooks = {}) {
         return;
       }
 
-      playerGroup.position.set(player.x, 0, player.z);
+      playerGroup.position.set(player.x, Math.max(0, player.y), player.z);
       { const u = playerMesh.userData, dx = player.x - (u.lx ?? player.x), dz = player.z - (u.lz ?? player.z); u.lx = player.x; u.lz = player.z;
         const sp = Math.hypot(dx, dz) / Math.max(dt, 1e-4); u.spd = u.spd * 0.8 + sp * 0.2 || 0;
         if (player.dashTimer > 0) playerMesh.rotation.y += dt * 18; else if (sp > 0.4) playerMesh.rotation.y = Math.atan2(dx, dz); }
@@ -9951,6 +10007,8 @@ export function bootGame(hooks = {}) {
         } else {
           playerMesh.visible = player.invulnTimer > 0 ? (Math.floor(elapsed * 22) % 2 === 0) : true;
         }
+      } else if (gameState === 'BRAWL' && brawlSession) {
+        updateBrawlRender(rawDt, t);
       } else if (gameState === 'FALLING') {
         playerMesh.visible = true;
         player.fallTimer += rawDt;
@@ -10192,11 +10250,367 @@ export function bootGame(hooks = {}) {
       window.addEventListener('load', startRenderLoop, { once: true });
     }
 
+    // =========================================================================
+    // Multiplayer Brawl Mode (Rendered directly inside the REAL DODGE IT 3D scene!)
+    // =========================================================================
+    function disposeBrawlVisuals() {
+      if (brawlSession && brawlSession.actorEntries) {
+        brawlSession.actorEntries.forEach((entry) => {
+          if (entry.tagEl && entry.tagEl.parentNode) entry.tagEl.parentNode.removeChild(entry.tagEl);
+        });
+      }
+      disposeObjectTree(brawlGroup, SHARED_RUNNER_MATS);
+      while (brawlGroup.children.length) brawlGroup.remove(brawlGroup.children[0]);
+    }
+
+    const onBrawlPointerDown = (e) => {
+      if (brawlSession && e.button === 0) {
+        brawlSession.pendingFire = true;
+      }
+    };
+    window.addEventListener('mousedown', onBrawlPointerDown);
+
+    function startBrawlMatch({ matchId, mode, theme, localPlayerId }) {
+      exitBrawlMatch();
+      runId++;
+      const savedSoloTheme = currentThemeKey;
+      const savedSoloOuterR = getArenaLevelSpec(currentArenaLevel).outerR;
+
+      brawlSession = {
+        matchId,
+        mode,
+        theme,
+        localPlayerId,
+        savedSoloTheme,
+        savedSoloOuterR,
+        latestSnap: null,
+        actorEntries: new Map(),
+        pickupMeshes: new Map(),
+        projMeshes: new Map(),
+        hazardMeshes: new Map(),
+        pendingDash: false,
+        pendingJump: false,
+        pendingFire: false,
+        pendingSkillSlot: null,
+        inputSeq: 0,
+        inputTimer: null
+      };
+
+      applyTheme(theme || 'slate');
+      sound.init();
+      clearHazards();
+      resetRings();
+      applyOuterRingSize(12.2);
+      renderFloorHeatmap(false);
+
+      const startEl = document.getElementById('start-overlay');
+      const endEl = document.getElementById('end-modal');
+      if (startEl) { startEl.classList.add('hidden'); startEl.inert = true; }
+      document.getElementById('inspect-bar')?.classList.remove('show');
+      if (endEl) { endEl.classList.remove('show'); endEl.inert = true; }
+      document.getElementById('pause-overlay')?.classList.remove('show');
+      if (document.activeElement && typeof document.activeElement.blur === 'function') document.activeElement.blur();
+      clearStreakBanner();
+
+      // Hide Solo player & bots cleanly
+      playerGroup.visible = false;
+      botGroup.visible = false;
+      if (labelsLayer) {
+        labelsLayer.querySelectorAll('.brawl-tag').forEach((el) => el.remove());
+      }
+
+      inspectMode = false;
+      paused = false;
+      gameState = 'BRAWL';
+      clearKeys();
+      resizeCamera();
+      camera.position.copy(BASE_CAM_POS);
+      camera.lookAt(0, 0, 0);
+
+      if (!sound.muted) sound.startMusic();
+      else sound.stopMusic();
+
+      brawlSession.inputTimer = setInterval(() => {
+        if (!brawlSession || typeof hooks.onBrawlInput !== 'function') return;
+        let kx = 0, kz = 0;
+        if (keys['KeyA'] || keys['ArrowLeft']) kx -= 1;
+        if (keys['KeyD'] || keys['ArrowRight']) kx += 1;
+        if (keys['KeyW'] || keys['ArrowUp']) kz -= 1;
+        if (keys['KeyS'] || keys['ArrowDown']) kz += 1;
+        const wmv = screenInputToWorld(kx, kz);
+        const wl = Math.hypot(wmv.wx, wmv.wz);
+        const mx = wl > 0.01 ? wmv.wx / wl : 0;
+        const mz = wl > 0.01 ? wmv.wz / wl : 0;
+
+        hooks.onBrawlInput({
+          type: 'brawl_input',
+          moveX: mx,
+          moveZ: mz,
+          aimX: mx,
+          aimZ: mz,
+          dash: brawlSession.pendingDash,
+          jump: brawlSession.pendingJump,
+          fire: brawlSession.pendingFire,
+          skillSlot: brawlSession.pendingSkillSlot,
+          seq: ++brawlSession.inputSeq
+        });
+        brawlSession.pendingDash = false;
+        brawlSession.pendingJump = false;
+        brawlSession.pendingFire = false;
+        brawlSession.pendingSkillSlot = null;
+      }, 40);
+    }
+
+    function applyBrawlSnapshot(snapshot) {
+      if (!brawlSession) return;
+      brawlSession.latestSnap = snapshot;
+    }
+
+    function updateBrawlRender(dt, t) {
+      if (!brawlSession) return;
+      const snap = brawlSession.latestSnap;
+      if (!snap) return;
+
+      // Sync the REAL 4 textured octagonal collapsing rings (ringObjs)!
+      if (Array.isArray(snap.rings)) {
+        snap.rings.forEach((sr, idx) => {
+          const rObj = ringObjs.find((r) => r.id === sr.id) || ringObjs[idx];
+          if (!rObj) return;
+          if (rObj.grp) {
+            rObj.grp.visible = sr.state !== 'gone';
+            rObj.grp.position.y = sr.y;
+          }
+          if (rObj.mat && rObj.mat.emissive) {
+            if (sr.state === 'warn') {
+              rObj.mat.emissive.setHex(Math.sin(t * 14) > 0 ? 0xEF4444 : 0x000000);
+              rObj.mat.emissiveIntensity = 0.45;
+            } else {
+              rObj.mat.emissive.setHex(0x000000);
+              rObj.mat.emissiveIntensity = 0;
+            }
+          }
+        });
+      }
+
+      // Sync actors using the REAL buildRunner(...) voxel character meshes!
+      const seenActors = new Set();
+      snap.actors.forEach((a, idx) => {
+        seenActors.add(a.id);
+        let entry = brawlSession.actorEntries.get(a.id);
+        if (!entry) {
+          const colHex = parseInt(String(a.color || '#22d3ee').replace('#', ''), 16) || 0x22D3EE;
+          const mat = new THREE.MeshStandardMaterial({
+            color: colHex,
+            emissive: 0x000000,
+            emissiveIntensity: 0,
+            roughness: 0.25,
+            metalness: 0.22,
+            flatShading: true
+          });
+          const runner = buildRunner(mat, [0x2B1B10, 0x7A4A1E, 0xC9A24A, 0x888888][idx % 4], colHex, false);
+          runner.scale.setScalar(0.62);
+
+          const grp = new THREE.Group();
+          grp.add(runner);
+
+          const aura = new THREE.Mesh(
+            new THREE.RingGeometry(0.62, 0.84, 24),
+            new THREE.MeshBasicMaterial({ color: colHex, side: THREE.DoubleSide, transparent: true, opacity: 0.85 })
+          );
+          aura.rotation.x = -Math.PI / 2;
+          aura.position.y = 0.05;
+          grp.add(aura);
+
+          const shadow = new THREE.Mesh(
+            new THREE.CircleGeometry(0.55, 16),
+            new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.35 })
+          );
+          shadow.rotation.x = -Math.PI / 2;
+          shadow.position.y = 0.03;
+
+          brawlGroup.add(grp);
+          brawlGroup.add(shadow);
+
+          const tagEl = document.createElement('div');
+          tagEl.className = 'bot-tag coop-human-tag brawl-tag';
+          tagEl.innerHTML = `<div class="bot-name" style="border-color:${a.color}">${a.id === brawlSession.localPlayerId ? 'YOU' : a.name}</div><div class="bot-pips"></div>`;
+          if (labelsLayer) labelsLayer.appendChild(tagEl);
+
+          entry = { grp, runner, aura, shadow, tagEl, colHex, lx: a.x, lz: a.z, spd: 0 };
+          brawlSession.actorEntries.set(a.id, entry);
+        }
+
+        entry.grp.visible = a.alive;
+        entry.shadow.visible = a.alive && !a.falling;
+        entry.grp.position.set(a.x, a.y, a.z);
+        entry.runner.rotation.y = a.rotY;
+        entry.shadow.position.set(a.x, 0.04, a.z);
+
+        const stepSpd = Math.hypot(a.x - entry.lx, a.z - entry.lz) / Math.max(dt, 1e-3);
+        entry.lx = a.x;
+        entry.lz = a.z;
+        entry.spd = entry.spd * 0.75 + stepSpd * 0.25;
+        if (entry.runner.userData && entry.runner.userData.r) {
+          animRunner(entry.runner.userData.r, t + idx * 1.1, Math.min(1, entry.spd / 4));
+        }
+
+        const showAura = a.slateBuffTimer > 0 || a.anchored || a.reflecting || a.id === brawlSession.localPlayerId;
+        entry.aura.visible = showAura;
+        if (showAura) {
+          entry.aura.material.color.setHex(
+            a.slateBuffTimer > 0 ? 0xFACC15 : a.reflecting ? 0xA78BFA : a.anchored ? 0xF97316 : entry.colHex
+          );
+        }
+
+        // Project floating nameplate + stock pips
+        if (entry.tagEl) {
+          if (!a.alive) {
+            entry.tagEl.style.display = 'none';
+          } else {
+            const v = new THREE.Vector3(a.x, a.y + 1.85, a.z);
+            v.project(camera);
+            const sx = (v.x * 0.5 + 0.5) * window.innerWidth;
+            const sy = (-v.y * 0.5 + 0.5) * window.innerHeight;
+            entry.tagEl.style.display = 'flex';
+            entry.tagEl.style.left = `${sx}px`;
+            entry.tagEl.style.top = `${sy}px`;
+            const pipsEl = entry.tagEl.querySelector('.bot-pips');
+            if (pipsEl) {
+              pipsEl.innerHTML = Array.from({ length: Math.max(0, a.stocks) }, () => '<div class="bot-pip"></div>').join('');
+            }
+          }
+        }
+      });
+
+      // Sync floor weapon pickups
+      const seenPickups = new Set();
+      (snap.pickups || []).forEach((p) => {
+        seenPickups.add(p.id);
+        let mesh = brawlSession.pickupMeshes.get(p.id);
+        if (!mesh) {
+          mesh = new THREE.Mesh(
+            new THREE.OctahedronGeometry(0.55, 0),
+            new THREE.MeshStandardMaterial({
+              color: 0xFACC15,
+              emissive: 0xF97316,
+              emissiveIntensity: 0.45,
+              flatShading: true
+            })
+          );
+          brawlGroup.add(mesh);
+          brawlSession.pickupMeshes.set(p.id, mesh);
+        }
+        mesh.position.set(p.x, 0.72 + Math.sin(t * 4.5 + p.id) * 0.18, p.z);
+        mesh.rotation.y = t * 2.2 + p.id;
+      });
+      brawlSession.pickupMeshes.forEach((m, id) => {
+        if (!seenPickups.has(id)) {
+          brawlGroup.remove(m);
+          brawlSession.pickupMeshes.delete(id);
+        }
+      });
+
+      // Sync projectiles
+      const seenProj = new Set();
+      (snap.projectiles || []).forEach((p) => {
+        seenProj.add(p.id);
+        let mesh = brawlSession.projMeshes.get(p.id);
+        if (!mesh) {
+          const cHex = parseInt(String(p.color || '#fb7185').replace('#', ''), 16) || 0xFB7185;
+          const geo = p.kind === 'fire_wave'
+            ? new THREE.BoxGeometry(1.9, 0.55, 0.65)
+            : new THREE.SphereGeometry(p.radius || 0.4, 10, 10);
+          mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: cHex }));
+          brawlGroup.add(mesh);
+          brawlSession.projMeshes.set(p.id, mesh);
+        }
+        mesh.position.set(p.x, p.y, p.z);
+      });
+      brawlSession.projMeshes.forEach((m, id) => {
+        if (!seenProj.has(id)) {
+          brawlGroup.remove(m);
+          brawlSession.projMeshes.delete(id);
+        }
+      });
+
+      // Sync hazards
+      const seenHaz = new Set();
+      (snap.hazards || []).forEach((h) => {
+        seenHaz.add(h.id);
+        let mesh = brawlSession.hazardMeshes.get(h.id);
+        if (!mesh) {
+          const color = h.kind === 'tile_pit' ? 0x05050A
+            : h.kind === 'pinball_pad' ? 0x4ADE80
+            : h.kind === 'gravity_well' ? 0x818CF8
+            : h.kind === 'ice_wedge' ? 0x7DD3FC
+            : h.kind === 'bumper_drone' ? 0x22D3EE
+            : h.kind === 'mega_graze_core' ? 0xFACC15
+            : h.kind === 'decoy' ? 0x4ADE80
+            : 0xFB923C;
+          const isOrb = h.kind === 'bumper_drone' || h.kind === 'mega_graze_core' || h.kind === 'decoy';
+          const geo = isOrb
+            ? new THREE.OctahedronGeometry((h.radius || 0.7) * 0.85)
+            : new THREE.CylinderGeometry(h.radius || 1.2, h.radius || 1.2, 0.14, 20);
+          mesh = new THREE.Mesh(
+            geo,
+            new THREE.MeshBasicMaterial({
+              color,
+              transparent: h.kind !== 'tile_pit',
+              opacity: h.kind === 'shockwave' ? 0.5 : h.kind === 'tile_pit' ? 0.96 : 0.65
+            })
+          );
+          brawlGroup.add(mesh);
+          brawlSession.hazardMeshes.set(h.id, mesh);
+        }
+        const isOrb = h.kind === 'bumper_drone' || h.kind === 'mega_graze_core' || h.kind === 'decoy';
+        mesh.position.set(h.x, isOrb ? 0.85 + Math.sin(t * 5) * 0.16 : 0.08, h.z);
+      });
+      brawlSession.hazardMeshes.forEach((m, id) => {
+        if (!seenHaz.has(id)) {
+          brawlGroup.remove(m);
+          brawlSession.hazardMeshes.delete(id);
+        }
+      });
+
+      // Gentle camera tracking around BASE_CAM_POS
+      const me = snap.actors.find((a) => a.id === brawlSession.localPlayerId);
+      if (me && me.alive) {
+        const tx = BASE_CAM_POS.x + me.x * 0.22;
+        const tz = BASE_CAM_POS.z + me.z * 0.22;
+        camera.position.x += (tx - camera.position.x) * Math.min(1, dt * 6);
+        camera.position.z += (tz - camera.position.z) * Math.min(1, dt * 6);
+        camera.lookAt(me.x * 0.14, 0, me.z * 0.14);
+      }
+    }
+
+    function exitBrawlMatch() {
+      if (!brawlSession) return;
+      if (brawlSession.inputTimer !== null) {
+        clearInterval(brawlSession.inputTimer);
+        brawlSession.inputTimer = null;
+      }
+      const prevTheme = brawlSession.savedSoloTheme || DAILY_THEME_KEY;
+      const prevOuterR = brawlSession.savedSoloOuterR || getArenaLevelSpec(currentArenaLevel).outerR;
+      disposeBrawlVisuals();
+      brawlSession = null;
+
+      playerGroup.visible = true;
+      botGroup.visible = true;
+      resetRings();
+      applyTheme(prevTheme);
+      applyOuterRingSize(prevOuterR);
+      goToMenu();
+    }
+
     return {
       applyServerInit,
       getCurrentTier: () => currentGameLevel,
+      getCurrentTheme: () => currentThemeKey,
       getDailyDay: () => DAILY_NUM,
       getDailyTheme: () => DAILY_THEME_KEY,
+      startBrawlMatch,
+      applyBrawlSnapshot,
+      exitBrawlMatch,
       startCoopMatch,
       applyCoopInput,
       applyCoopSmash,
