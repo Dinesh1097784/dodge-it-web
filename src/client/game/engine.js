@@ -4809,7 +4809,12 @@ export function bootGame(hooks = {}) {
     }
     window.addEventListener('blur', clearKeys);
     document.addEventListener('visibilitychange', () => {
-      if (document.hidden) clearKeys();
+      if (document.hidden) {
+        clearKeys();
+      } else {
+        lastTime = performance.now();
+        bgTickLastMs = Date.now();
+      }
     });
 
     function togglePause() {
@@ -10540,11 +10545,151 @@ export function bootGame(hooks = {}) {
     // 12. MAIN ANIMATION LOOP
     // =========================================================================
     let lastTime = performance.now();
+    let bgTickLastMs = Date.now();
+
+    function stepFallingState(rawDt) {
+      playerMesh.visible = povMode !== 'first';
+      playerRim.visible = false;
+      player.fallTimer += rawDt;
+      player.vy -= 34 * rawDt;
+      player.y += player.vy * rawDt;
+      player.x += player.vx * rawDt;
+      player.z += player.vz * rawDt;
+      playerGroup.position.set(player.x, player.y, player.z);
+      playerMesh.rotation.x += rawDt * 9.5;
+      playerMesh.rotation.y += rawDt * 6.0;
+      playerMesh.rotation.z += rawDt * 7.5;
+      playerRim.rotation.copy(playerMesh.rotation);
+      if (cooldownRingMesh) cooldownRingMesh.visible = false;
+
+      updateRings(rawDt);
+      if (coopSession && !coopSession.ended) {
+        const fallRunDur = getActiveRunDuration();
+        elapsed += rawDt;
+        if (coopSession.isBrawl) {
+          if (elapsed >= BRAWL_SHRINK_START) {
+            if (!coopSession.brawlShrink) {
+              coopSession.brawlShrink = true;
+              sound.playRingLock();
+            }
+            coopSession.brawlShrinkElapsed = Math.max(0, elapsed - BRAWL_SHRINK_START);
+          }
+          document.getElementById('timer-val').textContent = coopSession.brawlShrink
+            ? `SHRINK +${Math.floor(coopSession.brawlShrinkElapsed)}s`
+            : formatBrawlClock(Math.max(0, fallRunDur - elapsed));
+          document.getElementById('phase-tag').textContent = coopSession.brawlShrink
+            ? 'SPECTATING · SHRINK'
+            : 'SPECTATING';
+        } else {
+          if (elapsed >= fallRunDur) {
+            if (!coopSession.overtime) {
+              coopSession.overtime = true;
+              sound.playRingLock();
+            }
+            coopSession.overtimeElapsed = Math.max(0, elapsed - fallRunDur);
+          }
+          document.getElementById('timer-val').textContent = coopSession.overtime
+            ? `OT +${coopSession.overtimeElapsed.toFixed(1)}s`
+            : `${Math.max(0, fallRunDur - elapsed).toFixed(1)}s`;
+          document.getElementById('phase-tag').textContent = coopSession.overtime
+            ? 'SPECTATING · OVERTIME'
+            : 'SPECTATING';
+        }
+        const { pace: fallPace } = getPaceAndPhase(Math.min(elapsed, fallRunDur));
+        coopSession.humans.forEach((h) => {
+          if (h.isLocal) updateRemoteHumanTag(h);
+          else stepCoopRemoteHuman(h, rawDt);
+        });
+        updateBotsAndCollisions(rawDt, fallPace);
+        stepBossAndHazards(rawDt, fallPace, getActiveArenaRadius(), player.x, player.z);
+        if (coopSession.isBrawl && brawlSession) {
+          updateBrawlExtras(rawDt, getActiveArenaRadius());
+        }
+        syncLocalHumanFromPlayer();
+        sendLocalCoopStateNow(false);
+      }
+
+      if (player.y < -16 || player.fallTimer >= 0.85) {
+        playerGroup.visible = false;
+        player.falling = false;
+        if (coopSession) {
+          const lh = getLocalHuman();
+          if (lh) {
+            lh.alive = false;
+            lh.falling = false;
+            if (!lh.survived) lh.survived = elapsed;
+            markContenderEliminated(lh);
+          }
+          if (coopSession.isBrawl) {
+            releasePovPointerLock();
+            updateAliveHUD();
+            sendLocalCoopStateNow(true);
+            if (!coopSession.localPersonalEnded) {
+              coopSession.localPersonalEnded = true;
+              sound.stopMusic();
+              emitBrawlSpectateHud();
+              if (typeof hooks.onBrawlPersonalResult === 'function') {
+                hooks.onBrawlPersonalResult(buildLocalBrawlPersonalResult(null));
+              }
+            }
+            gameState = 'PLAYING';
+            updateShieldUI();
+            return;
+          }
+          updateAliveHUD();
+          emitBrawlSpectateHud();
+          sendLocalCoopStateNow(true);
+          if (coopSession.role === 'host') {
+            if (checkCoopAutoEnd()) {
+              return;
+            }
+            if (!coopSession.humans.some((h) => h.alive || h.falling)) {
+              endCoopMatch(false, false);
+            } else {
+              gameState = 'PLAYING';
+              updateShieldUI();
+            }
+          } else {
+            gameState = 'PLAYING';
+            updateShieldUI();
+          }
+        } else {
+          endRun(false, false, true);
+        }
+      }
+    }
+
+    // Background-tab wall-clock simulation ticker so Brawl countdown/start/match never pauses while tab is hidden
+    setInterval(() => {
+      if (!document.hidden || !coopSession || coopSession.ended || paused) {
+        bgTickLastMs = Date.now();
+        return;
+      }
+      if (gameState !== 'PLAYING' && gameState !== 'FALLING') {
+        bgTickLastMs = Date.now();
+        return;
+      }
+      const nowMs = Date.now();
+      let rem = Math.min(1.5, Math.max(0, (nowMs - bgTickLastMs) / 1000));
+      bgTickLastMs = nowMs;
+      while (rem > 0.004 && coopSession && !coopSession.ended) {
+        const stepDt = Math.min(0.05, rem);
+        rem -= stepDt;
+        if (gameState === 'PLAYING') {
+          updateGameplay(stepDt);
+        } else if (gameState === 'FALLING') {
+          stepFallingState(stepDt);
+        } else {
+          break;
+        }
+      }
+    }, 100);
 
     function animate(now) {
       requestAnimationFrame(animate);
       const rawDt = Math.max(0, Math.min((now - lastTime) / 1000, 0.05));
       lastTime = now;
+      bgTickLastMs = Date.now();
 
       if (paused && gameState === 'PLAYING') {
         updateAndDrawFireworks(rawDt);
@@ -10782,115 +10927,7 @@ export function bootGame(hooks = {}) {
           playerMesh.visible = selfAlive ? (player.invulnTimer > 0 ? (Math.floor(elapsed * 22) % 2 === 0) : true) : false;
         }
       } else if (gameState === 'FALLING') {
-        playerMesh.visible = povMode !== 'first';
-        playerRim.visible = false;
-        player.fallTimer += rawDt;
-        player.vy -= 34 * rawDt;
-        player.y += player.vy * rawDt;
-        player.x += player.vx * rawDt;
-        player.z += player.vz * rawDt;
-        playerGroup.position.set(player.x, player.y, player.z);
-        playerMesh.rotation.x += rawDt * 9.5;
-        playerMesh.rotation.y += rawDt * 6.0;
-        playerMesh.rotation.z += rawDt * 7.5;
-        playerRim.rotation.copy(playerMesh.rotation);
-        if (cooldownRingMesh) cooldownRingMesh.visible = false;
-
-        updateRings(rawDt);
-          if (coopSession && !coopSession.ended) {
-            const fallRunDur = getActiveRunDuration();
-            elapsed += rawDt;
-            if (coopSession.isBrawl) {
-              if (elapsed >= BRAWL_SHRINK_START) {
-                if (!coopSession.brawlShrink) {
-                  coopSession.brawlShrink = true;
-                  sound.playRingLock();
-                }
-                coopSession.brawlShrinkElapsed = Math.max(0, elapsed - BRAWL_SHRINK_START);
-              }
-              document.getElementById('timer-val').textContent = coopSession.brawlShrink
-                ? `SHRINK +${Math.floor(coopSession.brawlShrinkElapsed)}s`
-                : formatBrawlClock(Math.max(0, fallRunDur - elapsed));
-              document.getElementById('phase-tag').textContent = coopSession.brawlShrink
-                ? 'SPECTATING · SHRINK'
-                : 'SPECTATING';
-            } else {
-              if (elapsed >= fallRunDur) {
-                if (!coopSession.overtime) {
-                  coopSession.overtime = true;
-                  sound.playRingLock();
-                }
-                coopSession.overtimeElapsed = Math.max(0, elapsed - fallRunDur);
-              }
-              document.getElementById('timer-val').textContent = coopSession.overtime
-                ? `OT +${coopSession.overtimeElapsed.toFixed(1)}s`
-                : `${Math.max(0, fallRunDur - elapsed).toFixed(1)}s`;
-              document.getElementById('phase-tag').textContent = coopSession.overtime
-                ? 'SPECTATING · OVERTIME'
-                : 'SPECTATING';
-            }
-            const { pace: fallPace } = getPaceAndPhase(Math.min(elapsed, fallRunDur));
-            coopSession.humans.forEach((h) => {
-              if (h.isLocal) updateRemoteHumanTag(h);
-              else stepCoopRemoteHuman(h, rawDt);
-            });
-            updateBotsAndCollisions(rawDt, fallPace);
-            stepBossAndHazards(rawDt, fallPace, getActiveArenaRadius(), player.x, player.z);
-            if (coopSession.isBrawl && brawlSession) {
-              updateBrawlExtras(rawDt, getActiveArenaRadius());
-            }
-            syncLocalHumanFromPlayer();
-            sendLocalCoopStateNow(false);
-          }
-
-          if (player.y < -16 || player.fallTimer >= 0.85) {
-            playerGroup.visible = false;
-            player.falling = false;
-            if (coopSession) {
-              const lh = getLocalHuman();
-              if (lh) {
-                lh.alive = false;
-                lh.falling = false;
-                if (!lh.survived) lh.survived = elapsed;
-                markContenderEliminated(lh);
-              }
-              if (coopSession.isBrawl) {
-                releasePovPointerLock();
-                updateAliveHUD();
-                sendLocalCoopStateNow(true);
-                if (!coopSession.localPersonalEnded) {
-                  coopSession.localPersonalEnded = true;
-                  sound.stopMusic();
-                  emitBrawlSpectateHud();
-                  if (typeof hooks.onBrawlPersonalResult === 'function') {
-                    hooks.onBrawlPersonalResult(buildLocalBrawlPersonalResult(null));
-                  }
-                }
-                gameState = 'PLAYING';
-                updateShieldUI();
-                return;
-              }
-              updateAliveHUD();
-              emitBrawlSpectateHud();
-              sendLocalCoopStateNow(true);
-              if (coopSession.role === 'host') {
-                if (checkCoopAutoEnd()) {
-                  return;
-                }
-                if (!coopSession.humans.some((h) => h.alive || h.falling)) {
-                  endCoopMatch(false, false);
-                } else {
-                  gameState = 'PLAYING';
-                  updateShieldUI();
-                }
-              } else {
-                gameState = 'PLAYING';
-                updateShieldUI();
-              }
-            } else {
-              endRun(false, false, true);
-            }
-          }
+        stepFallingState(rawDt);
       } else if (gameState === 'START') {
         const pose = getMenuCamPose(t);
         const kCam = Math.min(1, rawDt * 3.0);
@@ -11499,7 +11536,8 @@ export function bootGame(hooks = {}) {
           }
           if (ls.phase === 'airborne' && !ls.powerDive) {
             ls.powerDive = true;
-            player.vy = Math.min(player.vy, -32.0);
+            const diveSpd = -32.0 - Math.min(18.0, Math.max(0, (ls.peakY || 5.2) - 5.2) * 2.2);
+            player.vy = Math.min(player.vy, diveSpd);
             playerSquash.x = 0.80; playerSquash.y = 1.34; playerSquash.z = 0.80;
             camFollow.fovOffset = 4.6;
             return;
@@ -11507,18 +11545,24 @@ export function bootGame(hooks = {}) {
           return;
         }
         // Fallback if invoked without leapState
+        const startY = Math.max(0, player.y);
         brawlSession.leapState = {
           slotIdx,
           phase: 'airborne',
           timer: 0,
           airElapsed: 0.4,
           slamBuffered: false,
-          powerDive: true
+          powerDive: true,
+          startY,
+          peakY: startY,
+          wasAirborne: startY > 0.15
         };
-        player.vy = Math.min(player.vy, -32.0);
+        const diveSpd = -32.0 - Math.min(18.0, Math.max(0, startY - 5.2) * 2.2);
+        player.vy = Math.min(player.vy, diveSpd);
         return;
       } else if (slot.id === 'anchor_slam') {
         brawlSession.anchorTimer = 0;
+        if (player.y > 0.15) player.vy = Math.min(player.vy, -20.0);
         hitstopTimer = Math.max(hitstopTimer, 0.036);
         playerSquash.x = 1.30; playerSquash.y = 0.70; playerSquash.z = 1.30;
         camFollow.recoilVel = -3.0;
@@ -11535,6 +11579,7 @@ export function bootGame(hooks = {}) {
           gs.timer = 0;
           gs.startX = player.x;
           gs.startZ = player.z;
+          gs.startY = Math.max(0, player.y);
           playerSquash.x = 0.80; playerSquash.y = 1.28; playerSquash.z = 0.80;
           camFollow.fovOffset = 4.2;
           vfx.spawnDustPlume(player.x, player.z, 1.8, 0x22D3EE, true);
@@ -11596,18 +11641,29 @@ export function bootGame(hooks = {}) {
       brawlSession.primedSlot = slotIdx;
 
       if (slot.id === 'hulk_leap') {
+        const startY = Math.max(0, player.y);
+        const wasAirborne = startY > 0.15;
         brawlSession.leapState = {
           slotIdx,
           phase: 'anticipation',
           timer: 0,
           airElapsed: 0,
           slamBuffered: false,
-          powerDive: false
+          powerDive: false,
+          startY,
+          peakY: startY,
+          wasAirborne
         };
-        player.vy = 0;
-        playerSquash.x = 1.26; playerSquash.y = 0.72; playerSquash.z = 1.26;
-        vfx.spawnDustPlume(player.x, player.z, 1.9, 0xEF4444, false);
-        spawnFloatPopup(player.x, player.z, 'HULK LEAP!', 'bump');
+        if (wasAirborne) {
+          playerSquash.x = 0.90; playerSquash.y = 1.15; playerSquash.z = 0.90;
+          vfx.spawnShockwave(player.x, player.z, 0xEF4444, 2.0, { heavy: false });
+          spawnFloatPopup(player.x, player.z, 'AIR LEAP!', 'bump');
+        } else {
+          player.vy = 0;
+          playerSquash.x = 1.26; playerSquash.y = 0.72; playerSquash.z = 1.26;
+          vfx.spawnDustPlume(player.x, player.z, 1.9, 0xEF4444, false);
+          spawnFloatPopup(player.x, player.z, 'HULK LEAP!', 'bump');
+        }
       } else if (slot.id === 'anchor_slam') {
         brawlSession.anchorTimer = spec.primeSec;
         const clampR = getOctagonEdgeRadius(player.x, player.z, getActiveArenaRadius()) - 0.35;
@@ -11819,6 +11875,7 @@ export function bootGame(hooks = {}) {
               gs.timer = 0;
               gs.startX = player.x;
               gs.startZ = player.z;
+              gs.startY = Math.max(0, player.y);
               playerSquash.x = 0.80; playerSquash.y = 1.28; playerSquash.z = 0.80;
               camFollow.fovOffset = 4.2;
               vfx.spawnDustPlume(player.x, player.z, 1.8, 0x22D3EE, true);
@@ -11830,7 +11887,7 @@ export function bootGame(hooks = {}) {
             const ease = 1 - Math.pow(1 - u, 2.2);
             player.x = gs.startX + (gs.x - gs.startX) * ease;
             player.z = gs.startZ + (gs.z - gs.startZ) * ease;
-            player.y = Math.sin(u * Math.PI) * 2.1;
+            player.y = (gs.startY || 0) * (1 - u) + Math.sin(u * Math.PI) * 2.1;
             _grappleStart.set(player.x, Math.max(0.75, player.y + 0.78), player.z);
             grappleVisual.update(_grappleStart, _grappleEnd, elapsed, 0.95);
             vfx.spawnSparks(player.x, player.y + 0.5, player.z, 0x22D3EE, 1, 1.8, 3.2);
@@ -11909,7 +11966,7 @@ export function bootGame(hooks = {}) {
         }
       }
 
-      // Continuous Ballistic Hulk Leap & Smash (anticipation -> gravity-integrated parabola -> impact -> recovery)
+      // Height- & Momentum-Preserving Ballistic Hulk Leap & Smash (comboable from Jump or Pinball Pad!)
       if (brawlSession.leapState) {
         const ls = brawlSession.leapState;
         const slot = brawlSession.skills[ls.slotIdx];
@@ -11920,28 +11977,45 @@ export function bootGame(hooks = {}) {
         } else {
           ls.timer += dt;
           if (ls.phase === 'anticipation') {
-            player.y = 0;
-            player.vy = 0;
-            playerSquash.x = 1.26; playerSquash.y = 0.72; playerSquash.z = 1.26;
+            if (ls.wasAirborne) {
+              // Mid-air tuck: preserve altitude & upward momentum (ZERO snap to y = 0!)
+              player.vy = Math.max(player.vy * 0.55, 2.0);
+              player.y += player.vy * dt;
+              ls.peakY = Math.max(ls.peakY, player.y);
+              playerSquash.x = 0.90; playerSquash.y = 1.15; playerSquash.z = 0.90;
+            } else {
+              player.y = 0;
+              player.vy = 0;
+              playerSquash.x = 1.26; playerSquash.y = 0.72; playerSquash.z = 1.26;
+            }
             vfx.updateLeapReticle(player.x, player.z, 4.4, true, elapsed, 0.45, 0xEF4444);
-            if (ls.timer >= 0.08) {
+            const antDur = ls.wasAirborne ? 0.06 : 0.08;
+            if (ls.timer >= antDur) {
               ls.phase = 'airborne';
               ls.timer = 0;
               ls.airElapsed = 0;
-              player.vy = 16.8;
-              player.y = 0.05;
+              if (ls.wasAirborne) {
+                player.vy = Math.max(player.vy * 0.45, 0) + 14.2;
+              } else {
+                player.vy = 16.8;
+                player.y = Math.max(0.05, player.y);
+              }
+              ls.peakY = Math.max(ls.peakY || 0, player.y);
               playerSquash.x = 0.82; playerSquash.y = 1.30; playerSquash.z = 0.82;
-              camFollow.fovOffset = 4.0;
+              camFollow.fovOffset = ls.wasAirborne ? 5.2 : 4.0;
               vfx.spawnShockwave(player.x, player.z, 0xEF4444, 2.8, { heavy: false });
-              vfx.spawnDustPlume(player.x, player.z, 2.4, 0xEF4444, true);
-              vfx.spawnDebris(player.x, 0.2, player.z, 0xEF4444, 10, 5.2, 4.2);
+              if (!ls.wasAirborne) {
+                vfx.spawnDustPlume(player.x, player.z, 2.4, 0xEF4444, true);
+                vfx.spawnDebris(player.x, 0.2, player.z, 0xEF4444, 10, 5.2, 4.2);
+              }
               sound.playDash();
             }
           } else if (ls.phase === 'airborne') {
             ls.airElapsed += dt;
             if (ls.slamBuffered && ls.airElapsed >= 0.18 && !ls.powerDive) {
               ls.powerDive = true;
-              player.vy = Math.min(player.vy, -32.0);
+              const diveSpd = -32.0 - Math.min(18.0, Math.max(0, (ls.peakY || 5.2) - 5.2) * 2.2);
+              player.vy = Math.min(player.vy, diveSpd);
               playerSquash.x = 0.80; playerSquash.y = 1.34; playerSquash.z = 0.80;
               camFollow.fovOffset = 4.6;
             }
@@ -11955,22 +12029,38 @@ export function bootGame(hooks = {}) {
               player.vy -= 36.0 * dt;
             }
             player.y += player.vy * dt;
+            ls.peakY = Math.max(ls.peakY || 0, player.y);
+
+            const extraHNow = Math.max(0, (ls.peakY || 0) - 5.4);
+            const comboMultNow = Math.min(1.55, 1.0 + extraHNow * 0.065);
+            const scaledRetR = 4.8 * (1 + (comboMultNow - 1) * 0.55);
 
             if (ls.powerDive || player.vy < -2.2) {
               vfx.spawnSparks(player.x, Math.max(0.2, player.y + 0.3), player.z, 0xF97316, ls.powerDive ? 2 : 1, -2.5, 2.2);
             }
             const retCol = ls.powerDive ? 0xFEF08A : player.vy < 0 ? 0xF97316 : 0xEF4444;
             const retPulse = ls.powerDive ? 1.0 : player.vy < 0 ? 0.85 : 0.65;
-            vfx.updateLeapReticle(player.x, player.z, 4.8, true, elapsed, retPulse, retCol);
+            vfx.updateLeapReticle(player.x, player.z, scaledRetR, true, elapsed, retPulse, retCol);
 
             if (player.y <= 0) {
               player.y = 0;
               player.vy = 0;
-              hitstopTimer = Math.max(hitstopTimer, 0.042);
+              const extraH = Math.max(0, (ls.peakY || 0) - 5.4);
+              const comboMult = Math.min(1.55, 1.0 + extraH * 0.065);
+              const blastR = 4.8 * (1 + (comboMult - 1) * 0.55);
+              const blastPow = 29.0 * comboMult;
+              hitstopTimer = Math.max(hitstopTimer, 0.042 + (comboMult - 1) * 0.02);
               playerSquash.x = 1.38; playerSquash.y = 0.62; playerSquash.z = 1.38;
-              camFollow.recoilVel = -4.2;
+              camFollow.recoilVel = -4.2 * comboMult;
               camFollow.fovOffset = -3.2;
-              radialBrawlBlast(player.x, player.z, 4.8, 29.0, 0xEF4444, 'HULK SMASH!');
+              radialBrawlBlast(
+                player.x,
+                player.z,
+                blastR,
+                blastPow,
+                0xEF4444,
+                comboMult >= 1.18 ? 'SUPER SMASH!' : 'HULK SMASH!'
+              );
               if (slot) {
                 slot.state = 'cooldown';
                 slot.timer = spec.cdSec;
@@ -12148,8 +12238,39 @@ export function bootGame(hooks = {}) {
             }
             if (bestD < g.radius + 0.55 && g.hitCooldown <= 0) {
               g.hitCooldown = 0.65;
+              const tx = tgt.ent.x, tz = tgt.ent.z;
+              const tDist = Math.hypot(tx, tz) || 1;
+              const outX = tx / tDist, outZ = tz / tDist;
+              const distToEdge = Math.max(0.1, getOctagonEdgeRadius(tx, tz, activeR) - tDist);
+              let pushX = outX, pushZ = outZ;
+              if (distToEdge > 5.5) {
+                let bestHD = distToEdge * 0.85;
+                let hx = null, hz = null;
+                slams.forEach((s) => {
+                  const d = Math.hypot(s.x - tx, s.z - tz);
+                  if (d < bestHD && d > 0.35 && d <= 6.5) { bestHD = d; hx = s.x; hz = s.z; }
+                });
+                zones.forEach((zn) => {
+                  if (zn.kind !== 'ember' && zn.kind !== 'tax') return;
+                  const d = Math.hypot(zn.x - tx, zn.z - tz);
+                  if (d < bestHD && d > 0.35 && d <= 6.5) { bestHD = d; hx = zn.x; hz = zn.z; }
+                });
+                beams.forEach((bm) => {
+                  if (bm.age < bm.warmup * 0.5) return;
+                  const bx = Math.cos(bm.angle), bz = Math.sin(bm.angle);
+                  const proj = Math.max(0, Math.min(bm.len, tx * bx + tz * bz));
+                  const cxB = bx * proj, czB = bz * proj;
+                  const d = Math.hypot(cxB - tx, czB - tz);
+                  if (d < bestHD && d > 0.35 && d <= 6.5) { bestHD = d; hx = cxB; hz = czB; }
+                });
+                if (hx !== null && hz !== null) {
+                  const dl = Math.hypot(hx - tx, hz - tz) || 1;
+                  pushX = (hx - tx) / dl;
+                  pushZ = (hz - tz) / dl;
+                }
+              }
               vfx.spawnImpactEffect('bumper_drone', g.x, g.z, 2.0, 0x22D3EE);
-              knockbackEnemyTarget(tgt.ent, tgt.isBot, nx, nz, 22.5, 0.48, 'DRONE RAM!');
+              knockbackEnemyTarget(tgt.ent, tgt.isBot, pushX, pushZ, 23.0, 0.48, 'DRONE RAM!');
               sound.playBump(true);
             }
           } else {
@@ -12254,10 +12375,22 @@ export function bootGame(hooks = {}) {
             const dx = g.x - b.x, dz = g.z - b.z;
             const d = Math.hypot(dx, dz);
             if (d < g.radius && d > 0.25) {
-              b.vx += (dx / d) * 20.0 * dt;
-              b.vz += (dz / d) * 20.0 * dt;
+              const pull = 28.5 * (0.76 + 0.44 * (1 - d / g.radius));
+              b.vx += (dx / d) * pull * dt;
+              b.vz += (dz / d) * pull * dt;
             }
           });
+          if (coopSession && g.hitCooldown <= 0) {
+            coopSession.humans.forEach((h) => {
+              if (h.isLocal || !h.alive || h.falling || !isEnemyContender(h.teamId)) return;
+              const dx = g.x - h.x, dz = g.z - h.z;
+              const d = Math.hypot(dx, dz);
+              if (d < g.radius && d > 0.35 && typeof hooks.onBrawlRelaySend === 'function') {
+                g.hitCooldown = 0.18;
+                hooks.onBrawlRelaySend('brawl_pull', { target: h.username, nx: dx / d, nz: dz / d, force: 5.2 });
+              }
+            });
+          }
         } else if (g.kind === 'pinball_pad') {
           if (g.bounceAnim > 0) g.bounceAnim = Math.max(0, g.bounceAnim - dt * 3.1);
           const ud = g.mesh.userData;
@@ -12564,6 +12697,14 @@ export function bootGame(hooks = {}) {
         if (!lh || !lh.alive || lh.falling) return;
         player.chillTimer = Math.max(player.chillTimer || 0, Math.min(2.5, Number(payload.dur) || 1.45));
         spawnFloatPopup(player.x, player.z, 'CHILLED!', 'graze');
+      } else if (kind === 'brawl_pull' && payload.target === coopSession.localUsername) {
+        const lh = getLocalHuman();
+        if (!lh || !lh.alive || lh.falling) return;
+        if (brawlSession && brawlSession.anchorTimer > 0) return;
+        if (player.dashTimer > 0) return;
+        const f = Math.min(8.0, Number(payload.force) || 5.2);
+        player.vx += (Number(payload.nx) || 0) * f;
+        player.vz += (Number(payload.nz) || 0) * f;
       }
     }
 

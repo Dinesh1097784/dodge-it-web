@@ -57,7 +57,10 @@ export class BrawlLobbyController {
   private party: PartyState | null = null;
   private onlinePlayers: OnlinePlayerSummary[] = [];
   private queue: BrawlQueueState | null = null;
+  private queueEndsAtMs: number | null = null;
   private activeVote: MapVoteState | null = null;
+  private voteEndsAtMs: number | null = null;
+  private countdownTimer: ReturnType<typeof setInterval> | null = null;
   private localPlayerId: string | null = null;
   private activeMatchId: string | null = null;
   private authPromiseResolvers: Array<(ok: boolean) => void> = [];
@@ -72,6 +75,55 @@ export class BrawlLobbyController {
 
     this.bindEvents();
     this.bindWsEvents();
+    this.bindVisibilitySync();
+  }
+
+  private bindVisibilitySync(): void {
+    const syncNow = () => {
+      if (this.username) {
+        wsClient.ensureConnected();
+        wsClient.send({ type: 'sync_state', activeMatchId: this.activeMatchId });
+      }
+      this.tickWallClockCountdowns();
+    };
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) syncNow();
+    });
+    window.addEventListener('focus', syncNow);
+  }
+
+  private ensureCountdownTicker(): void {
+    if (!this.queue && !this.activeVote) {
+      if (this.countdownTimer !== null) {
+        clearInterval(this.countdownTimer);
+        this.countdownTimer = null;
+      }
+      return;
+    }
+    if (this.countdownTimer !== null) return;
+    this.countdownTimer = setInterval(() => this.tickWallClockCountdowns(), 250);
+  }
+
+  private tickWallClockCountdowns(): void {
+    const now = Date.now();
+    if (this.queue && this.queueEndsAtMs !== null) {
+      const rem = Math.max(0, Math.ceil((this.queueEndsAtMs - now) / 1000));
+      if (rem !== this.queue.secondsRemaining) {
+        this.queue = { ...this.queue, secondsRemaining: rem };
+        const textEl = document.getElementById('brawl-queue-text');
+        if (textEl) {
+          textEl.textContent = `QUEUED FOR ${this.queue.mode.toUpperCase()} · ${this.queue.humansCount}/${this.queue.totalSlots} HUMANS · BOT BACKFILL IN ${rem}s`;
+        }
+      }
+    }
+    if (this.activeVote && this.voteEndsAtMs !== null) {
+      const rem = Math.max(0, Math.ceil((this.voteEndsAtMs - now) / 1000));
+      if (rem !== this.activeVote.secondsRemaining) {
+        this.activeVote = { ...this.activeVote, secondsRemaining: rem };
+        const timerEl = document.getElementById('brawl-vote-timer');
+        if (timerEl) timerEl.textContent = `${rem}s`;
+      }
+    }
   }
 
   private bindEvents(): void {
@@ -200,10 +252,17 @@ export class BrawlLobbyController {
     wsClient.on('welcome', (msg) => {
       this.party = (msg.party as PartyState | null) ?? null;
       this.queue = (msg.queue as BrawlQueueState | null) ?? null;
+      this.queueEndsAtMs = this.queue
+        ? (typeof this.queue.endsAtMs === 'number' ? this.queue.endsAtMs : Date.now() + this.queue.secondsRemaining * 1000)
+        : null;
       this.activeVote = (msg.vote as MapVoteState | null) ?? null;
+      this.voteEndsAtMs = this.activeVote
+        ? (typeof this.activeVote.endsAtMs === 'number' ? this.activeVote.endsAtMs : Date.now() + this.activeVote.secondsRemaining * 1000)
+        : null;
       this.renderParty();
       this.renderQueue();
       if (this.activeVote) this.showMapVote(this.activeVote);
+      this.ensureCountdownTicker();
     });
 
     wsClient.on('presence', (msg) => {
@@ -229,7 +288,11 @@ export class BrawlLobbyController {
 
     wsClient.on('queue_state', (msg) => {
       this.queue = (msg.queue as BrawlQueueState | null) ?? null;
+      this.queueEndsAtMs = this.queue
+        ? (typeof this.queue.endsAtMs === 'number' ? this.queue.endsAtMs : Date.now() + this.queue.secondsRemaining * 1000)
+        : null;
       this.renderQueue();
+      this.ensureCountdownTicker();
     });
 
     wsClient.on('map_vote_state', (msg) => {
@@ -244,9 +307,11 @@ export class BrawlLobbyController {
     });
 
     wsClient.on('brawl_start', (msg) => {
+      const incomingMatchId = String(msg.matchId || '');
+      if (this.activeMatchId && this.activeMatchId === incomingMatchId) return;
       this.closeLobby();
       this.hideMapVote();
-      this.activeMatchId = String(msg.matchId || '');
+      this.activeMatchId = incomingMatchId;
       this.localPlayerId = String(msg.localPlayerId || this.username || '');
       document.body.classList.add('brawl-active');
       const players: BrawlStartMatchOptions['players'] = Array.isArray(msg.players)
@@ -533,6 +598,8 @@ export class BrawlLobbyController {
 
   private showMapVote(vote: MapVoteState): void {
     this.activeVote = vote;
+    this.voteEndsAtMs = typeof vote.endsAtMs === 'number' ? vote.endsAtMs : Date.now() + vote.secondsRemaining * 1000;
+    this.ensureCountdownTicker();
     this.closeLobby();
     this.voteModal?.classList.add('open');
     this.voteModal?.removeAttribute('inert');
@@ -580,6 +647,8 @@ export class BrawlLobbyController {
 
   private hideMapVote(): void {
     this.activeVote = null;
+    this.voteEndsAtMs = null;
+    this.ensureCountdownTicker();
     this.voteModal?.classList.remove('open');
     this.voteModal?.setAttribute('inert', '');
   }

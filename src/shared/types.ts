@@ -545,6 +545,7 @@ export interface BrawlQueueState {
   totalSlots: number;
   botsBackfill: number;
   secondsRemaining: number;
+  endsAtMs?: number;
   partyCode: string;
 }
 
@@ -555,6 +556,7 @@ export interface MapVoteState {
   votes: Record<string, ThemeKey>;
   counts: Record<ThemeKey, number>;
   secondsRemaining: number;
+  endsAtMs?: number;
   selectedTheme: ThemeKey | null;
 }
 

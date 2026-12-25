@@ -297,14 +297,15 @@ export class BrawlMatchmaker {
         const cfg = BRAWL_QUEUE_MODES[mode];
         const humansCount = q.reduce((acc, t) => acc + t.members.length, 0);
         const oldest = q[0]?.enqueuedAtMs ?? ticket.enqueuedAtMs;
-        const elapsedSec = (nowMs - oldest) / 1000;
-        const secondsRemaining = Math.max(0, Math.ceil(BRAWL_QUEUE_BACKFILL_SEC - elapsedSec));
+        const endsAtMs = oldest + BRAWL_QUEUE_BACKFILL_SEC * 1000;
+        const secondsRemaining = Math.max(0, Math.ceil((endsAtMs - nowMs) / 1000));
         return {
           mode,
           humansCount: Math.min(cfg.totalSlots, humansCount),
           totalSlots: cfg.totalSlots,
           botsBackfill: Math.max(0, cfg.totalSlots - Math.min(cfg.totalSlots, humansCount)),
           secondsRemaining,
+          endsAtMs,
           partyCode: ticket.partyCode,
         };
       }
@@ -507,14 +508,15 @@ export class BrawlMatchmaker {
       votesObj[u] = t;
       counts[t] = (counts[t] ?? 0) + 1;
     }
-    const elapsedSec = (nowMs - vote.startedAtMs) / 1000;
+    const endsAtMs = vote.startedAtMs + BRAWL_MAP_VOTE_SEC * 1000;
     return {
       voteId: vote.voteId,
       mode: vote.mode,
       options: [...vote.options],
       votes: votesObj,
       counts,
-      secondsRemaining: Math.max(0, Math.ceil(BRAWL_MAP_VOTE_SEC - elapsedSec)),
+      secondsRemaining: Math.max(0, Math.ceil((endsAtMs - nowMs) / 1000)),
+      endsAtMs,
       selectedTheme: vote.selectedTheme,
     };
   }

@@ -18,6 +18,7 @@ class StandaloneWsClient {
   private statusListeners = new Set<(connected: boolean) => void>();
   private sendQueue: string[] = [];
   private activeUsername: string | null = null;
+  private visibilityBound = false;
 
   get connected(): boolean {
     return this.ws !== null && this.ws.readyState === WebSocket.OPEN;
@@ -34,6 +35,15 @@ class StandaloneWsClient {
     if (this.disposed || this.connected || this.connecting) return;
     if (typeof window === 'undefined' || typeof WebSocket === 'undefined') return;
 
+    if (!this.visibilityBound) {
+      this.visibilityBound = true;
+      document.addEventListener('visibilitychange', () => {
+        if (!document.hidden && !this.disposed) this.ensureConnected();
+      });
+      window.addEventListener('focus', () => {
+        if (!this.disposed) this.ensureConnected();
+      });
+    }
     this.connecting = true;
     const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
     const url = `${proto}//${window.location.host}/ws`;

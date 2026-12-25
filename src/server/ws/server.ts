@@ -38,6 +38,7 @@ interface ActiveBrawlRoom {
   botLevel: BotLevel;
   theme: ThemeKey;
   matchSeed: number;
+  startedAtMs: number;
   host: string;
   humans: ActiveBrawlHuman[];
   ended: boolean;
@@ -188,6 +189,14 @@ export function attachBrawlWebSocketServer(
       getPlayerBrawlRank(opts.redis, clean),
     ]);
     matchmaker.setOnline(clean, conn.matchId ? 'match' : 'lobby', skills.equippedSkills);
+    let activeRoom: ActiveBrawlRoom | null = null;
+    for (const r of activeRooms.values()) {
+      if (!r.ended && r.humans.some((h) => h.username === clean)) {
+        activeRoom = r;
+        conn.matchId = r.matchId;
+        break;
+      }
+    }
     sendJson(conn.ws, {
       type: 'welcome',
       username: clean,
@@ -196,6 +205,20 @@ export function attachBrawlWebSocketServer(
       vote: matchmaker.getUserActiveVote(clean),
       brawlRank,
     });
+    if (activeRoom) {
+      sendJson(conn.ws, {
+        type: 'brawl_start',
+        matchId: activeRoom.matchId,
+        mode: activeRoom.mode,
+        botLevel: activeRoom.botLevel,
+        theme: activeRoom.theme,
+        matchSeed: activeRoom.matchSeed,
+        startedAtMs: activeRoom.startedAtMs,
+        host: activeRoom.host,
+        players: activeRoom.humans,
+        localPlayerId: clean,
+      });
+    }
     broadcastPresence();
   };
 
@@ -251,6 +274,38 @@ export function attachBrawlWebSocketServer(
         return;
       }
       const username = conn.username;
+
+      if (type === 'sync_state') {
+        const nowMs = Date.now();
+        const activeVote = matchmaker.getUserActiveVote(username, nowMs);
+        sendJson(ws, { type: 'party_state', party: matchmaker.getUserParty(username) });
+        sendJson(ws, { type: 'queue_state', queue: matchmaker.getQueueSnapshotForUser(username, nowMs) });
+        if (activeVote) {
+          sendJson(ws, { type: 'map_vote_state', vote: activeVote });
+        }
+        const clientMatchId = typeof msg.activeMatchId === 'string' ? msg.activeMatchId : null;
+        for (const r of activeRooms.values()) {
+          if (!r.ended && r.humans.some((h) => h.username === username)) {
+            conn.matchId = r.matchId;
+            if (clientMatchId !== r.matchId) {
+              sendJson(ws, {
+                type: 'brawl_start',
+                matchId: r.matchId,
+                mode: r.mode,
+                botLevel: r.botLevel,
+                theme: r.theme,
+                matchSeed: r.matchSeed,
+                startedAtMs: r.startedAtMs,
+                host: r.host,
+                players: r.humans,
+                localPlayerId: username,
+              });
+            }
+            break;
+          }
+        }
+        return;
+      }
 
       if (type === 'skills_sync') {
         void getPlayerSkills(opts.redis, username).then((skills) => {
@@ -485,6 +540,7 @@ export function attachBrawlWebSocketServer(
         botLevel: started.botLevel,
         theme: started.theme,
         matchSeed,
+        startedAtMs: nowMs,
         host: humans[0]?.username ?? '',
         humans,
         ended: false,
@@ -503,6 +559,7 @@ export function attachBrawlWebSocketServer(
               botLevel: room.botLevel,
               theme: room.theme,
               matchSeed: room.matchSeed,
+              startedAtMs: room.startedAtMs,
               host: room.host,
               players: room.humans,
               localPlayerId: h.username,
@@ -514,9 +571,23 @@ export function attachBrawlWebSocketServer(
     }
   }, 1000);
 
+  // Keep background-tab WebSockets alive across idle/hidden browsers
+  const pingInterval = setInterval(() => {
+    for (const c of clients) {
+      if (c.ws.readyState === WebSocket.OPEN) {
+        try {
+          c.ws.ping();
+        } catch {
+          // Ignore transient close errors
+        }
+      }
+    }
+  }, 20000);
+
   return {
     close: () => {
       clearInterval(mmInterval);
+      clearInterval(pingInterval);
       unsubscribeBus();
       wss.close();
     },
