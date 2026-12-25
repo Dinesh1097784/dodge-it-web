@@ -9191,12 +9191,20 @@ export function bootGame(hooks = {}) {
         if (b.invulnTimer > 0) b.invulnTimer -= dt;
         if (b.hitFlash > 0) b.hitFlash = Math.max(0, b.hitFlash - dt);
         if (b.stunTimer > 0) b.stunTimer -= dt;
+        if (b.chillTimer > 0) b.chillTimer = Math.max(0, b.chillTimer - dt);
+        if (b.chillPopCooldown > 0) b.chillPopCooldown = Math.max(0, b.chillPopCooldown - dt);
         if (b.dashCooldown > 0) b.dashCooldown -= dt;
         if (b.bumpCooldown > 0) b.bumpCooldown = Math.max(0, b.bumpCooldown - dt);
 
         if (b.hitFlash > 0) {
           b.mat.emissive.setHex(0xF43F5E);
           b.mat.emissiveIntensity = 0.75 * (b.hitFlash / 0.28);
+        } else if (b.chillTimer > 0) {
+          b.mat.emissive.setHex(0x38BDF8);
+          b.mat.emissiveIntensity = 0.62;
+          if (Math.random() < 0.16) {
+            vfx.spawnSparks(b.x, 0.55, b.z, 0xBAE6FD, 1, 1.4, 2.2, { themed: false });
+          }
         } else {
           b.mat.emissive.setHex(0x000000);
           b.mat.emissiveIntensity = 0;
@@ -9585,7 +9593,8 @@ export function bootGame(hooks = {}) {
               if (mag > 0.15) {
                 const speedBoost = dangerLevel > 0.25 ? 1.22 : 1.0;
                 const arenaBotMult = Math.min(1.18, getArenaLevelSpec(currentArenaLevel).botAggroMult || 1.0);
-                const desiredSpd = (prof.baseSpd + (b.aiState === 'PRESS' ? 0.8 : 0)) * prof.spdMult * Math.max(1.0, pace) * speedBoost * arenaBotMult;
+                const chillMult = b.chillTimer > 0 ? 0.44 : 1.0;
+                const desiredSpd = (prof.baseSpd + (b.aiState === 'PRESS' ? 0.8 : 0)) * prof.spdMult * Math.max(1.0, pace) * speedBoost * arenaBotMult * chillMult;
                 b.vx += ((steerX / mag) * desiredSpd - b.vx) * Math.min(1, dt * 11.0);
                 b.vz += ((steerZ / mag) * desiredSpd - b.vz) * Math.min(1, dt * 11.0);
               } else {
@@ -9682,7 +9691,7 @@ export function bootGame(hooks = {}) {
               hitstopTimer = 0.045;
               shakeIntensity = Math.max(shakeIntensity, 0.3);
               sound.playBump(true);
-              spawnParticles((player.x + b.x) * 0.5, 0.65, (player.z + b.z) * 0.5, 0xFACC15, 14);
+              vfx.spawnImpactEffect('dash_clash', (player.x + b.x) * 0.5, (player.z + b.z) * 0.5, 2.2, 0xFACC15);
             } else if (player.dashTimer > 0) {
               const kb = 25.0;
               b.bumpCooldown = 0.28;
@@ -9929,6 +9938,7 @@ export function bootGame(hooks = {}) {
         if (player.comboTimer === 0) player.combo = 0;
       }
       if (player.stunTimer > 0) player.stunTimer = Math.max(0, player.stunTimer - dt);
+      if (player.chillTimer > 0) player.chillTimer = Math.max(0, player.chillTimer - dt);
       if (coopSession) {
         const lh = getLocalHuman();
         if (lh && lh.bumpCooldown > 0) lh.bumpCooldown = Math.max(0, lh.bumpCooldown - dt);
@@ -9970,6 +9980,7 @@ export function bootGame(hooks = {}) {
           else if (brawlSession.frostTimer > 0) moveMult *= 1.30;
           else if (brawlSession.cloakTimer > 0) moveMult *= 1.24;
         }
+        if (player.chillTimer > 0) moveMult *= 0.45;
 
         if (kx !== 0 || kz !== 0) {
           const wmv = screenInputToWorld(kx, kz);
@@ -10028,6 +10039,7 @@ export function bootGame(hooks = {}) {
           }
         } else if (overSafeFloor) {
           if (player.y > 0 || player.vy > 0) {
+            const prevVy = player.vy;
             player.vy -= 24.0 * dt;
             player.y += player.vy * dt;
             if (player.y <= 0) {
@@ -10036,8 +10048,13 @@ export function bootGame(hooks = {}) {
               player.coyoteTimer = 0.12;
               player.ledgeGraceTimer = LEDGE_GRACE_SEC;
               player.ledgeSaveUsed = false;
-              playerSquash.x = 1.18; playerSquash.y = 0.84; playerSquash.z = 1.18;
-              vfx.spawnDustPlume(player.x, player.z, 1.0, 0xE2E8F0, false);
+              if (prevVy < -14) {
+                playerSquash.x = 1.28; playerSquash.y = 0.74; playerSquash.z = 1.28;
+                vfx.spawnDustPlume(player.x, player.z, 1.8, 0xE2E8F0, true);
+              } else {
+                playerSquash.x = 1.18; playerSquash.y = 0.84; playerSquash.z = 1.18;
+                vfx.spawnDustPlume(player.x, player.z, 1.0, 0xE2E8F0, false);
+              }
             }
           } else if (player.y < 0 && player.dashTimer > 0) {
             player.y = Math.min(0, player.y + 18.0 * dt);
@@ -11290,13 +11307,17 @@ export function bootGame(hooks = {}) {
       }
     }
 
-    function radialBrawlBlast(cx, cz, radius, power, colorHex, popText = 'SMASH!') {
+    function radialBrawlBlast(cx, cz, radius, power, colorHex, popText = 'SMASH!', vfxStyle = 'hulk_leap', extraOpts = {}) {
       const clampR = getOctagonEdgeRadius(cx, cz, getActiveArenaRadius()) - 0.35;
-      vfx.spawnShockwave(cx, cz, colorHex, radius * 1.15, { heavy: true });
-      vfx.spawnGroundCrack(cx, cz, radius, colorHex, { clampRadius: clampR });
-      vfx.spawnDustPlume(cx, cz, radius, colorHex, true);
-      vfx.spawnDebris(cx, 0.35, cz, colorHex, 20, 7.6, 6.8);
-      vfx.spawnSparks(cx, 0.45, cz, colorHex, 16, 8.2, 10.5);
+      if (vfxStyle === 'hulk_leap') {
+        vfx.spawnShockwave(cx, cz, colorHex, radius * 1.15, { heavy: true });
+        vfx.spawnGroundCrack(cx, cz, radius, colorHex, { clampRadius: clampR });
+        vfx.spawnDustPlume(cx, cz, radius, colorHex, true);
+        vfx.spawnDebris(cx, 0.35, cz, colorHex, 20, 7.6, 6.8);
+        vfx.spawnSparks(cx, 0.45, cz, colorHex, 16, 8.2, 10.5);
+      } else {
+        vfx.spawnImpactEffect(vfxStyle, cx, cz, radius, colorHex, { clampRadius: clampR, ...extraOpts });
+      }
       shakeIntensity = Math.max(shakeIntensity, 0.36);
       sound.playBump(true);
 
@@ -11454,7 +11475,9 @@ export function bootGame(hooks = {}) {
       } else if (wId === 'frost_skates') {
         vfx.spawnMuzzleFlash(mx, my, mz, dir.x, dir.z, 0x7DD3FC);
         brawlSession.frostTimer = 6.0;
-        brawlSession.frostTrailTick = 0;
+        brawlSession.frostLastX = player.x;
+        brawlSession.frostLastZ = player.z;
+        spawnBrawlGadget('ice_streak', player.x, player.z, 3.8, 1.15, 0x7DD3FC, coopSession.localTeamId);
         spawnFloatPopup(player.x, player.z, 'FROST SKATES!', 'bump');
         sound.playUpvote();
       }
@@ -11499,7 +11522,7 @@ export function bootGame(hooks = {}) {
         hitstopTimer = Math.max(hitstopTimer, 0.036);
         playerSquash.x = 1.30; playerSquash.y = 0.70; playerSquash.z = 1.30;
         camFollow.recoilVel = -3.0;
-        radialBrawlBlast(player.x, player.z, 4.2, 26.0, 0xF97316, 'ANCHOR SLAM!');
+        radialBrawlBlast(player.x, player.z, 4.2, 26.0, 0xF97316, 'ANCHOR SLAM!', 'anchor_slam');
       } else if (slot.id === 'grapple_slingshot') {
         const gs = brawlSession.grappleState;
         if (gs) {
@@ -11525,21 +11548,21 @@ export function bootGame(hooks = {}) {
         hitstopTimer = Math.max(hitstopTimer, 0.036);
         playerSquash.x = 1.28; playerSquash.y = 0.72; playerSquash.z = 1.28;
         camFollow.recoilVel = -2.8;
-        radialBrawlBlast(player.x, player.z, 4.0, 25.0, 0xFACC15, 'METEOR BLAST!');
+        radialBrawlBlast(player.x, player.z, 4.0, 25.0, 0xFACC15, 'METEOR BLAST!', 'meteor_surf');
       } else if (slot.id === 'kinetic_reflector') {
         const bonus = (brawlSession.reflectStacks || 0) * 4.5;
         brawlSession.reflectTimer = 0;
         brawlSession.reflectStacks = 0;
         hitstopTimer = Math.max(hitstopTimer, 0.036);
         camFollow.recoilVel = -2.5;
-        radialBrawlBlast(player.x, player.z, 4.2, 25.0 + bonus, 0xA78BFA, 'DISCHARGE!');
+        radialBrawlBlast(player.x, player.z, 4.2, 25.0 + bonus, 0xA78BFA, 'DISCHARGE!', 'kinetic_reflector');
       } else if (slot.id === 'phantom_decoy') {
         brawlSession.cloakTimer = 0;
         for (let i = brawlSession.gadgets.length - 1; i >= 0; i--) {
           const g = brawlSession.gadgets[i];
           if (g.kind === 'decoy') {
             hitstopTimer = Math.max(hitstopTimer, 0.032);
-            radialBrawlBlast(g.x, g.z, 4.2, 26.0, 0x4ADE80, 'DECOY BOOM!');
+            radialBrawlBlast(g.x, g.z, 4.2, 26.0, 0x4ADE80, 'DECOY BOOM!', 'phantom_decoy');
             brawlGroup.remove(g.mesh);
             brawlSession.gadgets.splice(i, 1);
           }
@@ -11818,7 +11841,9 @@ export function bootGame(hooks = {}) {
               hitstopTimer = Math.max(hitstopTimer, 0.038);
               playerSquash.x = 1.32; playerSquash.y = 0.68; playerSquash.z = 1.32;
               camFollow.recoilVel = -3.4;
-              radialBrawlBlast(player.x, player.z, 3.8, 26.5, 0x22D3EE, 'SLINGSHOT!');
+              const gDx = gs.x - gs.startX, gDz = gs.z - gs.startZ;
+              const gLen = Math.hypot(gDx, gDz) || 1;
+              radialBrawlBlast(player.x, player.z, 3.8, 26.5, 0x22D3EE, 'SLINGSHOT!', 'grapple_slingshot', { dirX: gDx / gLen, dirZ: gDz / gLen });
               if (slot) {
                 slot.state = 'cooldown';
                 slot.timer = spec.cdSec;
@@ -11840,10 +11865,39 @@ export function bootGame(hooks = {}) {
       if (brawlSession.cloakTimer > 0) brawlSession.cloakTimer = Math.max(0, brawlSession.cloakTimer - dt);
       if (brawlSession.frostTimer > 0) {
         brawlSession.frostTimer = Math.max(0, brawlSession.frostTimer - dt);
-        brawlSession.frostTrailTick -= dt;
-        if (localAlive && brawlSession.frostTrailTick <= 0) {
-          brawlSession.frostTrailTick = 0.38;
-          spawnBrawlGadget('ice_patch', player.x, player.z, 3.2, 1.15, 0x7DD3FC, coopSession.localTeamId);
+        if (localAlive) {
+          const lx = brawlSession.frostLastX ?? player.x;
+          const lz = brawlSession.frostLastZ ?? player.z;
+          const dx = player.x - lx;
+          const dz = player.z - lz;
+          const segLen = Math.hypot(dx, dz);
+          if (segLen >= 0.56) {
+            const mx = (lx + player.x) * 0.5;
+            const mz = (lz + player.z) * 0.5;
+            const meshLen = segLen + 0.58;
+            const yaw = Math.atan2(dx, dz);
+            const sMesh = vfx.createEnergyFieldMesh('ice_streak', meshLen, 0x7DD3FC);
+            sMesh.position.set(mx, 0, mz);
+            sMesh.rotation.y = yaw;
+            brawlGroup.add(sMesh);
+            brawlSession.gadgets.push({
+              id: ++brawlSession.seq,
+              kind: 'ice_streak',
+              x: mx,
+              z: mz,
+              vx: 0,
+              vz: 0,
+              radius: Math.max(1.05, meshLen * 0.58),
+              age: 0,
+              dur: 3.8,
+              ownerTeam: coopSession.localTeamId,
+              hitCooldown: 0,
+              bounceAnim: 0,
+              mesh: sMesh
+            });
+            brawlSession.frostLastX = player.x;
+            brawlSession.frostLastZ = player.z;
+          }
         }
       }
       if (brawlSession.meteorTimer > 0) {
@@ -12020,9 +12074,10 @@ export function bootGame(hooks = {}) {
 
         if (hitEnt || sh.age >= sh.maxAge) {
           if (sh.kind === 'rocket_launcher') {
-            radialBrawlBlast(sh.x, sh.z, 3.8, 27.5, 0xFF5D3D, 'BOOM!');
+            radialBrawlBlast(sh.x, sh.z, 3.8, 27.5, 0xFF5D3D, 'BOOM!', 'rocket_launcher');
           } else if (sh.kind === 'knockback_pistol' && hitEnt) {
             const sp = Math.hypot(sh.vx, sh.vz) || 1;
+            vfx.spawnImpactEffect('knockback_pistol', hitEnt.x, hitEnt.z, 1.8, 0xFACC15, { dirX: sh.vx / sp, dirZ: sh.vz / sp });
             knockbackEnemyTarget(hitEnt, hitIsBot, sh.vx / sp, sh.vz / sp, 19.5, 0.42, 'BANG!');
             sound.playBump(false);
           } else if (sh.kind === 'lasso_swap' && hitEnt && localAlive) {
@@ -12039,8 +12094,7 @@ export function bootGame(hooks = {}) {
             } else if (typeof hooks.onBrawlRelaySend === 'function') {
               hooks.onBrawlRelaySend('brawl_swap', { target: hitEnt.username, x: ox, z: oz });
             }
-            spawnShockwave(ox, oz, 0xF472B6, 2.4);
-            spawnShockwave(tx, tz, 0xF472B6, 2.4);
+            vfx.spawnImpactEffect('lasso_swap', ox, oz, 2.2, 0xF472B6, { x2: tx, z2: tz });
             spawnFloatPopup(tx, tz, 'SWAP!', 'bump');
             sound.playUpvote();
           }
@@ -12094,7 +12148,7 @@ export function bootGame(hooks = {}) {
             }
             if (bestD < g.radius + 0.55 && g.hitCooldown <= 0) {
               g.hitCooldown = 0.65;
-              vfx.spawnShockwave(g.x, g.z, 0x22D3EE, 1.9, { themed: false });
+              vfx.spawnImpactEffect('bumper_drone', g.x, g.z, 2.0, 0x22D3EE);
               knockbackEnemyTarget(tgt.ent, tgt.isBot, nx, nz, 22.5, 0.48, 'DRONE RAM!');
               sound.playBump(true);
             }
@@ -12205,53 +12259,70 @@ export function bootGame(hooks = {}) {
             }
           });
         } else if (g.kind === 'pinball_pad') {
-          if (g.bounceAnim > 0) g.bounceAnim = Math.max(0, g.bounceAnim - dt * 3.8);
+          if (g.bounceAnim > 0) g.bounceAnim = Math.max(0, g.bounceAnim - dt * 3.1);
           const ud = g.mesh.userData;
           if (ud.cap && ud.piston) {
-            const springOff = Math.sin(g.bounceAnim * Math.PI * 3.0) * g.bounceAnim * 0.36;
+            const springOff = Math.sin(g.bounceAnim * Math.PI * 3.0) * g.bounceAnim * 0.55;
             ud.cap.position.y = 0.56 + springOff;
-            ud.piston.scale.y = Math.max(0.45, 1.0 + springOff * 1.4);
+            ud.piston.scale.y = Math.max(0.42, 1.0 + springOff * 1.65);
           }
           if (g.hitCooldown <= 0) {
             bots.forEach((b) => {
               if (!b.alive || b.falling || (b.y || 0) > 0.5) return;
               if (Math.hypot(b.x - g.x, b.z - g.z) < g.radius) {
                 g.hitCooldown = 0.35;
-                g.bounceAnim = 1.0;
-                vfx.spawnShockwave(g.x, g.z, 0x4ADE80, 2.2, { themed: false });
-                vfx.spawnSparks(g.x, 0.65, g.z, 0xFEF08A, 8, 5.5, 6.2, { themed: false });
+                g.bounceAnim = 1.35;
+                vfx.spawnImpactEffect('pinball_pad', g.x, g.z, 2.2, 0x4ADE80);
                 const dOut = Math.hypot(b.x, b.z) || 1;
-                b.vy = 9.2;
-                b.y = 0.1;
-                knockbackEnemyTarget(b, true, b.x / dOut, b.z / dOut, 23.5, 0.5, 'BOING!');
+                b.vy = 20.5;
+                b.y = 0.12;
+                knockbackEnemyTarget(b, true, b.x / dOut, b.z / dOut, 19.0, 0.5, 'BOING!');
                 sound.playUpvote();
               }
             });
             if (localAlive && g.age > 0.55 && player.y < 0.35 && Math.hypot(player.x - g.x, player.z - g.z) < g.radius) {
               g.hitCooldown = 0.35;
-              g.bounceAnim = 1.0;
-              vfx.spawnShockwave(g.x, g.z, 0x4ADE80, 2.2, { themed: false });
-              vfx.spawnSparks(g.x, 0.65, g.z, 0xFEF08A, 8, 5.5, 6.2, { themed: false });
-              player.vy = 11.2;
-              player.y = 0.1;
+              g.bounceAnim = 1.35;
+              vfx.spawnImpactEffect('pinball_pad', g.x, g.z, 2.2, 0x4ADE80);
+              player.vy = 23.5;
+              player.y = 0.12;
+              playerSquash.x = 0.76; playerSquash.y = 1.42; playerSquash.z = 0.76;
+              camFollow.fovOffset = 5.2;
               spawnFloatPopup(player.x, player.z, 'BOING!', 'bump');
               sound.playUpvote();
             }
           }
-        } else if (g.kind === 'ice_patch') {
+        } else if (g.kind === 'ice_streak' || g.kind === 'ice_patch') {
+          if (g.mesh.userData.fadeMats && g.age > g.dur - 0.85) {
+            const fade = Math.max(0, (g.dur - g.age) / 0.85);
+            g.mesh.userData.fadeMats.forEach((m, mi) => {
+              m.opacity = fade * (mi === 0 ? 0.86 : mi === 1 ? 0.72 : 0.92);
+            });
+          }
           bots.forEach((b) => {
-            if (!b.alive || b.falling || !isEnemyContender(b.teamId)) return;
+            if (!b.alive || b.falling || (b.y || 0) >= 0.45 || !isEnemyContender(b.teamId)) return;
             if (Math.hypot(b.x - g.x, b.z - g.z) < g.radius) {
-              const dOut = Math.hypot(b.x, b.z) || 1;
-              b.vx += (b.x / dOut) * 16.0 * dt;
-              b.vz += (b.z / dOut) * 16.0 * dt;
+              b.chillTimer = Math.max(b.chillTimer || 0, 1.45);
+              if ((b.chillPopCooldown || 0) <= 0) {
+                b.chillPopCooldown = 1.6;
+                spawnFloatPopup(b.x, b.z, 'CHILLED!', 'graze');
+              }
             }
           });
+          if (coopSession && g.hitCooldown <= 0) {
+            coopSession.humans.forEach((h) => {
+              if (h.isLocal || !h.alive || h.falling || (h.y || 0) >= 0.45 || !isEnemyContender(h.teamId)) return;
+              if (Math.hypot(h.x - g.x, h.z - g.z) < g.radius && typeof hooks.onBrawlRelaySend === 'function') {
+                g.hitCooldown = 0.45;
+                hooks.onBrawlRelaySend('brawl_chill', { target: h.username, dur: 1.45 });
+              }
+            });
+          }
         }
 
         if (g.age >= g.dur) {
           if (g.kind === 'gravity_well') {
-            radialBrawlBlast(g.x, g.z, g.radius + 0.6, 24.5, 0x818CF8, 'VORTEX POP!');
+            radialBrawlBlast(g.x, g.z, g.radius + 0.6, 24.5, 0x818CF8, 'VORTEX POP!', 'gravity_well');
           }
           brawlGroup.remove(g.mesh);
           vfx.disposeObject(g.mesh);
@@ -12481,12 +12552,18 @@ export function bootGame(hooks = {}) {
       } else if (kind === 'brawl_swap' && payload.target === coopSession.localUsername) {
         const lh = getLocalHuman();
         if (!lh || !lh.alive || lh.falling) return;
+        const ox = player.x, oz = player.z;
         player.x = payload.x;
         player.z = payload.z;
         playerGroup.position.set(player.x, Math.max(0, player.y), player.z);
-        spawnShockwave(player.x, player.z, 0xF472B6, 2.4);
+        vfx.spawnImpactEffect('lasso_swap', ox, oz, 2.2, 0xF472B6, { x2: player.x, z2: player.z });
         spawnFloatPopup(player.x, player.z, 'SWAPPED!', 'bump');
         sendLocalCoopStateNow(true);
+      } else if (kind === 'brawl_chill' && payload.target === coopSession.localUsername) {
+        const lh = getLocalHuman();
+        if (!lh || !lh.alive || lh.falling) return;
+        player.chillTimer = Math.max(player.chillTimer || 0, Math.min(2.5, Number(payload.dur) || 1.45));
+        spawnFloatPopup(player.x, player.z, 'CHILLED!', 'graze');
       }
     }
 
@@ -12539,6 +12616,8 @@ export function bootGame(hooks = {}) {
       addBtn('FIRE:PAD', () => fireW('pinball_pad', 3));
       addBtn('FIRE:WELL', () => fireW('gravity_well', 3));
       addBtn('FIRE:SKATES', () => fireW('frost_skates', 3));
+      addBtn('FIRE:ROCKET', () => fireW('rocket_launcher', 4));
+      addBtn('FIRE:PISTOL', () => fireW('knockback_pistol', 6));
       document.body.appendChild(bar);
       window.__dodgeTest = {
         equipWeapon(id, ammo = 3) {

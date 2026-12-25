@@ -788,23 +788,93 @@ body.skills-screen-active #live-board {
   gap: 8px;
 }
 
+.ygg-loadout-bar {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.ygg-loadout-pill {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  padding: 5px 4px;
+  border: 2px solid var(--rc-border);
+  border-radius: 0;
+  background: var(--rc-btn-bg);
+  color: var(--rc-ink);
+  font-family: 'IBM Plex Mono', monospace;
+  cursor: pointer;
+  transition: transform 0.1s ease, background 0.14s ease, color 0.14s ease;
+}
+.ygg-loadout-pill.empty {
+  border-style: dashed;
+  color: var(--rc-muted);
+}
+.ygg-loadout-pill.active {
+  background: var(--rc-score-bg);
+  color: var(--rc-score-ink);
+}
+.ygg-loadout-pill.targeted {
+  outline: 2px solid #f59e0b;
+  outline-offset: 1px;
+  transform: translate(-1px, -1px);
+  box-shadow: 3px 3px 0 var(--rc-shadow);
+}
+.ygg-lp-num {
+  font-size: 9px;
+  font-weight: 800;
+  opacity: 0.78;
+}
+.ygg-lp-name {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
 .ygg-slot-btn {
-  min-height: 42px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  min-height: 46px;
   padding: 4px 2px;
   border: 2px solid var(--rc-border);
   border-radius: 0;
   background: var(--rc-btn-bg);
   color: var(--rc-ink);
   font-family: 'IBM Plex Mono', monospace;
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 800;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.03em;
   cursor: pointer;
   transition: transform 0.1s ease, background 0.14s ease, color 0.14s ease;
+}
+.ygg-slot-num {
+  font-size: 11px;
+  font-weight: 800;
+}
+.ygg-slot-cur {
+  font-size: 9px;
+  font-weight: 700;
+  opacity: 0.75;
+  text-transform: uppercase;
 }
 .ygg-slot-btn:hover {
   transform: translate(-1px, -1px);
   box-shadow: 3px 3px 0 var(--rc-shadow);
+}
+.ygg-slot-btn.targeted {
+  outline: 2px solid #f59e0b;
+  outline-offset: 1px;
 }
 .ygg-slot-btn.active {
   background: var(--rc-score-bg);

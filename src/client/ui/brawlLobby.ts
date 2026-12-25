@@ -574,6 +574,10 @@ export class BrawlLobbyController {
     }
   }
 
+  notifySkillsChanged(): void {
+    wsClient.send({ type: 'skills_sync' });
+  }
+
   private hideMapVote(): void {
     this.activeVote = null;
     this.voteModal?.classList.remove('open');

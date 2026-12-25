@@ -886,6 +886,411 @@ export function createStylizedVfx(THREE, scene) {
   const activeWaves = [];
   const activePlumes = [];
   const activeCracks = [];
+  const activeSpecialFx = [];
+  const MAX_SPECIAL_FX = 24;
+
+  function pushSpecialFx(grp, dur, updateFn) {
+    while (activeSpecialFx.length >= MAX_SPECIAL_FX) {
+      const old = activeSpecialFx.shift();
+      vfxGroup.remove(old.grp);
+      disposeObject(old.grp);
+    }
+    vfxGroup.add(grp);
+    activeSpecialFx.push({ grp, age: 0, dur, updateFn });
+  }
+
+  // Distinct stylized voxel collision/impact VFX (hulk_leap stays untouched on radialBrawlBlast)
+  function spawnImpactEffect(style, x, z, radius = 3.2, colorHex = 0xFACC15, opts = {}) {
+    const clampR = typeof opts.clampRadius === 'number' ? opts.clampRadius : null;
+    const dirX = Number.isFinite(opts.dirX) ? opts.dirX : 0;
+    const dirZ = Number.isFinite(opts.dirZ) ? opts.dirZ : 1;
+    const aimYaw = Math.atan2(dirX, dirZ);
+
+    if (style === 'rocket_launcher') {
+      // Fiery twin-layered expanding explosion dome + billowing dark-to-orange smoke column + shrapnel embers
+      const grp = new THREE.Group();
+      grp.position.set(x, 0.25, z);
+      const innerMat = new THREE.MeshBasicMaterial({ color: 0xFEF08A, transparent: true, opacity: 0.96 });
+      const inner = new THREE.Mesh(new THREE.IcosahedronGeometry(0.65, 1), innerMat);
+      const outerMat = new THREE.MeshBasicMaterial({ color: 0xF97316, transparent: true, opacity: 0.82, blending: THREE.AdditiveBlending, depthWrite: false });
+      const outer = new THREE.Mesh(new THREE.IcosahedronGeometry(1.05, 1), outerMat);
+      const smoke = [];
+      for (let i = 0; i < 6; i++) {
+        const sMat = new THREE.MeshStandardMaterial({ color: i < 2 ? 0xFB923C : 0x334155, roughness: 0.95, transparent: true, opacity: 0.88, flatShading: true });
+        const sm = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.75, 0.75), sMat);
+        const a = (i / 6) * Math.PI * 2;
+        sm.position.set(Math.cos(a) * 0.45, 0.2 + i * 0.18, Math.sin(a) * 0.45);
+        grp.add(sm);
+        smoke.push({ m: sm, mat: sMat, vx: Math.cos(a) * 2.2, vz: Math.sin(a) * 2.2, vy: 3.4 + i * 0.65 });
+      }
+      grp.add(inner, outer);
+      spawnDebris(x, 0.4, z, 0x1E293B, 14, 9.5, 7.8, { themed: false });
+      spawnSparks(x, 0.6, z, 0xFF5D3D, 18, 10.5, 11.2, { themed: false });
+      pushSpecialFx(grp, 0.72, (p, dt) => {
+        const dome = 0.55 + Math.pow(p, 0.55) * (radius * 0.72);
+        inner.scale.setScalar(dome * (1 - p * 0.55));
+        outer.scale.setScalar(dome * 1.15);
+        innerMat.opacity = Math.max(0, 1 - p * 1.4);
+        outerMat.opacity = Math.max(0, 0.85 * (1 - p));
+        smoke.forEach((s) => {
+          s.m.position.x += s.vx * dt;
+          s.m.position.y += s.vy * dt;
+          s.m.position.z += s.vz * dt;
+          s.m.rotation.x += dt * 3;
+          s.m.rotation.y += dt * 2.5;
+          s.m.scale.setScalar(0.8 + p * 1.4);
+          s.mat.opacity = Math.max(0, 0.85 * (1 - p * p));
+        });
+      });
+      return;
+    }
+
+    if (style === 'knockback_pistol') {
+      // Crisp directional cone shock-puff + tight golden kinetic ring + metallic spark streak
+      const grp = new THREE.Group();
+      grp.position.set(x, 0.72, z);
+      grp.rotation.y = aimYaw;
+      const coneMat = new THREE.MeshBasicMaterial({ color: 0xFEF08A, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending });
+      const cone = new THREE.Mesh(new THREE.ConeGeometry(0.65, 1.85, 8, 1, true), coneMat);
+      cone.rotation.x = Math.PI / 2;
+      cone.position.z = 0.85;
+      const ringMat = new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 0.96, side: THREE.DoubleSide });
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.55, 0.09, 6, 12), ringMat);
+      grp.add(cone, ring);
+      for (let i = 0; i < 10; i++) {
+        const idx = sparkCursor;
+        sparkCursor = (sparkCursor + 1) % MAX_SPARKS;
+        const s = sparkData[idx];
+        const spread = (Math.random() - 0.5) * 0.55;
+        const sp = 9.0 + Math.random() * 8.0;
+        s.alive = true;
+        s.x = x; s.y = 0.72; s.z = z;
+        s.vx = Math.sin(aimYaw + spread) * sp;
+        s.vy = (Math.random() - 0.25) * 3.2;
+        s.vz = Math.cos(aimYaw + spread) * sp;
+        s.maxLife = 0.16 + Math.random() * 0.12;
+        s.life = s.maxLife;
+        s.baseScale = 1.1;
+        sparkMesh.setColorAt(idx, tmpColor.setHex(i % 2 === 0 ? 0xFFFBEB : 0xFACC15));
+      }
+      if (sparkMesh.instanceColor) sparkMesh.instanceColor.needsUpdate = true;
+      pushSpecialFx(grp, 0.28, (p) => {
+        cone.scale.set(0.7 + p * 1.1, 0.8 + p * 1.25, 0.7 + p * 1.1);
+        coneMat.opacity = Math.max(0, 0.9 * (1 - p));
+        ring.scale.setScalar(0.65 + p * 2.1);
+        ring.position.z = p * 1.3;
+        ringMat.opacity = Math.max(0, 1 - p);
+      });
+      return;
+    }
+
+    if (style === 'lasso_swap') {
+      // Twin vertical neon-pink teleport vortex spirals + horizontal flash ribbon connecting origin & destination
+      const x2 = Number.isFinite(opts.x2) ? opts.x2 : x;
+      const z2 = Number.isFinite(opts.z2) ? opts.z2 : z;
+      const grp = new THREE.Group();
+      const spirals = [];
+      [[x, z], [x2, z2]].forEach(([sx, sz]) => {
+        const sg = new THREE.Group();
+        sg.position.set(sx, 0.1, sz);
+        const colMat = new THREE.MeshBasicMaterial({ color: 0xF472B6, transparent: true, opacity: 0.55, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false });
+        const cyl = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 0.55, 2.8, 12, 1, true), colMat);
+        cyl.position.y = 1.4;
+        sg.add(cyl);
+        const rings = [];
+        for (let k = 0; k < 3; k++) {
+          const rm = new THREE.MeshBasicMaterial({ color: k % 2 === 0 ? 0xF9A8D4 : 0xFDE047, transparent: true, opacity: 0.95 });
+          const r = new THREE.Mesh(new THREE.TorusGeometry(0.95 - k * 0.12, 0.075, 6, 14), rm);
+          r.rotation.x = Math.PI / 2;
+          r.position.y = 0.4 + k * 0.85;
+          sg.add(r);
+          rings.push({ r, rm, baseY: 0.4 + k * 0.85 });
+        }
+        grp.add(sg);
+        spirals.push({ sg, colMat, rings });
+      });
+      const dx = x2 - x, dz = z2 - z;
+      const len = Math.max(0.4, Math.hypot(dx, dz));
+      const ribMat = new THREE.MeshBasicMaterial({ color: 0xF9A8D4, transparent: true, opacity: 0.92, blending: THREE.AdditiveBlending, depthWrite: false });
+      const ribbon = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.32, len), ribMat);
+      ribbon.position.set((x + x2) * 0.5, 1.05, (z + z2) * 0.5);
+      ribbon.lookAt(x2, 1.05, z2);
+      grp.add(ribbon);
+      spawnSparks(x, 1.0, z, 0xF472B6, 10, 4.5, 4.8, { themed: false });
+      spawnSparks(x2, 1.0, z2, 0xFDE047, 10, 4.5, 4.8, { themed: false });
+      pushSpecialFx(grp, 0.52, (p, dt) => {
+        spirals.forEach((sp) => {
+          sp.sg.rotation.y += dt * 10;
+          sp.colMat.opacity = Math.max(0, 0.55 * (1 - p));
+          sp.sg.scale.set(1 + p * 0.45, 1 + p * 0.35, 1 + p * 0.45);
+          sp.rings.forEach(({ r, rm, baseY }) => {
+            r.position.y = baseY + p * 1.4;
+            rm.opacity = Math.max(0, 1 - p);
+          });
+        });
+        ribbon.scale.set(1 - p * 0.75, 1 - p * 0.75, 1);
+        ribMat.opacity = Math.max(0, 0.95 * (1 - p * 1.2));
+      });
+      return;
+    }
+
+    if (style === 'bumper_drone') {
+      // Electric cyan EMP pulse sphere + 4 jagged 3D lightning arcs
+      const grp = new THREE.Group();
+      grp.position.set(x, 0.85, z);
+      const empMat = new THREE.MeshBasicMaterial({ color: 0x22D3EE, transparent: true, opacity: 0.78, wireframe: true });
+      const emp = new THREE.Mesh(new THREE.IcosahedronGeometry(0.9, 1), empMat);
+      grp.add(emp);
+      const bolts = [];
+      for (let b = 0; b < 4; b++) {
+        const ba = (b / 4) * Math.PI * 2 + Math.random() * 0.4;
+        const pts = [];
+        for (let s = 0; s <= 5; s++) {
+          const u = s / 5;
+          const j = s === 0 || s === 5 ? 0 : 0.45;
+          pts.push(new THREE.Vector3(
+            Math.cos(ba) * u * 2.5 + (Math.random() - 0.5) * j,
+            (Math.random() - 0.5) * j * 1.2,
+            Math.sin(ba) * u * 2.5 + (Math.random() - 0.5) * j
+          ));
+        }
+        const bMat = new THREE.LineBasicMaterial({ color: b % 2 === 0 ? 0x67E8F9 : 0xFEF08A, transparent: true, opacity: 1 });
+        const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), bMat);
+        grp.add(line);
+        bolts.push({ line, bMat });
+      }
+      spawnSparks(x, 0.85, z, 0x22D3EE, 14, 4.8, 9.5, { themed: false });
+      pushSpecialFx(grp, 0.34, (p) => {
+        emp.scale.setScalar(0.75 + p * 2.1);
+        empMat.opacity = Math.max(0, 0.85 * (1 - p));
+        bolts.forEach(({ line, bMat }, idx) => {
+          line.rotation.y = p * (idx % 2 === 0 ? 1.8 : -1.8);
+          bMat.opacity = Math.max(0, 1 - p * 1.3);
+        });
+      });
+      return;
+    }
+
+    if (style === 'gravity_well') {
+      // Implosion-to-nova violet shock sphere + spiraling star-shard ring burst + expanding ripple
+      const grp = new THREE.Group();
+      grp.position.set(x, 0.92, z);
+      const novaMat = new THREE.MeshBasicMaterial({ color: 0xA855F7, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false });
+      const nova = new THREE.Mesh(new THREE.IcosahedronGeometry(0.85, 1), novaMat);
+      const waveMat = new THREE.MeshBasicMaterial({ color: 0x38BDF8, transparent: true, opacity: 0.92, side: THREE.DoubleSide });
+      const wave = new THREE.Mesh(new THREE.TorusGeometry(1.1, 0.14, 6, 20), waveMat);
+      wave.rotation.x = Math.PI / 2;
+      grp.add(nova, wave);
+      const stars = [];
+      for (let i = 0; i < 10; i++) {
+        const a = (i / 10) * Math.PI * 2;
+        const sm = new THREE.MeshBasicMaterial({ color: i % 2 === 0 ? 0xE879F9 : 0xFEF08A, transparent: true, opacity: 1 });
+        const st = new THREE.Mesh(new THREE.OctahedronGeometry(0.28, 0), sm);
+        grp.add(st);
+        stars.push({ st, sm, a });
+      }
+      spawnSparks(x, 0.92, z, 0xC4B5FD, 18, 6.2, 10.5, { themed: false });
+      pushSpecialFx(grp, 0.56, (p) => {
+        const pop = p < 0.18 ? (1.2 - p * 4.0) : (0.5 + (p - 0.18) * 3.8);
+        nova.scale.setScalar(Math.max(0.2, pop));
+        novaMat.opacity = Math.max(0, 0.95 * (1 - p));
+        wave.scale.setScalar(0.5 + p * (radius * 0.85));
+        waveMat.opacity = Math.max(0, 1 - p);
+        stars.forEach((s) => {
+          const ang = s.a + p * 3.8;
+          const r = 0.4 + p * (radius + 0.8);
+          s.st.position.set(Math.cos(ang) * r, Math.sin(p * Math.PI) * 1.4, Math.sin(ang) * r);
+          s.st.rotation.set(p * 8, p * 6, 0);
+          s.sm.opacity = Math.max(0, 1 - p * 1.1);
+        });
+      });
+      return;
+    }
+
+    if (style === 'pinball_pad') {
+      // Rising vertical emerald/gold bounce rings + star-shaped burst
+      const grp = new THREE.Group();
+      grp.position.set(x, 0.45, z);
+      const rings = [];
+      for (let k = 0; k < 3; k++) {
+        const rm = new THREE.MeshBasicMaterial({ color: k === 1 ? 0xFEF08A : 0x4ADE80, transparent: true, opacity: 0.96 });
+        const r = new THREE.Mesh(new THREE.TorusGeometry(0.95, 0.095, 6, 16), rm);
+        r.rotation.x = Math.PI / 2;
+        grp.add(r);
+        rings.push({ r, rm, delay: k * 0.08 });
+      }
+      const star = new THREE.Mesh(new THREE.OctahedronGeometry(0.45, 0), new THREE.MeshBasicMaterial({ color: 0xFEF08A, transparent: true, opacity: 0.95 }));
+      grp.add(star);
+      spawnSparks(x, 0.75, z, 0xFEF08A, 14, 11.5, 5.2, { themed: false });
+      pushSpecialFx(grp, 0.55, (p) => {
+        rings.forEach(({ r, rm, delay }) => {
+          const u = Math.max(0, Math.min(1, (p - delay) / (1 - delay)));
+          r.position.y = u * 3.8;
+          r.scale.setScalar(0.65 + u * 1.4);
+          rm.opacity = Math.max(0, 1 - u);
+        });
+        star.position.y = p * 2.2;
+        star.rotation.y = p * 10;
+        star.scale.setScalar(1.2 * (1 - p));
+        star.material.opacity = Math.max(0, 1 - p * 1.2);
+      });
+      return;
+    }
+
+    if (style === 'anchor_slam') {
+      // Heavy concentric stone tremor waves + deep radial fissure + slow arcing iron/stone chunks
+      spawnGroundCrack(x, z, radius * 1.12, 0xF97316, { clampRadius: clampR });
+      const grp = new THREE.Group();
+      grp.position.set(x, 0.14, z);
+      const tremors = [];
+      for (let k = 0; k < 3; k++) {
+        const tm = new THREE.MeshBasicMaterial({ color: k === 0 ? 0xF97316 : 0x64748B, transparent: true, opacity: 0.92, side: THREE.DoubleSide });
+        const tr = new THREE.Mesh(new THREE.RingGeometry(0.75, 1.05, 8), tm);
+        tr.rotation.x = -Math.PI / 2;
+        tr.rotation.z = Math.PI / 8;
+        tr.position.y = k * 0.03;
+        grp.add(tr);
+        tremors.push({ tr, tm, delay: k * 0.1 });
+      }
+      spawnDebris(x, 0.35, z, 0x334155, 18, 9.2, 4.2, { themed: false });
+      spawnDebris(x, 0.35, z, 0xF97316, 10, 7.2, 5.5, { themed: false });
+      pushSpecialFx(grp, 0.68, (p) => {
+        tremors.forEach(({ tr, tm, delay }) => {
+          const u = Math.max(0, Math.min(1, (p - delay) / (1 - delay)));
+          tr.scale.setScalar(0.5 + u * (radius * 1.25));
+          tm.opacity = Math.max(0, 0.95 * (1 - u));
+        });
+      });
+      return;
+    }
+
+    if (style === 'grapple_slingshot') {
+      // Cyan whip-snap directional shock cone + turquoise tension spark shower
+      const grp = new THREE.Group();
+      grp.position.set(x, 0.82, z);
+      grp.rotation.y = aimYaw;
+      const whipMat = new THREE.MeshBasicMaterial({ color: 0x22D3EE, transparent: true, opacity: 0.9, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false });
+      const cone = new THREE.Mesh(new THREE.ConeGeometry(1.5, 2.8, 10, 1, true), whipMat);
+      cone.rotation.x = -Math.PI / 2;
+      const ringMat = new THREE.MeshBasicMaterial({ color: 0xFEF08A, transparent: true, opacity: 0.95 });
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.9, 0.1, 6, 14), ringMat);
+      grp.add(cone, ring);
+      spawnSparks(x, 0.75, z, 0x22D3EE, 18, 6.2, 10.2, { themed: false });
+      pushSpecialFx(grp, 0.38, (p) => {
+        cone.scale.set(0.65 + p * 1.5, 0.7 + p * 1.3, 0.65 + p * 1.5);
+        whipMat.opacity = Math.max(0, 0.92 * (1 - p));
+        ring.scale.setScalar(0.6 + p * 2.2);
+        ringMat.opacity = Math.max(0, 1 - p);
+      });
+      return;
+    }
+
+    if (style === 'meteor_surf') {
+      // Sweeping molten magma wave + flame arc + glowing coal debris
+      spawnGroundCrack(x, z, radius * 0.95, 0xFACC15, { clampRadius: clampR });
+      const grp = new THREE.Group();
+      grp.position.set(x, 0.25, z);
+      const arcMat = new THREE.MeshBasicMaterial({ color: 0xF97316, transparent: true, opacity: 0.92, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false });
+      const arc = new THREE.Mesh(new THREE.TorusGeometry(1.2, 0.32, 6, 16), arcMat);
+      arc.rotation.x = Math.PI / 2;
+      const flareMat = new THREE.MeshBasicMaterial({ color: 0xFEF08A, transparent: true, opacity: 0.85, side: THREE.DoubleSide });
+      const flare = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 1.5, 1.4, 10, 1, true), flareMat);
+      flare.position.y = 0.65;
+      grp.add(arc, flare);
+      spawnDebris(x, 0.3, z, 0x1F1A1A, 12, 7.2, 6.2, { themed: false });
+      spawnSparks(x, 0.4, z, 0xFACC15, 20, 8.8, 9.5, { themed: false });
+      pushSpecialFx(grp, 0.56, (p) => {
+        arc.scale.setScalar(0.55 + p * (radius * 0.85));
+        arcMat.opacity = Math.max(0, 0.95 * (1 - p));
+        flare.scale.set(0.7 + p * 1.4, 0.6 + p * 1.5, 0.7 + p * 1.4);
+        flareMat.opacity = Math.max(0, 0.85 * (1 - p * 1.2));
+      });
+      return;
+    }
+
+    if (style === 'kinetic_reflector') {
+      // Geometric violet octagonal barrier shatter flash + prism shard burst
+      const grp = new THREE.Group();
+      grp.position.set(x, 0.85, z);
+      const hexMat = new THREE.MeshBasicMaterial({ color: 0xA78BFA, transparent: true, opacity: 0.92, side: THREE.DoubleSide });
+      const hex = new THREE.Mesh(new THREE.RingGeometry(0.85, 1.25, 8), hexMat);
+      hex.rotation.x = -Math.PI / 2;
+      grp.add(hex);
+      const panes = [];
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2;
+        const pm = new THREE.MeshBasicMaterial({ color: i % 2 === 0 ? 0xC4B5FD : 0xFDE047, transparent: true, opacity: 0.96, side: THREE.DoubleSide });
+        const pane = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.62, 0.10), pm);
+        pane.position.set(Math.cos(a) * 0.75, 0.15, Math.sin(a) * 0.75);
+        pane.rotation.y = -a + Math.PI / 2;
+        grp.add(pane);
+        panes.push({ pane, pm, vx: Math.cos(a) * 9.5, vz: Math.sin(a) * 9.5, vy: 3.5 + (i % 2) * 1.8 });
+      }
+      spawnSparks(x, 0.85, z, 0xC4B5FD, 14, 5.2, 8.8, { themed: false });
+      pushSpecialFx(grp, 0.48, (p, dt) => {
+        hex.scale.setScalar(0.7 + p * 2.8);
+        hexMat.opacity = Math.max(0, 1 - p);
+        panes.forEach((pn) => {
+          pn.pane.position.x += pn.vx * dt;
+          pn.pane.position.y += pn.vy * dt;
+          pn.pane.position.z += pn.vz * dt;
+          pn.pane.rotation.x += dt * 7;
+          pn.pane.rotation.z += dt * 5;
+          pn.pm.opacity = Math.max(0, 1 - p * 1.15);
+        });
+      });
+      return;
+    }
+
+    if (style === 'phantom_decoy') {
+      // Green smoke-bomb poof + pixel confetti/glitch voxels
+      const grp = new THREE.Group();
+      grp.position.set(x, 0.6, z);
+      const puffs = [];
+      for (let i = 0; i < 7; i++) {
+        const a = (i / 7) * Math.PI * 2;
+        const pm = new THREE.MeshStandardMaterial({ color: i % 2 === 0 ? 0x4ADE80 : 0x166534, roughness: 0.9, transparent: true, opacity: 0.9, flatShading: true });
+        const puff = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.9, 0.9), pm);
+        puff.position.set(Math.cos(a) * 0.4, (i % 3) * 0.3, Math.sin(a) * 0.4);
+        grp.add(puff);
+        puffs.push({ puff, pm, vx: Math.cos(a) * 4.2, vz: Math.sin(a) * 4.2, vy: 2.2 + (i % 2) * 1.5 });
+      }
+      spawnDebris(x, 0.8, z, 0x4ADE80, 12, 8.2, 6.8, { themed: false });
+      spawnDebris(x, 0.8, z, 0xFACC15, 10, 9.0, 7.2, { themed: false });
+      pushSpecialFx(grp, 0.62, (p, dt) => {
+        puffs.forEach((pf) => {
+          pf.puff.position.x += pf.vx * dt;
+          pf.puff.position.y += pf.vy * dt;
+          pf.puff.position.z += pf.vz * dt;
+          pf.puff.rotation.y += dt * 4;
+          pf.puff.scale.setScalar(0.85 + p * 1.25);
+          pf.pm.opacity = Math.max(0, 0.9 * (1 - p));
+        });
+      });
+      return;
+    }
+
+    if (style === 'dash_clash') {
+      // Tight white-gold comic clash star + sharp horizontal spark cross
+      const grp = new THREE.Group();
+      grp.position.set(x, 0.95, z);
+      const starMat = new THREE.MeshBasicMaterial({ color: 0xFFFBEB, transparent: true, opacity: 1 });
+      const b1 = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.16, 0.16), starMat);
+      const b2 = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.16, 2.8), starMat);
+      const b3 = new THREE.Mesh(new THREE.BoxGeometry(0.22, 2.4, 0.22), new THREE.MeshBasicMaterial({ color: 0xFACC15, transparent: true, opacity: 1 }));
+      const core = new THREE.Mesh(new THREE.OctahedronGeometry(0.55, 0), new THREE.MeshBasicMaterial({ color: 0xFEF08A, transparent: true, opacity: 1 }));
+      grp.add(b1, b2, b3, core);
+      spawnSparks(x, 0.95, z, 0xFACC15, 16, 3.2, 12.5, { themed: false });
+      pushSpecialFx(grp, 0.26, (p) => {
+        grp.scale.setScalar(0.65 + p * 1.45);
+        grp.rotation.y = p * 1.2;
+        const op = Math.max(0, 1 - p * 1.2);
+        starMat.opacity = op;
+        b3.material.opacity = op;
+        core.material.opacity = op;
+      });
+    }
+  }
 
   // --- Ground Contact AO Blob ---
   const contactAO = new THREE.Mesh(
@@ -1501,6 +1906,59 @@ export function createStylizedVfx(THREE, scene) {
       return grp;
     }
 
+    if (kind === 'ice_streak') {
+      const len = Math.max(0.9, radius);
+      const grp = new THREE.Group();
+      grp.userData.isIceStreak = true;
+      const slabMat = new THREE.MeshStandardMaterial({
+        color: 0xBAE6FD,
+        emissive: 0x0284C7,
+        emissiveIntensity: 0.42,
+        roughness: 0.10,
+        metalness: 0.25,
+        transparent: true,
+        opacity: 0.86,
+        flatShading: true
+      });
+      const slab = new THREE.Mesh(new THREE.BoxGeometry(1.42, 0.085, len), slabMat);
+      slab.position.y = 0.088;
+      slab.renderOrder = 3;
+      grp.add(slab);
+
+      const glazeMat = new THREE.MeshBasicMaterial({
+        color: 0xE0F2FE,
+        transparent: true,
+        opacity: 0.72,
+        depthWrite: false
+      });
+      const gL = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.03, len * 0.98), glazeMat);
+      gL.position.set(-0.28, 0.138, 0);
+      gL.renderOrder = 4;
+      const gR = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.03, len * 0.98), glazeMat);
+      gR.position.set(0.28, 0.138, 0);
+      gR.renderOrder = 4;
+      grp.add(gL, gR);
+
+      const shardMat = new THREE.MeshStandardMaterial({
+        color: 0xE0F2FE,
+        emissive: 0x38BDF8,
+        emissiveIntensity: 0.55,
+        transparent: true,
+        opacity: 0.92,
+        flatShading: true
+      });
+      [-0.68, 0.68].forEach((sx, idx) => {
+        const c = new THREE.Mesh(new THREE.ConeGeometry(0.13, 0.28, 4), shardMat);
+        c.position.set(sx, 0.16, idx === 0 ? -len * 0.2 : len * 0.2);
+        c.rotation.set(0, idx * 1.1, idx === 0 ? 0.35 : -0.35);
+        c.renderOrder = 4;
+        grp.add(c);
+      });
+
+      grp.userData.fadeMats = [slabMat, glazeMat, shardMat];
+      return grp;
+    }
+
     if (kind === 'ice_patch') {
       const grp = new THREE.Group();
       grp.userData.isIcePatch = true;
@@ -1832,6 +2290,18 @@ export function createStylizedVfx(THREE, scene) {
       }
     }
 
+    for (let i = activeSpecialFx.length - 1; i >= 0; i--) {
+      const fx = activeSpecialFx[i];
+      fx.age += dt;
+      if (fx.age >= fx.dur) {
+        vfxGroup.remove(fx.grp);
+        disposeObject(fx.grp);
+        activeSpecialFx.splice(i, 1);
+      } else {
+        fx.updateFn(fx.age / fx.dur, dt);
+      }
+    }
+
     if (leapReticle.visible) leapReticleMat.uniforms.uTime.value = timeSec;
     if (primeGauge.visible) primeGaugeMat.uniforms.uTime.value = timeSec;
   }
@@ -1870,6 +2340,11 @@ export function createStylizedVfx(THREE, scene) {
       vfxGroup.remove(c.mesh);
       c.mat.dispose();
     }
+    while (activeSpecialFx.length) {
+      const fx = activeSpecialFx.pop();
+      vfxGroup.remove(fx.grp);
+      disposeObject(fx.grp);
+    }
     contactAO.visible = false;
     leapReticle.visible = false;
     primeGauge.visible = false;
@@ -1898,6 +2373,7 @@ export function createStylizedVfx(THREE, scene) {
     spawnShockwave,
     spawnGroundCrack,
     spawnDustPlume,
+    spawnImpactEffect,
     createFresnelHalo,
     createEnergyFieldMesh,
     disposeObject,

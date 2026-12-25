@@ -161,7 +161,7 @@ function bootstrap(): void {
   const skillTree = new YggdrasilSkillTreeController({
     onToast: showToastMessage,
     onSkillsChanged: () => {
-      // Refresh server presence skills when changed
+      brawlLobby.notifySkillsChanged();
     },
     requireUsername: () => brawlLobby.requireUsername(),
   });

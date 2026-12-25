@@ -252,6 +252,18 @@ export function attachBrawlWebSocketServer(
       }
       const username = conn.username;
 
+      if (type === 'skills_sync') {
+        void getPlayerSkills(opts.redis, username).then((skills) => {
+          matchmaker.setOnline(username, conn.matchId ? 'match' : 'lobby', skills.equippedSkills);
+          const party = matchmaker.getUserParty(username);
+          if (party) {
+            broadcastParty(party);
+          }
+          broadcastPresence();
+        });
+        return;
+      }
+
       if (type === 'party_create') {
         void getPlayerSkills(opts.redis, username).then((skills) => {
           const party = matchmaker.createOrGetParty(username, skills.equippedSkills);

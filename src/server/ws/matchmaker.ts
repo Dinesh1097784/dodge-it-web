@@ -116,9 +116,17 @@ export class BrawlMatchmaker {
   }
 
   createOrGetParty(username: string, equippedSkills: BrawlSkillId[]): PartyState {
+    const cleanSkills = equippedSkills.slice(0, 3);
+    this.userSkills.set(username, cleanSkills);
     const existing = this.getUserParty(username);
-    if (existing) return existing;
-    this.userSkills.set(username, equippedSkills.slice(0, 3));
+    if (existing) {
+      for (const mem of existing.members) {
+        if (mem.username === username) {
+          mem.equippedSkills = cleanSkills;
+        }
+      }
+      return existing;
+    }
     let code = generateCode(5);
     while (this.parties.has(code)) code = generateCode(5);
     const party: PartyState = {
@@ -130,7 +138,7 @@ export class BrawlMatchmaker {
           username,
           ready: true,
           isLeader: true,
-          equippedSkills: equippedSkills.slice(0, 3),
+          equippedSkills: cleanSkills,
         },
       ],
     };
@@ -209,6 +217,7 @@ export class BrawlMatchmaker {
     if (!cfg) return { ok: false, error: 'Invalid queue mode.' };
 
     const party = this.createOrGetParty(username, equippedSkills);
+    this.userSkills.set(username, equippedSkills.slice(0, 3));
     if (party.leader !== username) {
       return { ok: false, error: 'Only the party leader can start matchmaking.' };
     }
