@@ -1286,6 +1286,15 @@ html[data-state='PLAYING'] body[data-pov='first'] #pov-crosshair {
   letter-spacing: 0.02em;
 }
 
+#brawl-personal-modal {
+  transition: none;
+}
+body.brawl-personal-open #brawl-hud,
+body.brawl-personal-open .hud,
+body.brawl-personal-open #pov-crosshair {
+  display: none !important;
+}
+
 /* Brawl Personal Placement Modal (Skip to Results — Editorial Postcard Theme) */
 .brawl-personal-card {
   width: min(640px, 95vw);

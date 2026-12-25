@@ -1335,7 +1335,7 @@ export function bootGame(hooks = {}) {
 
     function emitBrawlSpectateHud() {
       if (typeof hooks.onBrawlSpectateHud !== 'function') return;
-      if (!coopSession || !coopSession.isBrawl || coopSession.ended) {
+      if (!coopSession || !coopSession.isBrawl || coopSession.ended || coopSession.localPersonalEnded) {
         hooks.onBrawlSpectateHud({ active: false, targetName: '', anyHumanAlive: true });
         return;
       }
@@ -1356,53 +1356,57 @@ export function bootGame(hooks = {}) {
       });
     }
 
+    function buildLocalBrawlPersonalResult(overridePlacement = null) {
+      const lh = getLocalHuman();
+      const mode = coopSession?.brawlMode || 'solos';
+      const theme = currentThemeKey;
+      const username = (lh && lh.username) || coopSession?.localUsername || 'Player';
+      const totalPlayers = Math.max(1, (coopSession ? coopSession.humans.length : 1) + bots.length);
+      let placement = overridePlacement;
+      if (placement === null) {
+        let aliveNow = 0;
+        if (coopSession) {
+          coopSession.humans.forEach((h) => {
+            if (h !== lh && h.alive && !h.falling) aliveNow++;
+          });
+        }
+        bots.forEach((b) => {
+          if (b.alive && !b.falling) aliveNow++;
+        });
+        placement = Math.max(1, Math.min(totalPlayers, aliveNow + 1));
+      }
+      const survivedSec = Number(((lh && (lh.eliminatedAt || lh.survived)) || elapsed).toFixed(1));
+      const ko = (lh && lh.ringOuts) || 0;
+      const score = Math.round((((lh && lh.score) || 0) + Math.round(survivedSec * 10)) * getScoreMultiplier());
+      const damageDealt = Math.max(player.brawlDamageDealt || 0, ko * 100);
+      const playerColorHex = '#' + (THEMES[theme]?.playerColor || 0x38BDF8).toString(16).padStart(6, '0');
+      return {
+        mode,
+        theme,
+        username,
+        placement,
+        totalPlayers,
+        survivedSec,
+        ko,
+        score,
+        damageDealt,
+        playerColorHex
+      };
+    }
+
     function finishBrawlSpectateEarly() {
-      if (!coopSession || !coopSession.isBrawl || coopSession.ended) return;
+      if (!coopSession || !coopSession.isBrawl || coopSession.ended || coopSession.localPersonalEnded) return;
       const lh = getLocalHuman();
       if (!lh || lh.alive || lh.falling) return;
 
-      const mode = coopSession.brawlMode || 'solos';
-      const theme = currentThemeKey;
-      const username = lh.username || coopSession.localUsername || 'Player';
-      const totalPlayers = coopSession.humans.length + bots.length;
-      const myElimOrder = lh.elimOrder || 0;
-      let betterCount = 0;
-      coopSession.humans.forEach((h) => {
-        if (h === lh) return;
-        if ((h.alive && !h.falling) || (h.elimOrder || 0) > myElimOrder) betterCount++;
-      });
-      bots.forEach((b) => {
-        if ((b.alive && !b.falling) || (b.elimOrder || 0) > myElimOrder) betterCount++;
-      });
-      const placement = Math.max(1, Math.min(Math.max(1, totalPlayers), betterCount + 1));
-      const survivedSec = Number((lh.eliminatedAt || lh.survived || elapsed).toFixed(1));
-      const ko = lh.ringOuts || 0;
-      const score = Math.round(((lh.score || 0) + Math.round(survivedSec * 10)) * getScoreMultiplier());
-      const damageDealt = Math.max(player.brawlDamageDealt || 0, ko * 100);
-      const playerColorHex = '#' + (THEMES[theme]?.playerColor || 0x38BDF8).toString(16).padStart(6, '0');
-
-      coopSession.ended = true;
-      gameState = 'ENDED';
-      paused = false;
+      const res = buildLocalBrawlPersonalResult(null);
+      coopSession.localPersonalEnded = true;
       sound.stopMusic();
-      restoreSpectateMesh();
       releasePovPointerLock();
       emitBrawlSpectateHud();
-      exitBrawlMatch();
 
       if (typeof hooks.onBrawlPersonalResult === 'function') {
-        hooks.onBrawlPersonalResult({
-          mode,
-          theme,
-          username,
-          placement,
-          totalPlayers,
-          survivedSec,
-          ko,
-          score,
-          damageDealt,
-          playerColorHex
-        });
+        hooks.onBrawlPersonalResult(res);
       }
     }
 
@@ -3914,7 +3918,7 @@ export function bootGame(hooks = {}) {
     playerGroup.visible = false;
     playerRim.position.y = 0.65;
     playerRim.visible = false;
-    playerGroup.add(playerRim);
+    // Wireframe diamond intentionally NOT attached to playerGroup (removed per user request)
 
     const COOLDOWN_RING_SEGS = 32;
     const cooldownRingGeo = new THREE.BufferGeometry();
@@ -4571,7 +4575,7 @@ export function bootGame(hooks = {}) {
     let elapsed = 0;
     let rng = createPRNG(DAILY_SEED);
 
-    const LEDGE_GRACE_SEC = 0.50;
+    const LEDGE_GRACE_SEC = 1.0;
 
     const player = {
       x: 0, y: 0, z: 7.6,
@@ -4887,6 +4891,9 @@ export function bootGame(hooks = {}) {
           dx = player.vx;
           dz = player.vz;
         }
+      } else if (inLedgeGrace && (dx * player.x + dz * player.z) > 0) {
+        dx = -player.x;
+        dz = -player.z;
       }
       const d = Math.hypot(dx, dz);
       if (d > 0.05) {
@@ -4898,7 +4905,7 @@ export function bootGame(hooks = {}) {
         player.ledgeSaveUsed = true;
       }
       if (inLedgeGrace) {
-        player.ledgeGraceTimer = Math.max(player.ledgeGraceTimer || 0, DASH_DURATION + 0.12);
+        player.ledgeGraceTimer = Math.max(player.ledgeGraceTimer || 0, DASH_DURATION + 0.18);
       }
       player.dashTimer = DASH_DURATION;
       player.dashCooldown = getDashCooldownMax();
@@ -6001,6 +6008,7 @@ export function bootGame(hooks = {}) {
     function checkCoopAutoEnd() {
       if (!coopSession || coopSession.role !== 'host' || coopSession.ended) return false;
       if (coopSession.isBrawl) {
+        if (coopSession.localPersonalEnded) return false;
         if ((coopSession.initialContenders || 0) >= 2) {
           const aliveTeams = new Set();
           coopSession.humans.forEach((h) => {
@@ -6011,8 +6019,28 @@ export function bootGame(hooks = {}) {
           });
           if (aliveTeams.size <= 1) {
             const won = aliveTeams.size === 1 && aliveTeams.has(coopSession.localTeamId);
-            endCoopMatch(won, false);
-            return true;
+            const lh = getLocalHuman();
+            if (won && lh && lh.alive && !lh.falling) {
+              coopSession.localPersonalEnded = true;
+              sound.stopMusic();
+              sound.playVictory();
+              releasePovPointerLock();
+              emitBrawlSpectateHud();
+              if (typeof hooks.onBrawlPersonalResult === 'function') {
+                hooks.onBrawlPersonalResult(buildLocalBrawlPersonalResult(1));
+              }
+              return true;
+            }
+            if (!coopSession.localPersonalEnded) {
+              coopSession.localPersonalEnded = true;
+              sound.stopMusic();
+              releasePovPointerLock();
+              emitBrawlSpectateHud();
+              if (typeof hooks.onBrawlPersonalResult === 'function') {
+                hooks.onBrawlPersonalResult(buildLocalBrawlPersonalResult(null));
+              }
+              return true;
+            }
           }
         }
         return false;
@@ -6313,6 +6341,7 @@ export function bootGame(hooks = {}) {
         tick: 0,
         savedSoloConfig,
         ended: false,
+        localPersonalEnded: false,
         overtime: false,
         overtimeElapsed: 0,
         brawlShrink: false,
@@ -9794,6 +9823,25 @@ export function bootGame(hooks = {}) {
       const prevPlayerX = player.x;
       const prevPlayerZ = player.z;
       if (localAlive) {
+        const activeRNow = getActiveArenaRadius();
+        const edgeRNow = getOctagonEdgeRadius(player.x, player.z, activeRNow);
+        const pDistNow = Math.hypot(player.x, player.z);
+        if (
+          activeRNow > 0.12 &&
+          pDistNow > edgeRNow + 0.12 &&
+          player.y <= 0.02 &&
+          (player.ledgeGraceTimer || 0) > 0 &&
+          player.dashTimer <= 0 &&
+          player.stunTimer <= 0
+        ) {
+          const rx = player.x / (pDistNow || 1);
+          const rz = player.z / (pDistNow || 1);
+          const outVel = player.vx * rx + player.vz * rz;
+          if (outVel > 0) {
+            player.vx -= rx * outVel * 0.82;
+            player.vz -= rz * outVel * 0.82;
+          }
+        }
         player.x += player.vx * dt;
         player.z += player.vz * dt;
       }
@@ -9808,12 +9856,12 @@ export function bootGame(hooks = {}) {
 
       updateBotsAndCollisions(dt, pace);
 
-      // Vertical Jump Physics + Coyote Time + 0.5s Ledge-Recovery Grace Window
+      // Vertical Jump Physics + Coyote Time + 1.0s Ledge-Recovery Grace Window
       const activeR = getActiveArenaRadius();
       const edgeR = getOctagonEdgeRadius(player.x, player.z, activeR);
       const playerDist = Math.hypot(player.x, player.z);
       const overSafeFloor = activeR > 0.12 && playerDist <= edgeR + 0.12;
-      const nearLedgeGrace = activeR > 0.12 && playerDist <= edgeR + 3.2;
+      const nearLedgeGrace = activeR > 0.12 && playerDist <= edgeR + 8.5;
       if (localAlive) {
         if (player.y > 0 || player.vy > 0) {
           player.vy -= 24.0 * dt;
@@ -9835,7 +9883,9 @@ export function bootGame(hooks = {}) {
           player.ledgeSaveUsed = false;
         } else {
           player.coyoteTimer = Math.max(0, (player.coyoteTimer || 0) - dt);
-          if (nearLedgeGrace) {
+          if (player.dashTimer > 0) {
+            player.ledgeGraceTimer = Math.max(player.ledgeGraceTimer || 0, 0.15);
+          } else if (nearLedgeGrace) {
             player.ledgeGraceTimer = Math.max(0, (player.ledgeGraceTimer || 0) - dt);
           } else {
             player.ledgeGraceTimer = 0;
@@ -9853,7 +9903,7 @@ export function bootGame(hooks = {}) {
         }
       }
 
-      // Ring-Out: plummet into the void after the 0.5s ledge-recovery grace window expires
+      // Ring-Out: plummet into the void after the 1.0s ledge-recovery grace window expires
       if (localAlive && !overSafeFloor && player.y <= 0.02 && (player.ledgeGraceTimer || 0) <= 0) {
         player.falling = true;
         player.fallTimer = 0;
@@ -10572,7 +10622,7 @@ export function bootGame(hooks = {}) {
             sendLocalCoopStateNow(false);
           }
 
-          if (player.y < -16 || player.fallTimer >= 1.0) {
+          if (player.y < -16 || player.fallTimer >= 0.85) {
             playerGroup.visible = false;
             player.falling = false;
             if (coopSession) {
@@ -10585,17 +10635,24 @@ export function bootGame(hooks = {}) {
               }
               if (coopSession.isBrawl) {
                 releasePovPointerLock();
+                updateAliveHUD();
+                sendLocalCoopStateNow(true);
+                if (!coopSession.localPersonalEnded) {
+                  coopSession.localPersonalEnded = true;
+                  sound.stopMusic();
+                  emitBrawlSpectateHud();
+                  if (typeof hooks.onBrawlPersonalResult === 'function') {
+                    hooks.onBrawlPersonalResult(buildLocalBrawlPersonalResult(null));
+                  }
+                }
+                gameState = 'PLAYING';
+                updateShieldUI();
+                return;
               }
               updateAliveHUD();
               emitBrawlSpectateHud();
               sendLocalCoopStateNow(true);
-              if (coopSession.isBrawl) {
-                if (coopSession.role === 'host' && checkCoopAutoEnd()) {
-                  return;
-                }
-                gameState = 'PLAYING';
-                updateShieldUI();
-              } else if (coopSession.role === 'host') {
+              if (coopSession.role === 'host') {
                 if (checkCoopAutoEnd()) {
                   return;
                 }
@@ -10683,9 +10740,10 @@ export function bootGame(hooks = {}) {
           if (povMode === 'third') {
             restoreSpectateMesh();
             const dist = 9.2;
-            const camY = Math.max(fy + 2.2, fy + 4.4 - Math.sin(povPitch) * 2.6);
-            perspCamera.position.set(focus.x - fx * dist + shakeX, camY + shakeY, focus.z - fz * dist + shakeZ);
-            perspCamera.lookAt(focus.x + fx * 6.0, fy + 1.2 + Math.sin(povPitch) * 3.5, focus.z + fz * 6.0);
+            const camY = Math.max(fy + 1.4, fy + 4.4 - Math.sin(povPitch) * 4.5);
+            const horizDist = Math.max(3.6, Math.cos(povPitch) * dist);
+            perspCamera.position.set(focus.x - fx * horizDist + shakeX, camY + shakeY, focus.z - fz * horizDist + shakeZ);
+            perspCamera.lookAt(focus.x + fx * 6.0, fy + 1.3 + Math.sin(povPitch) * 5.2, focus.z + fz * 6.0);
           } else {
             if (focus !== player && focus.mesh) {
               if (hiddenSpectateMesh !== focus.mesh) {
@@ -10696,9 +10754,11 @@ export function bootGame(hooks = {}) {
             } else {
               restoreSpectateMesh();
             }
+            const cosP = Math.cos(povPitch);
+            const sinP = Math.sin(povPitch);
             const eyeY = fy + 1.95;
             perspCamera.position.set(focus.x - fx * 0.65 + shakeX, eyeY + shakeY, focus.z - fz * 0.65 + shakeZ);
-            perspCamera.lookAt(focus.x + fx * 10.0, eyeY + Math.sin(povPitch) * 10.0, focus.z + fz * 10.0);
+            perspCamera.lookAt(focus.x + fx * cosP * 10.0, eyeY + sinP * 10.0, focus.z + fz * cosP * 10.0);
           }
         } else {
           restoreSpectateMesh();
@@ -10862,7 +10922,9 @@ export function bootGame(hooks = {}) {
       if ((gameState === 'PLAYING' || gameState === 'FALLING') && povMode !== 'top') {
         if (document.pointerLockElement === renderer.domElement || povDragActive) {
           povYaw -= (e.movementX || 0) * 0.0024;
-          povPitch = Math.max(-0.62, Math.min(0.42, povPitch - (e.movementY || 0) * 0.0020));
+          const minPitch = povMode === 'first' ? -1.48 : -1.15;
+          const maxPitch = povMode === 'first' ? 1.48 : 0.78;
+          povPitch = Math.max(minPitch, Math.min(maxPitch, povPitch - (e.movementY || 0) * 0.0024));
         }
       }
     }, { passive: true });

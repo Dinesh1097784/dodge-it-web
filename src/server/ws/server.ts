@@ -386,6 +386,25 @@ export function attachBrawlWebSocketServer(
         return;
       }
 
+      if (type === 'brawl_player_finished' && conn.matchId) {
+        const oldMatchId = conn.matchId;
+        const totalPlayers = Math.max(2, Math.min(16, Math.round(Number(msg.totalPlayers) || 8)));
+        const placement = Math.max(1, Math.min(totalPlayers, Math.round(Number(msg.placement) || totalPlayers)));
+        const half = Math.ceil(totalPlayers / 2);
+        const earned = placement === 1 ? 3 : placement <= half ? 2 : 1;
+        conn.matchId = null;
+        removeUserFromBrawlRoom(oldMatchId, username);
+        matchmaker.setOnline(username, 'lobby');
+        broadcastPresence();
+        void awardSkillPoints(opts.redis, username, earned).then((skills) => {
+          sendToUser(username, {
+            type: 'brawl_sp_sync',
+            skillPoints: skills?.skillPoints ?? null,
+          });
+        });
+        return;
+      }
+
       if (type === 'brawl_leave' && conn.matchId) {
         const oldMatchId = conn.matchId;
         conn.matchId = null;

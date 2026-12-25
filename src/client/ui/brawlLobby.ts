@@ -170,11 +170,19 @@ export class BrawlLobbyController {
     });
 
     document.getElementById('brawl-personal-play-again')?.addEventListener('click', () => {
+      this.activeMatchId = null;
+      document.body.classList.remove('brawl-personal-open', 'brawl-active');
+      this.renderSpectateHud({ active: false, targetName: '', anyHumanAlive: true });
       this.closePersonalModal();
+      this.callbacks.onExitBrawlMatch();
       this.openLobby();
     });
     document.getElementById('brawl-personal-exit')?.addEventListener('click', () => {
+      this.activeMatchId = null;
+      document.body.classList.remove('brawl-personal-open', 'brawl-active');
+      this.renderSpectateHud({ active: false, targetName: '', anyHumanAlive: true });
       this.closePersonalModal();
+      this.callbacks.onExitBrawlMatch();
     });
 
     document.getElementById('brawl-end-lobby-btn')?.addEventListener('click', () => {
@@ -279,9 +287,21 @@ export class BrawlLobbyController {
       this.callbacks.onBrawlPlayersSync(host, players);
     });
 
+    wsClient.on('brawl_sp_sync', (msg) => {
+      if (typeof msg.skillPoints === 'number') {
+        this.callbacks.onSkillPointsUpdated(msg.skillPoints);
+      }
+    });
+
     wsClient.on('brawl_end', (msg) => {
+      if (this.personalModal?.classList.contains('open')) {
+        if (typeof msg.skillPoints === 'number') {
+          this.callbacks.onSkillPointsUpdated(msg.skillPoints);
+        }
+        return;
+      }
       this.activeMatchId = null;
-      document.body.classList.remove('brawl-active');
+      document.body.classList.remove('brawl-active', 'brawl-personal-open');
       this.renderSpectateHud({ active: false, targetName: '', anyHumanAlive: true });
       this.callbacks.onExitBrawlMatch();
       if (typeof msg.skillPoints === 'number') {
@@ -314,7 +334,13 @@ export class BrawlLobbyController {
   closeFromEscape(): void {
     if (this.authModal?.classList.contains('open')) this.closeAuth(false);
     else if (this.lobbyModal?.classList.contains('open')) this.closeLobby();
-    else if (this.personalModal?.classList.contains('open')) this.closePersonalModal();
+    else if (this.personalModal?.classList.contains('open')) {
+      this.activeMatchId = null;
+      document.body.classList.remove('brawl-personal-open', 'brawl-active');
+      this.renderSpectateHud({ active: false, targetName: '', anyHumanAlive: true });
+      this.closePersonalModal();
+      this.callbacks.onExitBrawlMatch();
+    }
     else if (this.endModal?.classList.contains('open')) {
       this.endModal.classList.remove('open');
       this.endModal.setAttribute('inert', '');

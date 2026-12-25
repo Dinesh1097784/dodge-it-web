@@ -361,8 +361,13 @@ function bootstrap(): void {
       brawlLobby.renderSpectateHud(hud);
     },
     onBrawlPersonalResult: (result) => {
-      wsClient.send({ type: 'brawl_leave' });
-      document.body.classList.remove('brawl-active');
+      wsClient.send({
+        type: 'brawl_player_finished',
+        placement: result.placement,
+        totalPlayers: result.totalPlayers,
+        ko: result.ko,
+      });
+      document.body.classList.add('brawl-personal-open');
       brawlLobby.renderSpectateHud({ active: false, targetName: '', anyHumanAlive: true });
       brawlLobby.showPersonalResult(result);
     },
