@@ -967,6 +967,31 @@ export class CoopController {
       });
     });
 
+    document.getElementById('coop-btn-randomize')?.addEventListener('click', () => {
+      const altThemes = THEME_KEYS.filter((t) => t !== this.draftConfig.theme);
+      const themePool = altThemes.length > 0 ? altThemes : THEME_KEYS;
+      const pick = <T,>(arr: readonly T[]): T => arr[Math.floor(Math.random() * arr.length)] as T;
+
+      this.draftConfig.theme = pick(themePool);
+      this.draftConfig.arenaLevel = pick(ARENA_LEVEL_KEYS);
+      this.draftConfig.tier = pick(TIER_KEYS);
+      this.draftConfig.botLevel = pick(BOT_LEVEL_KEYS);
+
+      const maxBots = Math.max(0, COOP_MAX_TOTAL_ENTITIES - this.draftConfig.maxPlayers);
+      if (maxBots > 0) {
+        this.draftConfig.botsEnabled = true;
+        this.draftConfig.botCount = 1 + Math.floor(Math.random() * maxBots);
+      } else {
+        this.draftConfig.botsEnabled = false;
+        this.draftConfig.botCount = 0;
+      }
+      this.clampDraft('bots');
+      this.renderDraftControls();
+      const themeName = DAILY_THEMES[this.draftConfig.theme]?.name ?? this.draftConfig.theme;
+      const tierLabel = TIERS[this.draftConfig.tier]?.label ?? this.draftConfig.tier;
+      this.notify(`Randomized: ${themeName} · Lv ${this.draftConfig.arenaLevel} · ${tierLabel}`);
+    });
+
     this.modalEl?.querySelectorAll<HTMLButtonElement>('[data-coop-arena]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const lvl = Number(btn.dataset.coopArena) as ArenaLevel;

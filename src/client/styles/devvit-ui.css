@@ -842,6 +842,29 @@ html[data-theme="office"] .modes-rail .start-themes-label {
   gap: 10px;
 }
 
+.coop-field-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.coop-randomize-btn {
+  background: var(--rc-stamp-bg) !important;
+  color: var(--rc-stamp-ink) !important;
+  border-color: var(--rc-border) !important;
+  box-shadow: 2px 2px 0 var(--rc-shadow);
+  padding: 4px 10px;
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  transition: transform 0.1s ease, box-shadow 0.1s ease;
+}
+
+.coop-randomize-btn:hover {
+  transform: translate(-1px, -1px);
+  box-shadow: 3px 3px 0 var(--rc-shadow);
+}
+
 .coop-field-label {
   font-family: 'IBM Plex Mono', monospace;
   font-size: 9.5px;
