@@ -15,7 +15,11 @@ import type {
   PartyState,
   ThemeKey,
 } from '@shared/types';
-import type { BrawlLoadoutHudState, BrawlStartMatchOptions } from '../game/engine.js';
+import type {
+  BrawlLoadoutHudState,
+  BrawlPersonalResult,
+  BrawlStartMatchOptions,
+} from '../game/engine.js';
 import { wsClient } from '../net/wsClient';
 
 export interface BrawlLobbyCallbacks {
@@ -45,6 +49,7 @@ export class BrawlLobbyController {
   private lobbyModal: HTMLElement | null;
   private voteModal: HTMLElement | null;
   private endModal: HTMLElement | null;
+  private personalModal: HTMLElement | null;
 
   private username: string | null = null;
   private selectedMode: BrawlQueueMode = 'solos';
@@ -63,6 +68,7 @@ export class BrawlLobbyController {
     this.lobbyModal = document.getElementById('brawl-lobby-modal');
     this.voteModal = document.getElementById('brawl-vote-modal');
     this.endModal = document.getElementById('brawl-end-modal');
+    this.personalModal = document.getElementById('brawl-personal-modal');
 
     this.bindEvents();
     this.bindWsEvents();
@@ -154,11 +160,21 @@ export class BrawlLobbyController {
       this.callbacks.onExitBrawlMatch();
     });
 
-    document.getElementById('brawl-spec-next')?.addEventListener('click', () => {
+    document.getElementById('brawl-spec-next')?.addEventListener('click', (e) => {
       this.callbacks.onCycleSpectate?.();
+      (e.currentTarget as HTMLButtonElement | null)?.blur();
     });
-    document.getElementById('brawl-spec-skip')?.addEventListener('click', () => {
+    document.getElementById('brawl-spec-skip')?.addEventListener('click', (e) => {
       this.callbacks.onSkipSpectate?.();
+      (e.currentTarget as HTMLButtonElement | null)?.blur();
+    });
+
+    document.getElementById('brawl-personal-play-again')?.addEventListener('click', () => {
+      this.closePersonalModal();
+      this.openLobby();
+    });
+    document.getElementById('brawl-personal-exit')?.addEventListener('click', () => {
+      this.closePersonalModal();
     });
 
     document.getElementById('brawl-end-lobby-btn')?.addEventListener('click', () => {
@@ -290,17 +306,24 @@ export class BrawlLobbyController {
       this.authModal?.classList.contains('open') ||
         this.lobbyModal?.classList.contains('open') ||
         this.voteModal?.classList.contains('open') ||
-        this.endModal?.classList.contains('open'),
+        this.endModal?.classList.contains('open') ||
+        this.personalModal?.classList.contains('open'),
     );
   }
 
   closeFromEscape(): void {
     if (this.authModal?.classList.contains('open')) this.closeAuth(false);
     else if (this.lobbyModal?.classList.contains('open')) this.closeLobby();
+    else if (this.personalModal?.classList.contains('open')) this.closePersonalModal();
     else if (this.endModal?.classList.contains('open')) {
       this.endModal.classList.remove('open');
       this.endModal.setAttribute('inert', '');
     }
+  }
+
+  private closePersonalModal(): void {
+    this.personalModal?.classList.remove('open');
+    this.personalModal?.setAttribute('inert', '');
   }
 
   requireUsername(): boolean {
@@ -574,8 +597,116 @@ export class BrawlLobbyController {
     }
     const skipBtn = document.getElementById('brawl-spec-skip') as HTMLButtonElement | null;
     if (skipBtn) {
-      skipBtn.style.display = hud.active && !hud.anyHumanAlive ? 'inline-flex' : 'none';
+      skipBtn.style.display = hud.active ? 'inline-flex' : 'none';
     }
+  }
+
+  showPersonalResult(res: BrawlPersonalResult): void {
+    this.closeLobby();
+    this.hideMapVote();
+    this.endModal?.classList.remove('open');
+    this.endModal?.setAttribute('inert', '');
+    this.personalModal?.classList.add('open');
+    this.personalModal?.removeAttribute('inert');
+
+    const ordinal = (n: number): string => {
+      const mod100 = n % 100;
+      if (mod100 >= 11 && mod100 <= 13) return `${n}TH`;
+      const mod10 = n % 10;
+      if (mod10 === 1) return `${n}ST`;
+      if (mod10 === 2) return `${n}ND`;
+      if (mod10 === 3) return `${n}RD`;
+      return `${n}TH`;
+    };
+
+    const kicker = document.getElementById('brawl-personal-kicker');
+    if (kicker) kicker.textContent = `${res.mode.toUpperCase()} · ${res.theme.toUpperCase()} ARENA`;
+
+    const placeEl = document.getElementById('brawl-personal-place');
+    if (placeEl) placeEl.textContent = `${ordinal(res.placement)} PLACE`;
+
+    const ofEl = document.getElementById('brawl-personal-of');
+    if (ofEl) ofEl.textContent = `OUT OF ${res.totalPlayers}`;
+
+    const nameEl = document.getElementById('brawl-personal-name');
+    if (nameEl) nameEl.textContent = res.username;
+
+    const timeEl = document.getElementById('brawl-personal-time');
+    if (timeEl) timeEl.textContent = `${res.survivedSec.toFixed(1)}s`;
+
+    const koEl = document.getElementById('brawl-personal-ko');
+    if (koEl) koEl.textContent = String(res.ko);
+
+    const dmgEl = document.getElementById('brawl-personal-dmg');
+    if (dmgEl) dmgEl.textContent = String(res.damageDealt);
+
+    const scoreEl = document.getElementById('brawl-personal-score');
+    if (scoreEl) scoreEl.textContent = String(res.score);
+
+    this.drawPersonalAvatar(res.playerColorHex || '#38BDF8');
+  }
+
+  private drawPersonalAvatar(suitColor: string): void {
+    const canvas = document.getElementById('brawl-personal-avatar') as HTMLCanvasElement | null;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    const w = canvas.width;
+    const h = canvas.height;
+    ctx.clearRect(0, 0, w, h);
+
+    // Subtle ground shadow matching the blocky arena vibe
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.22)';
+    ctx.fillRect(46, 174, 88, 12);
+
+    // Legs & shoes
+    ctx.fillStyle = suitColor;
+    ctx.fillRect(62, 128, 22, 38);
+    ctx.fillRect(96, 128, 22, 38);
+    ctx.fillStyle = '#1E293B';
+    ctx.fillRect(60, 162, 26, 16);
+    ctx.fillRect(94, 162, 26, 16);
+
+    // Arms
+    ctx.fillStyle = suitColor;
+    ctx.fillRect(36, 78, 20, 44);
+    ctx.fillRect(124, 78, 20, 44);
+    ctx.fillStyle = '#F2C49B';
+    ctx.fillRect(38, 120, 16, 12);
+    ctx.fillRect(126, 120, 16, 12);
+
+    // Torso, shirt, tie
+    ctx.fillStyle = suitColor;
+    ctx.fillRect(58, 76, 64, 54);
+    ctx.fillStyle = '#F8FAFC';
+    ctx.fillRect(80, 78, 20, 40);
+    ctx.fillStyle = '#0EA5E9';
+    ctx.fillRect(87, 82, 6, 34);
+
+    // Neck
+    ctx.fillStyle = '#F2C49B';
+    ctx.fillRect(80, 68, 20, 10);
+
+    // Head
+    ctx.fillStyle = '#F2C49B';
+    ctx.fillRect(60, 26, 60, 44);
+
+    // Hair (matches buildRunner dark brown hair)
+    ctx.fillStyle = '#2B1B10';
+    ctx.fillRect(56, 16, 68, 18);
+    ctx.fillRect(56, 26, 10, 14);
+    ctx.fillRect(114, 26, 10, 14);
+
+    // Eyes & mouth
+    ctx.fillStyle = '#111827';
+    ctx.fillRect(72, 42, 8, 9);
+    ctx.fillRect(100, 42, 8, 9);
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(73, 43, 3, 3);
+    ctx.fillRect(101, 43, 3, 3);
+    ctx.fillStyle = '#7F1D1D';
+    ctx.fillRect(82, 56, 16, 5);
   }
 
   private showEndModal(

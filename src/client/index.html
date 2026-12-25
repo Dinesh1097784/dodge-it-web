@@ -603,6 +603,53 @@
     </div>
   </div>
 
+  <!-- Brawl Personal Placement Modal (Skip to Results — Editorial Postcard Theme) -->
+  <div id="brawl-personal-modal" inert>
+    <div class="brawl-card brawl-personal-card">
+      <div class="brawl-personal-top">
+        <div class="brawl-kicker" id="brawl-personal-kicker">SOLOS · ARENA</div>
+        <div class="brawl-personal-place-row">
+          <div class="brawl-personal-place" id="brawl-personal-place">8TH PLACE</div>
+          <div class="brawl-personal-of" id="brawl-personal-of">OUT OF 8</div>
+        </div>
+      </div>
+
+      <div class="brawl-personal-grid">
+        <div class="brawl-personal-hero">
+          <div class="brawl-personal-avatar-wrap">
+            <canvas id="brawl-personal-avatar" width="180" height="200" aria-label="Your character"></canvas>
+          </div>
+          <div class="brawl-personal-name" id="brawl-personal-name">PLAYER</div>
+        </div>
+
+        <div class="brawl-personal-stats">
+          <div class="brawl-personal-stats-title">STATS</div>
+          <div class="brawl-personal-stat-row">
+            <span class="brawl-personal-stat-lbl">TIME SURVIVED</span>
+            <span class="brawl-personal-stat-val" id="brawl-personal-time">0.0s</span>
+          </div>
+          <div class="brawl-personal-stat-row">
+            <span class="brawl-personal-stat-lbl">KNOCKOUTS</span>
+            <span class="brawl-personal-stat-val" id="brawl-personal-ko">0</span>
+          </div>
+          <div class="brawl-personal-stat-row">
+            <span class="brawl-personal-stat-lbl">DAMAGE DEALT</span>
+            <span class="brawl-personal-stat-val" id="brawl-personal-dmg">0</span>
+          </div>
+          <div class="brawl-personal-stat-row">
+            <span class="brawl-personal-stat-lbl">SCORE</span>
+            <span class="brawl-personal-stat-val" id="brawl-personal-score">0</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="brawl-personal-actions">
+        <button type="button" class="brawl-primary-btn" id="brawl-personal-play-again">PLAY AGAIN</button>
+        <button type="button" class="brawl-close-btn" id="brawl-personal-exit">EXIT</button>
+      </div>
+    </div>
+  </div>
+
   <script type="module" src="./main.ts"></script>
 </body>
 </html>

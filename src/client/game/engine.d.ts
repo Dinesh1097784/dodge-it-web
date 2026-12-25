@@ -31,6 +31,19 @@ export interface BrawlLoadoutHudState {
   }>;
 }
 
+export interface BrawlPersonalResult {
+  mode: string;
+  theme: ThemeKey;
+  username: string;
+  placement: number;
+  totalPlayers: number;
+  survivedSec: number;
+  ko: number;
+  score: number;
+  damageDealt: number;
+  playerColorHex: string;
+}
+
 export interface BrawlStartMatchOptions {
   matchId: string;
   mode: Exclude<BrawlQueueMode, 'custom'>;
@@ -81,6 +94,7 @@ export interface GameEngineHooks {
     targetName: string;
     anyHumanAlive: boolean;
   }) => void;
+  onBrawlPersonalResult?: (result: BrawlPersonalResult) => void;
   onBrawlRelaySend?: (kind: string, payload: unknown) => void;
   onBrawlComplete?: (payload: {
     winnerTeamId: number | null;

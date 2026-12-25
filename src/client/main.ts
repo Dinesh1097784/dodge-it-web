@@ -360,6 +360,12 @@ function bootstrap(): void {
     onBrawlSpectateHud: (hud) => {
       brawlLobby.renderSpectateHud(hud);
     },
+    onBrawlPersonalResult: (result) => {
+      wsClient.send({ type: 'brawl_leave' });
+      document.body.classList.remove('brawl-active');
+      brawlLobby.renderSpectateHud({ active: false, targetName: '', anyHumanAlive: true });
+      brawlLobby.showPersonalResult(result);
+    },
     onBrawlRelaySend: (kind, payload) => {
       wsClient.sendNow({ type: 'brawl_relay', kind, payload });
     },

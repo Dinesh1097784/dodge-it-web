@@ -18,7 +18,8 @@
 #auth-modal,
 #brawl-lobby-modal,
 #brawl-vote-modal,
-#brawl-end-modal {
+#brawl-end-modal,
+#brawl-personal-modal {
   position: fixed;
   inset: 0;
   z-index: 55;
@@ -37,7 +38,8 @@
 #auth-modal.open,
 #brawl-lobby-modal.open,
 #brawl-vote-modal.open,
-#brawl-end-modal.open {
+#brawl-end-modal.open,
+#brawl-personal-modal.open {
   opacity: 1;
   pointer-events: auto;
 }
@@ -1284,7 +1286,160 @@ html[data-state='PLAYING'] body[data-pov='first'] #pov-crosshair {
   letter-spacing: 0.02em;
 }
 
+/* Brawl Personal Placement Modal (Skip to Results — Editorial Postcard Theme) */
+.brawl-personal-card {
+  width: min(640px, 95vw);
+  padding: 22px 24px 20px;
+  gap: 16px;
+}
+.brawl-personal-top {
+  padding-bottom: 12px;
+  border-bottom: 2.5px solid var(--rc-border);
+}
+.brawl-personal-place-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.brawl-personal-place {
+  font-family: 'Bricolage Grotesque', sans-serif;
+  font-size: clamp(32px, 6vw, 48px);
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.03em;
+  color: var(--rc-ink);
+  text-transform: uppercase;
+}
+.brawl-personal-of {
+  padding: 4px 10px;
+  background: var(--rc-stamp-bg);
+  color: var(--rc-stamp-ink);
+  border: 2px solid var(--rc-border);
+  box-shadow: 2px 2px 0 var(--rc-shadow);
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  white-space: nowrap;
+}
+.brawl-personal-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 210px) minmax(0, 1fr);
+  gap: 14px;
+  align-items: stretch;
+}
+.brawl-personal-hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 14px 12px 12px;
+  background: var(--rc-btn-bg);
+  border: 2px solid var(--rc-border);
+  box-shadow: 4px 4px 0 var(--rc-shadow);
+}
+.brawl-personal-avatar-wrap {
+  width: 100%;
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--rc-bg);
+  border: 2px solid var(--rc-border);
+  padding: 8px 4px;
+}
+#brawl-personal-avatar {
+  display: block;
+  width: 162px;
+  height: 180px;
+  image-rendering: pixelated;
+}
+.brawl-personal-name {
+  width: 100%;
+  text-align: center;
+  padding: 5px 8px;
+  background: var(--rc-score-bg);
+  color: var(--rc-score-ink);
+  border: 2px solid var(--rc-border);
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.brawl-personal-stats {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 14px 16px;
+  background: var(--rc-btn-bg);
+  border: 2px solid var(--rc-border);
+  box-shadow: 4px 4px 0 var(--rc-shadow);
+}
+.brawl-personal-stats-title {
+  font-family: 'Bricolage Grotesque', sans-serif;
+  font-size: 18px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: var(--rc-ink);
+  padding-bottom: 6px;
+  border-bottom: 2px solid var(--rc-border);
+}
+.brawl-personal-stat-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 10px;
+  background: var(--rc-bg);
+  border: 1.5px solid var(--rc-border);
+}
+.brawl-personal-stat-lbl {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--rc-muted);
+}
+.brawl-personal-stat-val {
+  font-family: 'Bricolage Grotesque', sans-serif;
+  font-size: 24px;
+  font-weight: 800;
+  line-height: 1;
+  color: var(--rc-ink);
+}
+.brawl-personal-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  padding-top: 4px;
+}
+.brawl-personal-actions .brawl-primary-btn,
+.brawl-personal-actions .brawl-close-btn {
+  min-width: 140px;
+  min-height: 44px;
+  font-size: 13px;
+}
+
 @media (max-width: 780px) {
+  .brawl-personal-grid {
+    grid-template-columns: 1fr;
+  }
+  .brawl-personal-actions {
+    justify-content: stretch;
+  }
+  .brawl-personal-actions .brawl-primary-btn,
+  .brawl-personal-actions .brawl-close-btn {
+    flex: 1;
+    min-width: 0;
+  }
   .ygg-card-body {
     grid-template-columns: 1fr;
   }
