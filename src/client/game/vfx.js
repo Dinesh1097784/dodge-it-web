@@ -10,6 +10,14 @@ const MAX_CRACKS = 12;
 const MAX_SHOCKWAVES = 28;
 const MAX_PLUMES = 28;
 
+export const THEME_VFX_PALETTES = {
+  slate:  { crackTint: 0x334155, fissureGlow: 0x38BDF8, dust: 0xCBD5E1, debris: 0x64748B, spark: 0x7DD3FC, shockwave: 0x38BDF8, pitWall: 0x334155, pitRim: 0x94A3B8 },
+  forest: { crackTint: 0x1E3A24, fissureGlow: 0x34D399, dust: 0xBBF7D0, debris: 0x4D7C0F, spark: 0x6EE7B7, shockwave: 0x34D399, pitWall: 0x2D4A2A, pitRim: 0x65A30D },
+  sunset: { crackTint: 0x3B1A0E, fissureGlow: 0xFB923C, dust: 0xFED7AA, debris: 0xC2410C, spark: 0xFDE047, shockwave: 0xF97316, pitWall: 0x5C2412, pitRim: 0xF59E0B },
+  office: { crackTint: 0x1E293B, fissureGlow: 0xFBBF24, dust: 0xF1F5F9, debris: 0x94A3B8, spark: 0xFEF08A, shockwave: 0xFBBF24, pitWall: 0x334155, pitRim: 0xCBD5E1 },
+  city:   { crackTint: 0x18181B, fissureGlow: 0xE879F9, dust: 0xC4B5FD, debris: 0x475569, spark: 0x22D3EE, shockwave: 0xE879F9, pitWall: 0x1E1B4B, pitRim: 0x38BDF8 }
+};
+
 const SHOCKWAVE_VERT = /* glsl */ `
   varying vec2 vUv;
   void main() {
@@ -667,6 +675,14 @@ export function createStylizedVfx(THREE, scene) {
   const vfxGroup = new THREE.Group();
   scene.add(vfxGroup);
 
+  let currentTheme = 'slate';
+  function setTheme(themeKey) {
+    currentTheme = THEME_VFX_PALETTES[themeKey] ? themeKey : 'slate';
+  }
+  function getThemePalette() {
+    return THEME_VFX_PALETTES[currentTheme] || THEME_VFX_PALETTES.slate;
+  }
+
   const crackBundle = createCrackTextureBundle(THREE);
   const aoTex = createContactAOTexture(THREE);
   const quadGeo = new THREE.PlaneGeometry(1, 1);
@@ -747,7 +763,8 @@ export function createStylizedVfx(THREE, scene) {
     })
   );
   contactAO.rotation.x = -Math.PI / 2;
-  contactAO.position.set(0, 0.028, 0);
+  contactAO.position.set(0, 0.078, 0);
+  contactAO.renderOrder = 3;
   contactAO.visible = false;
   vfxGroup.add(contactAO);
 
@@ -766,7 +783,8 @@ export function createStylizedVfx(THREE, scene) {
   });
   const leapReticle = new THREE.Mesh(quadGeo, leapReticleMat);
   leapReticle.rotation.x = -Math.PI / 2;
-  leapReticle.position.set(0, 0.055, 0);
+  leapReticle.position.set(0, 0.092, 0);
+  leapReticle.renderOrder = 4;
   leapReticle.visible = false;
   vfxGroup.add(leapReticle);
 
@@ -787,6 +805,7 @@ export function createStylizedVfx(THREE, scene) {
   const primeGauge = new THREE.Mesh(quadGeo, primeGaugeMat);
   primeGauge.rotation.x = -Math.PI / 2;
   primeGauge.scale.set(2.55, 2.55, 1);
+  primeGauge.renderOrder = 4;
   primeGauge.visible = false;
   vfxGroup.add(primeGauge);
 
@@ -808,7 +827,9 @@ export function createStylizedVfx(THREE, scene) {
   }
   vfxGroup.add(primeOrbitGroup);
 
-  function spawnDebris(x, y, z, colorHex, count = 10, upward = 4.6, spread = 4.8) {
+  function spawnDebris(x, y, z, colorHex, count = 10, upward = 4.6, spread = 4.8, opts = {}) {
+    const pal = getThemePalette();
+    const useTheme = opts?.themed !== false;
     for (let i = 0; i < count; i++) {
       const idx = debrisCursor;
       debrisCursor = (debrisCursor + 1) % MAX_DEBRIS;
@@ -833,6 +854,9 @@ export function createStylizedVfx(THREE, scene) {
       d.baseScale = 0.65 + Math.random() * 0.95;
 
       tmpColor.setHex(colorHex);
+      if (useTheme) {
+        tmpColor.lerp(new THREE.Color(pal.debris), 0.65);
+      }
       if (i % 3 === 0) tmpColor.offsetHSL(0, 0, 0.12);
       else if (i % 4 === 0) tmpColor.multiplyScalar(0.68);
       debrisMesh.setColorAt(idx, tmpColor);
@@ -840,7 +864,9 @@ export function createStylizedVfx(THREE, scene) {
     if (debrisMesh.instanceColor) debrisMesh.instanceColor.needsUpdate = true;
   }
 
-  function spawnSparks(x, y, z, colorHex, count = 10, upward = 5.5, spread = 8.2) {
+  function spawnSparks(x, y, z, colorHex, count = 10, upward = 5.5, spread = 8.2, opts = {}) {
+    const pal = getThemePalette();
+    const useTheme = opts?.themed !== false;
     for (let i = 0; i < count; i++) {
       const idx = sparkCursor;
       sparkCursor = (sparkCursor + 1) % MAX_SPARKS;
@@ -858,7 +884,11 @@ export function createStylizedVfx(THREE, scene) {
       s.life = s.maxLife;
       s.baseScale = 0.75 + Math.random() * 0.85;
 
-      tmpColor.setHex(colorHex).lerp(new THREE.Color(0xFFFBEB), 0.45);
+      tmpColor.setHex(colorHex);
+      if (useTheme) {
+        tmpColor.lerp(new THREE.Color(pal.spark), 0.5);
+      }
+      tmpColor.lerp(new THREE.Color(0xFFFBEB), 0.35);
       sparkMesh.setColorAt(idx, tmpColor);
     }
     if (sparkMesh.instanceColor) sparkMesh.instanceColor.needsUpdate = true;
@@ -890,6 +920,10 @@ export function createStylizedVfx(THREE, scene) {
   }
 
   function spawnShockwave(x, z, colorHex, maxScale = 3.2, opts = {}) {
+    const pal = getThemePalette();
+    const useTheme = opts?.themed !== false;
+    const baseCol = new THREE.Color(colorHex);
+    if (useTheme) baseCol.lerp(new THREE.Color(pal.shockwave), 0.45);
     const heavy = Boolean(opts.heavy);
     const count = heavy ? 2 : 1;
     for (let k = 0; k < count; k++) {
@@ -898,12 +932,12 @@ export function createStylizedVfx(THREE, scene) {
         vfxGroup.remove(old.mesh);
         old.mat.dispose();
       }
-      const hotCol = new THREE.Color(colorHex).lerp(new THREE.Color(0xFFFBEB), 0.65);
+      const hotCol = baseCol.clone().lerp(new THREE.Color(0xFFFBEB), 0.65);
       const mat = new THREE.ShaderMaterial({
         vertexShader: SHOCKWAVE_VERT,
         fragmentShader: SHOCKWAVE_FRAG,
         uniforms: {
-          uColor: { value: new THREE.Color(colorHex) },
+          uColor: { value: baseCol.clone() },
           uHotColor: { value: hotCol },
           uProgress: { value: 0 },
           uAlpha: { value: heavy && k === 1 ? 0.78 : 0.96 },
@@ -916,7 +950,8 @@ export function createStylizedVfx(THREE, scene) {
       });
       const mesh = new THREE.Mesh(quadGeo, mat);
       mesh.rotation.x = -Math.PI / 2;
-      mesh.position.set(x, 0.06 + k * 0.035, z);
+      mesh.position.set(x, 0.096 + k * 0.025, z);
+      mesh.renderOrder = 5;
       const targetDia = Math.max(2.2, maxScale * (k === 1 ? 1.45 : 2.05));
       mesh.scale.set(targetDia, targetDia, 1);
       vfxGroup.add(mesh);
@@ -929,41 +964,73 @@ export function createStylizedVfx(THREE, scene) {
     }
   }
 
-  function spawnGroundCrack(x, z, radius = 3.6, colorHex = 0xEF4444) {
+  function spawnGroundCrack(x, z, radius = 3.6, colorHex = null, opts = {}) {
     while (activeCracks.length >= MAX_CRACKS) {
       const old = activeCracks.shift();
       vfxGroup.remove(old.mesh);
       old.mat.dispose();
     }
+    const pal = getThemePalette();
+    const baseTint = new THREE.Color(0xFFFFFF).lerp(new THREE.Color(pal.crackTint), 0.35);
+    const fissureCol = new THREE.Color(pal.fissureGlow);
+    if (colorHex !== null && colorHex !== undefined) {
+      fissureCol.lerp(new THREE.Color(colorHex), 0.30);
+    }
+
+    let cx = x;
+    let cz = z;
+    let dia = Math.max(2.8, radius * 1.9);
+    const clampR = typeof opts?.clampRadius === 'number' && Number.isFinite(opts.clampRadius) ? opts.clampRadius : null;
+    if (clampR !== null && clampR > 0.6) {
+      const maxDia = Math.max(1.8, clampR * 1.55);
+      if (dia > maxDia) dia = maxDia;
+      const dist = Math.hypot(cx, cz);
+      const maxDist = Math.max(0, clampR - dia * 0.36);
+      if (dist > maxDist && dist > 0.001) {
+        const s = maxDist / dist;
+        cx *= s;
+        cz *= s;
+      }
+    }
+
     const mat = new THREE.MeshStandardMaterial({
+      color: baseTint,
       map: crackBundle.albedoMap,
       normalMap: crackBundle.normalMap,
       normalScale: new THREE.Vector2(1.4, 1.4),
       roughnessMap: crackBundle.roughnessMap,
       roughness: 0.9,
       metalness: 0.05,
-      emissive: new THREE.Color(colorHex),
+      emissive: fissureCol,
       emissiveMap: crackBundle.emissiveMap,
-      emissiveIntensity: 1.5,
+      emissiveIntensity: 1.55,
       transparent: true,
       opacity: 0.96,
       depthWrite: false,
       polygonOffset: true,
-      polygonOffsetFactor: -2,
-      polygonOffsetUnits: -2
+      polygonOffsetFactor: -4,
+      polygonOffsetUnits: -4
     });
     const mesh = new THREE.Mesh(quadGeo, mat);
     mesh.rotation.x = -Math.PI / 2;
     mesh.rotation.z = Math.random() * Math.PI * 2;
-    mesh.position.set(x, 0.032, z);
-    const dia = Math.max(2.8, radius * 1.9);
+    mesh.position.set(cx, 0.088 + (activeCracks.length % 4) * 0.002, cz);
     mesh.scale.set(dia, dia, 1);
+    mesh.renderOrder = 4;
     mesh.receiveShadow = true;
     vfxGroup.add(mesh);
-    activeCracks.push({ mesh, mat, age: 0, dur: 4.4 });
+    activeCracks.push({ mesh, mat, age: 0, dur: 4.8 });
   }
 
-  function spawnDustPlume(x, z, radius = 2.6, colorHex = 0xE2E8F0, withCone = true) {
+  function spawnDustPlume(x, z, radius = 2.6, colorHex = 0xE2E8F0, withCone = true, opts = {}) {
+    const pal = getThemePalette();
+    const useTheme = opts?.themed !== false;
+    const dustColor = new THREE.Color(colorHex);
+    if (useTheme) {
+      dustColor.lerp(new THREE.Color(pal.dust), 0.60);
+    }
+    dustColor.lerp(new THREE.Color(0xF8FAFC), 0.28);
+
     const puffs = withCone ? 6 : 4;
     for (let i = 0; i < puffs; i++) {
       while (activePlumes.length >= MAX_PLUMES) {
@@ -977,7 +1044,7 @@ export function createStylizedVfx(THREE, scene) {
         vertexShader: SHOCKWAVE_VERT,
         fragmentShader: DUST_FRAG,
         uniforms: {
-          uColor: { value: new THREE.Color(colorHex).lerp(new THREE.Color(0xF8FAFC), 0.55) },
+          uColor: { value: dustColor.clone() },
           uProgress: { value: 0 },
           uSeed: { value: Math.random() * 40.0 }
         },
@@ -987,7 +1054,8 @@ export function createStylizedVfx(THREE, scene) {
       });
       const mesh = new THREE.Mesh(quadGeo, mat);
       mesh.rotation.x = -Math.PI / 2;
-      mesh.position.set(x + Math.cos(a) * dist, 0.14 + Math.random() * 0.2, z + Math.sin(a) * dist);
+      mesh.position.set(x + Math.cos(a) * dist, 0.16 + Math.random() * 0.2, z + Math.sin(a) * dist);
+      mesh.renderOrder = 4;
       const baseDia = 1.4 + radius * 0.45;
       vfxGroup.add(mesh);
       activePlumes.push({
@@ -1009,8 +1077,11 @@ export function createStylizedVfx(THREE, scene) {
         vfxGroup.remove(old.mesh);
         old.mat.dispose();
       }
+      const coneCol = useTheme
+        ? new THREE.Color(colorHex).lerp(new THREE.Color(pal.shockwave), 0.45)
+        : new THREE.Color(colorHex);
       const coneMat = new THREE.MeshBasicMaterial({
-        color: colorHex,
+        color: coneCol,
         transparent: true,
         opacity: 0.42,
         blending: THREE.AdditiveBlending,
@@ -1020,6 +1091,7 @@ export function createStylizedVfx(THREE, scene) {
       const cone = new THREE.Mesh(coneGeo, coneMat);
       cone.position.set(x, 0.55, z);
       cone.scale.set(radius * 0.45, 0.85, radius * 0.45);
+      cone.renderOrder = 5;
       vfxGroup.add(cone);
       activePlumes.push({
         mesh: cone,
@@ -1055,22 +1127,109 @@ export function createStylizedVfx(THREE, scene) {
 
   function createEnergyFieldMesh(kind, radius, colorHex) {
     if (kind === 'tile_pit') {
-      const mat = new THREE.MeshStandardMaterial({
-        map: crackBundle.albedoMap,
-        normalMap: crackBundle.normalMap,
-        roughness: 0.95,
-        color: 0x09060D,
-        emissive: 0x6B21A8,
-        emissiveMap: crackBundle.emissiveMap,
-        emissiveIntensity: 0.85,
-        transparent: true,
-        opacity: 0.98
+      const pal = getThemePalette();
+      const grp = new THREE.Group();
+      grp.userData.isPit = true;
+      const holeR = radius * 0.94;
+
+      // 1) Stencil mask disc cuts cleanly through ringObjs (renderOrder = 2)
+      const maskGeo = new THREE.CircleGeometry(holeR, 16);
+      maskGeo.rotateX(-Math.PI / 2);
+      const maskMat = new THREE.MeshBasicMaterial({
+        colorWrite: false,
+        depthWrite: false,
+        depthTest: true,
+        stencilWrite: true,
+        stencilRef: 1,
+        stencilFunc: THREE.AlwaysStencilFunc,
+        stencilFail: THREE.KeepStencilOp,
+        stencilZFail: THREE.KeepStencilOp,
+        stencilZPass: THREE.ReplaceStencilOp
       });
-      const mesh = new THREE.Mesh(quadGeo, mat);
-      mesh.rotation.x = -Math.PI / 2;
-      mesh.scale.set(radius * 2.05, radius * 2.05, 1);
-      mesh.position.y = 0.04;
-      return mesh;
+      const maskMesh = new THREE.Mesh(maskGeo, maskMat);
+      maskMesh.position.y = 0.084;
+      maskMesh.renderOrder = 1;
+      grp.add(maskMesh);
+
+      // 2) Recessed 3D vertical inner shaft walls (clipped inside stencil === 1)
+      const upperGeo = new THREE.CylinderGeometry(holeR, holeR, 1.05, 16, 1, true);
+      const upperMat = new THREE.MeshStandardMaterial({
+        color: pal.pitWall,
+        roughness: 0.92,
+        flatShading: true,
+        side: THREE.BackSide,
+        stencilWrite: true,
+        stencilRef: 1,
+        stencilFunc: THREE.EqualStencilFunc,
+        stencilFail: THREE.KeepStencilOp,
+        stencilZFail: THREE.KeepStencilOp,
+        stencilZPass: THREE.KeepStencilOp
+      });
+      const upperWall = new THREE.Mesh(upperGeo, upperMat);
+      upperWall.position.y = -0.445;
+      upperWall.renderOrder = 3;
+      grp.add(upperWall);
+
+      const lowerGeo = new THREE.CylinderGeometry(holeR, radius * 0.84, 2.4, 16, 1, true);
+      const lowerMat = new THREE.MeshBasicMaterial({
+        color: 0x090712,
+        side: THREE.BackSide,
+        stencilWrite: true,
+        stencilRef: 1,
+        stencilFunc: THREE.EqualStencilFunc,
+        stencilFail: THREE.KeepStencilOp,
+        stencilZFail: THREE.KeepStencilOp,
+        stencilZPass: THREE.KeepStencilOp
+      });
+      const lowerWall = new THREE.Mesh(lowerGeo, lowerMat);
+      lowerWall.position.y = -2.15;
+      lowerWall.renderOrder = 3;
+      grp.add(lowerWall);
+
+      const bottomGeo = new THREE.CircleGeometry(radius * 0.88, 16);
+      bottomGeo.rotateX(-Math.PI / 2);
+      const bottomMat = new THREE.MeshBasicMaterial({
+        color: 0x040308,
+        stencilWrite: true,
+        stencilRef: 1,
+        stencilFunc: THREE.EqualStencilFunc,
+        stencilFail: THREE.KeepStencilOp,
+        stencilZFail: THREE.KeepStencilOp,
+        stencilZPass: THREE.KeepStencilOp
+      });
+      const bottomCap = new THREE.Mesh(bottomGeo, bottomMat);
+      bottomCap.position.y = -3.32;
+      bottomCap.renderOrder = 3;
+      grp.add(bottomCap);
+
+      // 3) 3D beveled cracked rim collar + glowing fissure skirt around the opening
+      const rimGeo = new THREE.TorusGeometry(radius * 0.96, 0.14, 6, 16);
+      const rimMat = new THREE.MeshStandardMaterial({
+        color: pal.pitRim,
+        roughness: 0.78,
+        flatShading: true
+      });
+      const rimMesh = new THREE.Mesh(rimGeo, rimMat);
+      rimMesh.rotation.x = Math.PI / 2;
+      rimMesh.scale.set(1, 1, 0.45);
+      rimMesh.position.y = 0.088;
+      rimMesh.renderOrder = 4;
+      grp.add(rimMesh);
+
+      const skirtGeo = new THREE.RingGeometry(holeR, radius * 1.32, 16);
+      skirtGeo.rotateX(-Math.PI / 2);
+      const skirtMat = new THREE.MeshBasicMaterial({
+        color: pal.fissureGlow,
+        transparent: true,
+        opacity: 0.55,
+        depthWrite: false
+      });
+      const skirtMesh = new THREE.Mesh(skirtGeo, skirtMat);
+      skirtMesh.position.y = 0.090;
+      skirtMesh.renderOrder = 4;
+      grp.add(skirtMesh);
+
+      return grp;
     }
     const mat = new THREE.ShaderMaterial({
       vertexShader: SHOCKWAVE_VERT,
@@ -1088,7 +1247,8 @@ export function createStylizedVfx(THREE, scene) {
     const mesh = new THREE.Mesh(quadGeo, mat);
     mesh.rotation.x = -Math.PI / 2;
     mesh.scale.set(radius * 2.0, radius * 2.0, 1);
-    mesh.position.y = 0.05;
+    mesh.position.y = 0.086;
+    mesh.renderOrder = 4;
     return mesh;
   }
 
@@ -1097,7 +1257,7 @@ export function createStylizedVfx(THREE, scene) {
     if (!visible) return;
     const h = Math.max(0, y);
     const sc = Math.max(0.75, 1.35 - h * 0.07);
-    contactAO.position.set(x, 0.028, z);
+    contactAO.position.set(x, 0.078, z);
     contactAO.scale.set(sc, sc, 1);
     contactAO.material.opacity = Math.max(0.20, 0.72 - h * 0.075);
   }
@@ -1105,7 +1265,7 @@ export function createStylizedVfx(THREE, scene) {
   function updateLeapReticle(x, z, radius, visible, timeSec, pulse = 0.65, colorHex = 0xEF4444) {
     leapReticle.visible = Boolean(visible);
     if (!visible) return;
-    leapReticle.position.set(x, 0.055, z);
+    leapReticle.position.set(x, 0.092, z);
     leapReticle.scale.set(radius * 2.0, radius * 2.0, 1);
     leapReticleMat.uniforms.uTime.value = timeSec;
     leapReticleMat.uniforms.uPulse.value = pulse;
@@ -1120,7 +1280,7 @@ export function createStylizedVfx(THREE, scene) {
     if (!show) return;
 
     const p = Math.max(0, Math.min(1, progress));
-    primeGauge.position.set(x, 0.068, z);
+    primeGauge.position.set(x, 0.094, z);
     primeGauge.rotation.z = timeSec * 0.45;
     primeGaugeMat.uniforms.uTime.value = timeSec;
     primeGaugeMat.uniforms.uProgress.value = p;
@@ -1306,7 +1466,22 @@ export function createStylizedVfx(THREE, scene) {
     primeOrbitGroup.visible = false;
   }
 
+  function disposeObject(obj) {
+    if (!obj) return;
+    obj.traverse((child) => {
+      if (child.geometry && child.geometry !== quadGeo && child.geometry !== coneGeo && child.geometry !== debrisGeo && child.geometry !== sparkGeo && child.geometry !== chevGeo) {
+        child.geometry.dispose();
+      }
+      if (child.material) {
+        if (Array.isArray(child.material)) child.material.forEach((m) => m.dispose());
+        else child.material.dispose();
+      }
+    });
+  }
+
   return {
+    setTheme,
+    getThemePalette,
     spawnDebris,
     spawnSparks,
     spawnMuzzleFlash,
@@ -1315,6 +1490,7 @@ export function createStylizedVfx(THREE, scene) {
     spawnDustPlume,
     createFresnelHalo,
     createEnergyFieldMesh,
+    disposeObject,
     updateContactAO,
     updateLeapReticle,
     updateSkillAura,
