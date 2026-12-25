@@ -3,6 +3,8 @@ import {
   buildBrawlProjectileModel,
   buildBrawlWeaponModel,
   createAnchorWeightsVisual,
+  createBumperDroneVisual,
+  createFrostSkatesVisual,
   createGrappleVisuals,
   createMeteorBoardVisual,
   createReflectorPlatesVisual,
@@ -2064,6 +2066,25 @@ export function bootGame(hooks = {}) {
     function getCorePedScale() {
       return Math.min(1, getArenaLevelSpec(currentArenaLevel).outerR / 13.4);
     }
+    // Let open-bottom tile_pit stencil holes cut cleanly through central support piers too
+    function applyPitStencilCutout(obj) {
+      if (!obj) return obj;
+      obj.traverse((child) => {
+        if (!child.material) return;
+        const mats = Array.isArray(child.material) ? child.material : [child.material];
+        mats.forEach((m) => {
+          if (SHARED_OUTLINE_MATS.has(m)) return;
+          m.stencilWrite = true;
+          m.stencilRef = 1;
+          m.stencilFunc = THREE.NotEqualStencilFunc;
+          m.stencilFail = THREE.KeepStencilOp;
+          m.stencilZFail = THREE.KeepStencilOp;
+          m.stencilZPass = THREE.KeepStencilOp;
+        });
+        child.renderOrder = 2;
+      });
+      return obj;
+    }
 
     function buildEnvSlate() {
       const envPush = getEnvPush();
@@ -2152,6 +2173,7 @@ export function bootGame(hooks = {}) {
       ), true);
       coreCollar.rotation.y = Math.PI / 8;
       coreCollar.position.y = -1.25;
+      applyPitStencilCutout(coreCollar);
 
       const underCyanRing = new THREE.Mesh(
         new THREE.RingGeometry(6.2 * pedSc, 7.1 * pedSc, 8),
@@ -2167,6 +2189,19 @@ export function bootGame(hooks = {}) {
       ), true);
       innerShaft.rotation.y = Math.PI / 8;
       innerShaft.position.y = -4.9;
+      applyPitStencilCutout(innerShaft);
+
+      // Glowing under-arena circuit traces visible directly through open-bottom tile_pit holes
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2 + 0.2;
+        const bar = new THREE.Mesh(
+          new THREE.BoxGeometry(0.42, 0.14, 4.8),
+          new THREE.MeshBasicMaterial({ color: i % 2 === 0 ? 0x22D3EE : 0xFF5733, transparent: true, opacity: 0.85 })
+        );
+        bar.position.set(Math.cos(a) * 5.4, -8.12, Math.sin(a) * 5.4);
+        bar.rotation.y = -a + Math.PI / 2;
+        envGroup.add(bar);
+      }
 
       const pitFloorHalo = new THREE.Mesh(
         new THREE.RingGeometry(5.0 * pedSc, 7.6 * pedSc, 8),
@@ -2264,7 +2299,7 @@ export function bootGame(hooks = {}) {
       envWaterMesh.position.y = -3.8;
       envGroup.add(envWaterMesh);
 
-      // Animated pale teal river ripples at y = -3.66
+      // Animated pale teal river ripples at y = -3.66 (outer moat + under-arena caustics seen through tile_pit holes!)
       const glintGeo = new THREE.BoxGeometry(1.75, 0.08, 0.34);
       const gRng = createPRNG(309);
       for (let i = 0; i < 22; i++) {
@@ -2277,6 +2312,18 @@ export function bootGame(hooks = {}) {
         gm.position.set(gx, -3.66, gz);
         envGroup.add(gm);
         envWaterGlints.push({ mesh: gm, mat: gMat, baseX: gx, baseY: -3.66, phase: gRng() * Math.PI * 2, spd: 1.8 + gRng() * 1.5 });
+      }
+      for (let i = 0; i < 12; i++) {
+        const a = (i / 12) * Math.PI * 2 + 0.25;
+        const r = 2.6 + (i % 3) * 3.1;
+        const gx = Math.cos(a) * r;
+        const gz = Math.sin(a) * r;
+        const gMat = new THREE.MeshBasicMaterial({ color: i % 2 === 0 ? 0xCCFBF1 : 0x5EEAD4, transparent: true, opacity: 0.78 });
+        const gm = new THREE.Mesh(glintGeo, gMat);
+        gm.position.set(gx, -3.64, gz);
+        gm.rotation.y = a * 0.5;
+        envGroup.add(gm);
+        envWaterGlints.push({ mesh: gm, mat: gMat, baseX: gx, baseY: -3.64, phase: gRng() * Math.PI * 2, spd: 2.2 + gRng() * 1.4 });
       }
 
       const grassLightMat = new THREE.MeshStandardMaterial({ color: 0x65A32E, map: getVoxelTex(0x65A32E, 'grass'), roughness: 0.86 });
@@ -2301,6 +2348,7 @@ export function bootGame(hooks = {}) {
       ), true);
       forestCorePier.rotation.y = Math.PI / 8;
       forestCorePier.position.y = -2.25;
+      applyPitStencilCutout(forestCorePier);
       envGroup.add(forestCorePier);
 
       // Wide river moat with seamless highland waterfall channel, waterwheel bay & stepping stones (zero merging on Lv 1..5!)
@@ -2517,6 +2565,27 @@ export function bootGame(hooks = {}) {
         envGroup.add(rm);
         envSunsetReflects.push({ mesh: rm, mat: rMat, phase: i * 0.65 });
       }
+      // Under-arena molten magma glints & rising fire embers seen directly through open-bottom tile_pit holes
+      for (let i = 0; i < 12; i++) {
+        const a = (i / 12) * Math.PI * 2 + 0.15;
+        const r = 2.4 + (i % 3) * 3.0;
+        const rMat = new THREE.MeshBasicMaterial({ color: i % 2 === 0 ? 0xFEF08A : 0xFB923C, transparent: true, opacity: 0.88 });
+        const rm = new THREE.Mesh(refGeo, rMat);
+        rm.position.set(Math.cos(a) * r, -6.58, Math.sin(a) * r);
+        rm.rotation.y = a;
+        envGroup.add(rm);
+        envSunsetReflects.push({ mesh: rm, mat: rMat, phase: i * 0.55 });
+      }
+      const underEmberGeo = new THREE.BoxGeometry(0.45, 0.45, 0.45);
+      for (let i = 0; i < 10; i++) {
+        const a = (i / 10) * Math.PI * 2;
+        const r = 2.2 + (i % 3) * 2.8;
+        const eMat = new THREE.MeshBasicMaterial({ color: i % 2 === 0 ? 0xFACC15 : 0xF97316, transparent: true, opacity: 0.92 });
+        const em = new THREE.Mesh(underEmberGeo, eMat);
+        em.position.set(Math.cos(a) * r, -6.2, Math.sin(a) * r);
+        envGroup.add(em);
+        envSunsetEmbers.push({ mesh: em, mat: eMat, baseY: -6.2, spd: 1.4 + (i % 3) * 0.55, phase: i * 0.62 });
+      }
 
       const rockTerrMat = new THREE.MeshStandardMaterial({ color: 0xA83A1E, map: getVoxelTex(0xA83A1E, 'rock'), roughness: 0.88 });
       const rockMidMat  = new THREE.MeshStandardMaterial({ color: 0x8F2D15, map: getVoxelTex(0x8F2D15, 'rock'), roughness: 0.9 });
@@ -2532,9 +2601,11 @@ export function bootGame(hooks = {}) {
       const capBase = addOutline(new THREE.Mesh(new THREE.CylinderGeometry(7.2 * pedSc, 5.4 * pedSc, 1.8, 8), rockMidMat), true);
       capBase.rotation.y = Math.PI / 8;
       capBase.position.y = -1.4;
+      applyPitStencilCutout(capBase);
       const supPillar = addOutline(new THREE.Mesh(new THREE.CylinderGeometry(5.0 * pedSc, 5.8 * pedSc, 5.0, 8), rockDarkMat));
       supPillar.rotation.y = Math.PI / 8;
       supPillar.position.y = -4.6;
+      applyPitStencilCutout(supPillar);
       const splash = new THREE.Mesh(
         new THREE.RingGeometry(5.8 * pedSc, 8.2 * pedSc, 8),
         new THREE.MeshBasicMaterial({ color: 0xFDE047, transparent: true, opacity: 0.82, side: THREE.DoubleSide })
@@ -2769,6 +2840,7 @@ export function bootGame(hooks = {}) {
       );
       underPed.rotation.y = Math.PI / 8;
       underPed.position.y = -1.65;
+      applyPitStencilCutout(underPed);
       envGroup.add(goldWell, underPed);
 
       // Outer Atrium Glass Balustrade framing the amber well
@@ -3022,10 +3094,19 @@ export function bootGame(hooks = {}) {
       const coreCollar = addOutline(new THREE.Mesh(new THREE.CylinderGeometry(7.2 * pedSc, 6.4 * pedSc, 1.2, 8), bldgLitMat), true);
       coreCollar.rotation.y = Math.PI / 8;
       coreCollar.position.y = -0.9;
+      applyPitStencilCutout(coreCollar);
       const coreTower = addOutline(new THREE.Mesh(new THREE.CylinderGeometry(6.4 * pedSc, 6.8 * pedSc, 6.2, 8), bldgMat));
       coreTower.rotation.y = Math.PI / 8;
       coreTower.position.y = -4.4;
+      applyPitStencilCutout(coreTower);
       envGroup.add(coreCollar, coreTower);
+      // Neon lane dashes running directly underneath the helipad (visible through tile_pit holes!)
+      for (let d = -9; d <= 9; d += 3.0) {
+        const dash = new THREE.Mesh(new THREE.PlaneGeometry(0.36, 1.6), dashMat);
+        dash.rotation.x = -Math.PI / 2;
+        dash.position.set(d * 0.6, -7.42, d);
+        envGroup.add(dash);
+      }
       for (let row = 0; row < 3; row++) {
         for (let i = 0; i < 8; i++) {
           const a = (i / 8) * Math.PI * 2;
@@ -4027,6 +4108,7 @@ export function bootGame(hooks = {}) {
     const anchorVisual = createAnchorWeightsVisual(THREE, playerGroup);
     const surfVisual = createMeteorBoardVisual(THREE, playerGroup);
     const reflectVisual = createReflectorPlatesVisual(THREE, playerGroup);
+    const frostSkatesVisual = createFrostSkatesVisual(THREE, playerMesh.userData.r);
     let mountedWeaponId = null;
     let mountedWeaponMesh = null;
     let fpWeaponMesh = null;
@@ -11052,6 +11134,7 @@ export function bootGame(hooks = {}) {
       anchorVisual.visible = false;
       surfVisual.visible = false;
       reflectVisual.update(0, 0, false);
+      frostSkatesVisual.setVisible(false);
       playerMat.transparent = false;
       playerMat.opacity = 1.0;
       playerMat.emissiveIntensity = 0.38;
@@ -11245,10 +11328,7 @@ export function bootGame(hooks = {}) {
     function spawnBrawlGadget(kind, x, z, dur, radius, colorHex, ownerTeam) {
       let mesh;
       if (kind === 'bumper_drone') {
-        mesh = new THREE.Mesh(
-          new THREE.OctahedronGeometry(0.58, 0),
-          new THREE.MeshStandardMaterial({ color: 0x22D3EE, emissive: 0x0284C7, emissiveIntensity: 0.6, flatShading: true })
-        );
+        mesh = createBumperDroneVisual(THREE);
         mesh.position.set(x, 0.85, z);
       } else if (kind === 'decoy') {
         const dMat = new THREE.MeshStandardMaterial({ color: 0x4ADE80, emissive: 0x16A34A, emissiveIntensity: 0.35, flatShading: true });
@@ -11257,7 +11337,8 @@ export function bootGame(hooks = {}) {
         mesh.position.set(x, 0, z);
       } else {
         mesh = vfx.createEnergyFieldMesh(kind, radius, colorHex);
-        mesh.position.set(x, kind === 'tile_pit' ? 0 : 0.086, z);
+        const yPos = (kind === 'tile_pit' || kind === 'pinball_pad' || kind === 'ice_patch' || kind === 'gravity_well') ? 0 : 0.086;
+        mesh.position.set(x, yPos, z);
       }
       brawlGroup.add(mesh);
       brawlSession.gadgets.push({
@@ -11272,6 +11353,7 @@ export function bootGame(hooks = {}) {
         dur,
         ownerTeam,
         hitCooldown: 0,
+        bounceAnim: 0,
         mesh
       });
     }
@@ -11349,7 +11431,6 @@ export function bootGame(hooks = {}) {
         vfx.spawnMuzzleFlash(mx, my, mz, dir.x, dir.z, 0xA855F7);
         spawnBrawlGadget('tile_pit', px, pz, 4.0, pitR, 0x05050A, coopSession.localTeamId);
         spawnShockwave(px, pz, 0xA855F7, 2.6);
-        vfx.spawnGroundCrack(px, pz, pitR + 0.65, 0xA855F7, { clampRadius: getOctagonEdgeRadius(px, pz, getActiveArenaRadius()) - 0.35 });
         vfx.spawnDebris(px, 0.25, pz, 0xA855F7, 14, 5.8, 5.2);
         spawnFloatPopup(px, pz, 'PIT OPEN!', 'hit');
         sound.playRingDrop();
@@ -11680,6 +11761,10 @@ export function bootGame(hooks = {}) {
         vfx.spawnSparks(player.x, 0.14, player.z, 0xF97316, 1, 2.2, 3.0);
       }
       reflectVisual.update(elapsed, brawlSession.reflectStacks || 0, Boolean(localAlive && brawlSession.reflectTimer > 0));
+      frostSkatesVisual.setVisible(Boolean(localAlive && brawlSession.frostTimer > 0));
+      if (localAlive && brawlSession.frostTimer > 0 && Math.hypot(player.vx, player.vz) > 1.2 && Math.random() < 0.45) {
+        vfx.spawnSparks(player.x, 0.14, player.z, 0xBAE6FD, 1, 1.8, 2.8, { themed: false });
+      }
       if (localAlive && brawlSession.cloakTimer > 0) {
         playerMat.transparent = true;
         playerMat.opacity = 0.42;
@@ -11974,7 +12059,12 @@ export function bootGame(hooks = {}) {
         if (g.hitCooldown > 0) g.hitCooldown = Math.max(0, g.hitCooldown - dt);
 
         if (g.kind === 'bumper_drone') {
-          g.mesh.rotation.y += dt * 5.0;
+          if (g.mesh.userData.rotors) {
+            g.mesh.userData.rotors.forEach((rt, idx) => { rt.rotation.y += (idx % 2 === 0 ? 1 : -1) * dt * 26.0; });
+          }
+          if (g.mesh.userData.core) {
+            g.mesh.userData.core.rotation.y += dt * 4.5;
+          }
           let tgt = null, bestD = Infinity;
           bots.forEach((b) => {
             if (!b.alive || b.falling || !isEnemyContender(b.teamId)) return;
@@ -11993,12 +12083,25 @@ export function bootGame(hooks = {}) {
             g.vz += (nz * 13.5 - g.vz) * Math.min(1, dt * 8);
             g.x += g.vx * dt;
             g.z += g.vz * dt;
-            g.mesh.position.set(g.x, 0.85 + Math.sin(elapsed * 7) * 0.12, g.z);
+            const spD = Math.hypot(g.vx, g.vz);
+            g.mesh.position.set(g.x, 0.88 + Math.sin(elapsed * 7) * 0.12, g.z);
+            if (spD > 0.3) {
+              g.mesh.rotation.y = Math.atan2(g.vx, g.vz);
+              g.mesh.rotation.x = Math.min(0.32, spD * 0.022);
+              if (Math.random() < 0.35) {
+                vfx.spawnSparks(g.x - (g.vx / spD) * 0.45, 0.86, g.z - (g.vz / spD) * 0.45, 0x38BDF8, 1, 0.8, 1.8, { themed: false });
+              }
+            }
             if (bestD < g.radius + 0.55 && g.hitCooldown <= 0) {
               g.hitCooldown = 0.65;
+              vfx.spawnShockwave(g.x, g.z, 0x22D3EE, 1.9, { themed: false });
               knockbackEnemyTarget(tgt.ent, tgt.isBot, nx, nz, 22.5, 0.48, 'DRONE RAM!');
               sound.playBump(true);
             }
+          } else {
+            g.mesh.position.y = 0.88 + Math.sin(elapsed * 7) * 0.12;
+            g.mesh.rotation.y += dt * 1.6;
+            g.mesh.rotation.x *= Math.pow(0.05, dt);
           }
         } else if (g.kind === 'decoy') {
           if (g.mesh.userData.r) animRunner(g.mesh.userData.r, elapsed, 1.0);
@@ -12007,44 +12110,91 @@ export function bootGame(hooks = {}) {
           const maxD = getOctagonEdgeRadius(g.x, g.z, activeR) - 0.8;
           if (Math.hypot(g.x, g.z) > maxD) g.mesh.rotation.y += Math.PI * 0.65;
           g.mesh.position.set(g.x, 0, g.z);
-        } else if (g.kind === 'tile_pit' && g.age >= 0.45) {
-          bots.forEach((b) => {
-            if (!b.alive || b.falling || (b.y || 0) >= 0.55) return;
-            if (Math.hypot(b.x - g.x, b.z - g.z) < g.radius - 0.25) {
-              b.lastBumpedByPlayer = elapsed;
-              b.lastBumpedByUsername = coopSession.localUsername;
-              b.lastBumpedByHumanAt = elapsed;
-              b.x += (g.x - b.x) * 0.35;
-              b.z += (g.z - b.z) * 0.35;
-              b.vx *= 0.35;
-              b.vz *= 0.35;
-              b.vy = -7.0;
-              b.y = -0.2;
-              b.falling = true;
-              eliminateBot(b, true);
+        } else if (g.kind === 'tile_pit') {
+          // Animate theme-matched abyss motes rising through the open hole
+          if (g.mesh.userData.abyssMotes) {
+            g.mesh.userData.abyssMotes.forEach((m) => {
+              const cyc = (elapsed * m.spd + m.phase) % 2.8;
+              m.mesh.position.y = -3.1 + cyc * 1.1;
+              m.mesh.position.x = m.baseX + Math.sin(elapsed * 2.5 + m.phase) * 0.14;
+              m.mesh.position.z = m.baseZ + Math.cos(elapsed * 2.2 + m.phase) * 0.14;
+              m.mat.opacity = Math.sin((cyc / 2.8) * Math.PI) * 0.9;
+            });
+          }
+          if (g.mesh.userData.abyssRing) {
+            g.mesh.userData.abyssRing.rotation.z += dt * 0.9;
+          }
+          if (g.age >= 0.45) {
+            bots.forEach((b) => {
+              if (!b.alive || b.falling || (b.y || 0) >= 0.55) return;
+              if (Math.hypot(b.x - g.x, b.z - g.z) < g.radius - 0.25) {
+                b.lastBumpedByPlayer = elapsed;
+                b.lastBumpedByUsername = coopSession.localUsername;
+                b.lastBumpedByHumanAt = elapsed;
+                b.x += (g.x - b.x) * 0.35;
+                b.z += (g.z - b.z) * 0.35;
+                b.vx *= 0.35;
+                b.vz *= 0.35;
+                b.vy = -7.0;
+                b.y = -0.2;
+                b.falling = true;
+                eliminateBot(b, true);
+              }
+            });
+            if (localAlive && g.age >= 0.85 && player.y < 0.55 && Math.hypot(player.x - g.x, player.z - g.z) < g.radius - 0.35) {
+              player.x += (g.x - player.x) * 0.3;
+              player.z += (g.z - player.z) * 0.3;
+              player.vx *= 0.3;
+              player.vz *= 0.3;
+              player.vy = -7.5;
+              player.y = -0.2;
+              player.falling = true;
+              player.fallTimer = 0;
+              if (lh) {
+                lh.alive = false;
+                lh.falling = true;
+                lh.survived = elapsed;
+                markContenderEliminated(lh);
+              }
+              gameState = 'FALLING';
+              sound.playDeathSound();
+              spawnFloatPopup(player.x, player.z, 'PITFALL!', 'ringout');
+              updateAliveHUD();
             }
-          });
-          if (localAlive && g.age >= 0.85 && player.y < 0.55 && Math.hypot(player.x - g.x, player.z - g.z) < g.radius - 0.35) {
-            player.x += (g.x - player.x) * 0.3;
-            player.z += (g.z - player.z) * 0.3;
-            player.vx *= 0.3;
-            player.vz *= 0.3;
-            player.vy = -7.5;
-            player.y = -0.2;
-            player.falling = true;
-            player.fallTimer = 0;
-            if (lh) {
-              lh.alive = false;
-              lh.falling = true;
-              lh.survived = elapsed;
-              markContenderEliminated(lh);
-            }
-            gameState = 'FALLING';
-            sound.playDeathSound();
-            spawnFloatPopup(player.x, player.z, 'PITFALL!', 'ringout');
-            updateAliveHUD();
           }
         } else if (g.kind === 'gravity_well') {
+          const ud = g.mesh.userData;
+          const lifeU = Math.min(1, g.age / g.dur);
+          const collapse = lifeU > 0.86 ? (1 - (lifeU - 0.86) / 0.14) : 1.0;
+          if (ud.pullMat) ud.pullMat.uniforms.uTime.value = elapsed;
+          if (ud.ringA) {
+            ud.ringA.rotation.z += dt * (3.2 + lifeU * 4.5);
+            ud.ringA.rotation.y += dt * 1.4;
+            ud.ringA.scale.setScalar(0.85 + 0.25 * collapse);
+          }
+          if (ud.ringB) {
+            ud.ringB.rotation.z -= dt * (2.6 + lifeU * 4.0);
+            ud.ringB.rotation.x += dt * 1.1;
+            ud.ringB.scale.setScalar(0.85 + 0.22 * collapse);
+          }
+          if (ud.core) {
+            const pSc = (0.95 + Math.sin(elapsed * 14) * 0.08) * (lifeU > 0.86 ? (0.4 + 1.2 * (1 - collapse)) : 1.0);
+            ud.core.scale.setScalar(pSc);
+            ud.core.rotation.y += dt * 3.5;
+          }
+          if (ud.shards) {
+            ud.shards.forEach((sh, si) => {
+              sh.ang += dt * (2.8 + lifeU * 5.2);
+              const cyc = (elapsed * 1.2 + si * 0.25) % 1.0;
+              const sr = sh.startR * (1 - cyc * 0.78) * Math.max(0.2, collapse);
+              sh.mesh.position.set(Math.cos(sh.ang) * sr, 0.95 + sh.yOff * (1 - cyc * 0.7), Math.sin(sh.ang) * sr);
+              sh.mesh.rotation.set(elapsed * 5 + si, elapsed * 4, 0);
+              sh.mesh.scale.setScalar(0.65 + (1 - cyc) * 0.55);
+            });
+          }
+          if (lifeU > 0.84 && Math.random() < 0.65) {
+            vfx.spawnSparks(g.x, 0.95, g.z, 0xC4B5FD, 2, 2.5, 4.2, { themed: false });
+          }
           bots.forEach((b) => {
             if (!b.alive || b.falling || !isEnemyContender(b.teamId)) return;
             const dx = g.x - b.x, dz = g.z - b.z;
@@ -12054,24 +12204,39 @@ export function bootGame(hooks = {}) {
               b.vz += (dz / d) * 20.0 * dt;
             }
           });
-        } else if (g.kind === 'pinball_pad' && g.hitCooldown <= 0) {
-          bots.forEach((b) => {
-            if (!b.alive || b.falling || (b.y || 0) > 0.5) return;
-            if (Math.hypot(b.x - g.x, b.z - g.z) < g.radius) {
+        } else if (g.kind === 'pinball_pad') {
+          if (g.bounceAnim > 0) g.bounceAnim = Math.max(0, g.bounceAnim - dt * 3.8);
+          const ud = g.mesh.userData;
+          if (ud.cap && ud.piston) {
+            const springOff = Math.sin(g.bounceAnim * Math.PI * 3.0) * g.bounceAnim * 0.36;
+            ud.cap.position.y = 0.56 + springOff;
+            ud.piston.scale.y = Math.max(0.45, 1.0 + springOff * 1.4);
+          }
+          if (g.hitCooldown <= 0) {
+            bots.forEach((b) => {
+              if (!b.alive || b.falling || (b.y || 0) > 0.5) return;
+              if (Math.hypot(b.x - g.x, b.z - g.z) < g.radius) {
+                g.hitCooldown = 0.35;
+                g.bounceAnim = 1.0;
+                vfx.spawnShockwave(g.x, g.z, 0x4ADE80, 2.2, { themed: false });
+                vfx.spawnSparks(g.x, 0.65, g.z, 0xFEF08A, 8, 5.5, 6.2, { themed: false });
+                const dOut = Math.hypot(b.x, b.z) || 1;
+                b.vy = 9.2;
+                b.y = 0.1;
+                knockbackEnemyTarget(b, true, b.x / dOut, b.z / dOut, 23.5, 0.5, 'BOING!');
+                sound.playUpvote();
+              }
+            });
+            if (localAlive && g.age > 0.55 && player.y < 0.35 && Math.hypot(player.x - g.x, player.z - g.z) < g.radius) {
               g.hitCooldown = 0.35;
-              const dOut = Math.hypot(b.x, b.z) || 1;
-              b.vy = 9.2;
-              b.y = 0.1;
-              knockbackEnemyTarget(b, true, b.x / dOut, b.z / dOut, 23.5, 0.5, 'BOING!');
+              g.bounceAnim = 1.0;
+              vfx.spawnShockwave(g.x, g.z, 0x4ADE80, 2.2, { themed: false });
+              vfx.spawnSparks(g.x, 0.65, g.z, 0xFEF08A, 8, 5.5, 6.2, { themed: false });
+              player.vy = 11.2;
+              player.y = 0.1;
+              spawnFloatPopup(player.x, player.z, 'BOING!', 'bump');
               sound.playUpvote();
             }
-          });
-          if (localAlive && g.age > 0.55 && player.y < 0.35 && Math.hypot(player.x - g.x, player.z - g.z) < g.radius) {
-            g.hitCooldown = 0.35;
-            player.vy = 11.2;
-            player.y = 0.1;
-            spawnFloatPopup(player.x, player.z, 'BOING!', 'bump');
-            sound.playUpvote();
           }
         } else if (g.kind === 'ice_patch') {
           bots.forEach((b) => {
@@ -12089,9 +12254,7 @@ export function bootGame(hooks = {}) {
             radialBrawlBlast(g.x, g.z, g.radius + 0.6, 24.5, 0x818CF8, 'VORTEX POP!');
           }
           brawlGroup.remove(g.mesh);
-          if (g.kind === 'tile_pit') {
-            vfx.disposeObject(g.mesh);
-          }
+          vfx.disposeObject(g.mesh);
           brawlSession.gadgets.splice(i, 1);
         }
       }
@@ -12345,6 +12508,57 @@ export function bootGame(hooks = {}) {
       if (coopSession) {
         exitCoopMatch();
       }
+    }
+
+    if (window.location.hostname === 'localhost' && window.location.search.includes('devtest=1')) {
+      const bar = document.createElement('div');
+      bar.id = 'dodge-devtest-bar';
+      bar.style.cssText = 'position:fixed;top:52px;left:10px;z-index:99999;display:flex;flex-wrap:wrap;gap:4px;max-width:340px;background:rgba(15,23,42,0.85);padding:5px;border:1px solid #38bdf8;font:600 10px monospace;';
+      const addBtn = (label, fn) => {
+        const b = document.createElement('button');
+        b.textContent = label;
+        b.style.cssText = 'background:#1e293b;color:#f8fafc;border:1px solid #64748b;padding:3px 6px;cursor:pointer;';
+        b.addEventListener('click', (ev) => { ev.stopPropagation(); fn(); });
+        bar.appendChild(b);
+      };
+      const fireW = (id, ammo = 3) => {
+        if (!brawlSession) return;
+        brawlSession.weapon = id;
+        brawlSession.weaponAmmo = ammo;
+        syncEquippedWeaponVisual();
+        emitBrawlLoadoutHud();
+        fireBrawlWeapon(false);
+      };
+      addBtn('T:FOREST', () => applyTheme('forest'));
+      addBtn('T:SUNSET', () => applyTheme('sunset'));
+      addBtn('T:CITY', () => applyTheme('city'));
+      addBtn('T:OFFICE', () => applyTheme('office'));
+      addBtn('T:SLATE', () => applyTheme('slate'));
+      addBtn('FIRE:PIT', () => fireW('tile_breaker', 4));
+      addBtn('FIRE:DRONE', () => fireW('bumper_drone', 3));
+      addBtn('FIRE:PAD', () => fireW('pinball_pad', 3));
+      addBtn('FIRE:WELL', () => fireW('gravity_well', 3));
+      addBtn('FIRE:SKATES', () => fireW('frost_skates', 3));
+      document.body.appendChild(bar);
+      window.__dodgeTest = {
+        equipWeapon(id, ammo = 3) {
+          if (!brawlSession) return false;
+          brawlSession.weapon = id;
+          brawlSession.weaponAmmo = ammo;
+          syncEquippedWeaponVisual();
+          emitBrawlLoadoutHud();
+          return true;
+        },
+        triggerWeapon() {
+          if (!brawlSession) return false;
+          fireBrawlWeapon(false);
+          return true;
+        },
+        setTheme(key) {
+          applyTheme(key);
+          return currentThemeKey;
+        }
+      };
     }
 
     return {

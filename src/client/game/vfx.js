@@ -445,31 +445,61 @@ export function buildBrawlWeaponModel(THREE, weaponId) {
     mk(0.18, 0.32, 0.18, 0x111827, 0, -0.14, 0.08);
     muzzleLocal = new THREE.Vector3(0, 0.12, 1.12);
   } else if (weaponId === 'bumper_drone') {
-    // Compact hovering cyan voxel quad-drone held at the ready
-    mk(0.46, 0.18, 0.46, 0x0F172A, 0, 0.18, 0.42);
-    mk(0.26, 0.22, 0.26, 0x22D3EE, 0, 0.24, 0.42, 0x06B6D4, 0.7);
-    [[-0.28, -0.28], [0.28, -0.28], [-0.28, 0.28], [0.28, 0.28]].forEach(([rx, rz]) => {
-      mk(0.18, 0.08, 0.18, 0x38BDF8, rx, 0.26, 0.42 + rz, 0x0284C7, 0.5);
+    // Articulated cyan voxel quad-rotor hunter drone held at the ready
+    mk(0.42, 0.20, 0.48, 0x0F172A, 0, 0.18, 0.40);
+    mk(0.24, 0.22, 0.24, 0x22D3EE, 0, 0.24, 0.40, 0x06B6D4, 0.78);
+    mk(0.24, 0.10, 0.08, 0xFF5D3D, 0, 0.20, 0.65, 0xEF4444, 0.9); // visor eye
+    [[-0.28, -0.26], [0.28, -0.26], [-0.28, 0.26], [0.28, 0.26]].forEach(([rx, rz]) => {
+      mk(0.10, 0.08, 0.10, 0x334155, rx * 0.6, 0.20, 0.40 + rz * 0.6);
+      mk(0.22, 0.05, 0.22, 0x38BDF8, rx, 0.26, 0.40 + rz, 0x0284C7, 0.55);
     });
-    muzzleLocal = new THREE.Vector3(0, 0.2, 0.9);
+    const bump = new THREE.Mesh(
+      new THREE.TorusGeometry(0.32, 0.04, 5, 10, Math.PI),
+      new THREE.MeshBasicMaterial({ color: 0x38BDF8 })
+    );
+    bump.rotation.x = Math.PI / 2;
+    bump.position.set(0, 0.18, 0.56);
+    g.add(bump);
+    muzzleLocal = new THREE.Vector3(0, 0.2, 0.94);
   } else if (weaponId === 'gravity_well') {
-    // Dark metal prongs cradling a violet vortex orb
+    // Dark metal prongs cradling a ringed mini black-hole vortex core
     mk(0.24, 0.24, 0.56, 0x1E293B, 0, 0.12, 0.24);
-    mk(0.10, 0.10, 0.44, 0x6366F1, -0.20, 0.20, 0.62);
-    mk(0.10, 0.10, 0.44, 0x6366F1, 0.20, 0.20, 0.62);
-    mk(0.32, 0.32, 0.32, 0x818CF8, 0, 0.16, 0.72, 0x6366F1, 0.9);
-    muzzleLocal = new THREE.Vector3(0, 0.16, 0.96);
+    mk(0.10, 0.10, 0.46, 0x6366F1, -0.22, 0.20, 0.60);
+    mk(0.10, 0.10, 0.46, 0x6366F1, 0.22, 0.20, 0.60);
+    const orb = new THREE.Mesh(
+      new THREE.IcosahedronGeometry(0.18, 0),
+      new THREE.MeshBasicMaterial({ color: 0x05020D })
+    );
+    orb.position.set(0, 0.16, 0.72);
+    const acc = new THREE.Mesh(
+      new THREE.TorusGeometry(0.28, 0.035, 5, 14),
+      new THREE.MeshBasicMaterial({ color: 0xA855F7 })
+    );
+    acc.rotation.set(Math.PI * 0.36, 0.3, 0);
+    acc.position.set(0, 0.16, 0.72);
+    g.add(orb, acc);
+    muzzleLocal = new THREE.Vector3(0, 0.16, 0.98);
   } else if (weaponId === 'pinball_pad') {
-    // Spring-loaded emerald bumper disc
-    mk(0.62, 0.16, 0.62, 0x1E293B, 0, 0.12, 0.42);
-    mk(0.48, 0.20, 0.48, 0x4ADE80, 0, 0.22, 0.42, 0x16A34A, 0.65);
-    mk(0.24, 0.14, 0.24, 0xFACC15, 0, 0.30, 0.42, 0xCA8A04, 0.55);
-    muzzleLocal = new THREE.Vector3(0, 0.22, 0.85);
+    // Spring-loaded emerald arcade bumper with coiled ring & gold star cap
+    mk(0.64, 0.14, 0.64, 0x1E293B, 0, 0.10, 0.42);
+    const coil = new THREE.Mesh(
+      new THREE.TorusGeometry(0.20, 0.045, 5, 10),
+      new THREE.MeshBasicMaterial({ color: 0xFACC15 })
+    );
+    coil.rotation.x = Math.PI / 2;
+    coil.position.set(0, 0.20, 0.42);
+    g.add(coil);
+    mk(0.50, 0.16, 0.50, 0x4ADE80, 0, 0.29, 0.42, 0x16A34A, 0.65);
+    mk(0.32, 0.06, 0.10, 0xFEF08A, 0, 0.39, 0.42, 0xFACC15, 0.6);
+    mk(0.10, 0.06, 0.32, 0xFEF08A, 0, 0.39, 0.42, 0xFACC15, 0.6);
+    muzzleLocal = new THREE.Vector3(0, 0.24, 0.88);
   } else {
-    // frost_skates: crystalline cryo gauntlet/blades
-    mk(0.34, 0.28, 0.68, 0x0EA5E9, 0, 0.14, 0.36, 0x38BDF8, 0.6);
-    mk(0.14, 0.18, 0.56, 0xE0F2FE, -0.14, 0.12, 0.76, 0x7DD3FC, 0.75);
-    mk(0.14, 0.18, 0.56, 0xE0F2FE, 0.14, 0.12, 0.76, 0x7DD3FC, 0.75);
+    // frost_skates: twin crisp crystalline voxel ice blades
+    mk(0.34, 0.22, 0.58, 0x0EA5E9, 0, 0.16, 0.34, 0x38BDF8, 0.65);
+    mk(0.08, 0.14, 0.82, 0xE0F2FE, -0.14, 0.04, 0.48, 0x7DD3FC, 0.85);
+    mk(0.08, 0.14, 0.82, 0xE0F2FE, 0.14, 0.04, 0.48, 0x7DD3FC, 0.85);
+    mk(0.08, 0.14, 0.14, 0xBAE6FD, -0.14, 0.12, 0.90, 0x7DD3FC, 0.8);
+    mk(0.08, 0.14, 0.14, 0xBAE6FD, 0.14, 0.12, 0.90, 0x7DD3FC, 0.8);
     muzzleLocal = new THREE.Vector3(0, 0.14, 1.05);
   }
 
@@ -635,6 +665,111 @@ export function createMeteorBoardVisual(THREE, parent) {
   g.add(board, stripe, nose);
   parent.add(g);
   return g;
+}
+
+export function createBumperDroneVisual(THREE) {
+  const grp = new THREE.Group();
+  grp.userData.isDrone = true;
+  const armorMat = new THREE.MeshStandardMaterial({ color: 0x0F172A, roughness: 0.38, metalness: 0.55, flatShading: true });
+  const trimMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.45, metalness: 0.4, flatShading: true });
+  const coreMat = new THREE.MeshStandardMaterial({ color: 0x22D3EE, emissive: 0x06B6D4, emissiveIntensity: 0.85, flatShading: true });
+  const visorMat = new THREE.MeshBasicMaterial({ color: 0xFF5D3D });
+  const bladeMat = new THREE.MeshBasicMaterial({ color: 0xBAE6FD, transparent: true, opacity: 0.88 });
+
+  // Central armored chassis + glowing top power core + menacing targeting visor
+  const chassis = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.30, 0.74), armorMat);
+  chassis.castShadow = true;
+  const canopy = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.16, 0.48), trimMat);
+  canopy.position.y = 0.20;
+  const core = new THREE.Mesh(new THREE.OctahedronGeometry(0.20, 0), coreMat);
+  core.position.y = 0.32;
+  const visor = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.12, 0.10), visorMat);
+  visor.position.set(0, 0.02, 0.39);
+  const eyePupil = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.14, 0.12), new THREE.MeshBasicMaterial({ color: 0xFEF08A }));
+  eyePupil.position.set(0, 0.02, 0.41);
+  const thruster = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.14, 0.16), new THREE.MeshBasicMaterial({ color: 0x38BDF8 }));
+  thruster.position.set(0, -0.02, -0.40);
+  grp.add(chassis, canopy, core, visor, eyePupil, thruster);
+
+  // Curved front shock-bumper energy arc (+Z)
+  const bumper = new THREE.Mesh(
+    new THREE.TorusGeometry(0.66, 0.08, 6, 14, Math.PI),
+    new THREE.MeshBasicMaterial({ color: 0x38BDF8 })
+  );
+  bumper.rotation.x = Math.PI / 2;
+  bumper.position.set(0, -0.02, 0.10);
+  const bumperCore = new THREE.Mesh(
+    new THREE.TorusGeometry(0.66, 0.04, 5, 14, Math.PI * 0.85),
+    new THREE.MeshBasicMaterial({ color: 0xFEF08A })
+  );
+  bumperCore.rotation.x = Math.PI / 2;
+  bumperCore.rotation.z = Math.PI * 0.075;
+  bumperCore.position.set(0, -0.02, 0.10);
+  grp.add(bumper, bumperCore);
+
+  // 4 diagonal angled arms with spinning 2-blade voxel rotors
+  const rotors = [];
+  const offsets = [[-0.50, -0.46], [0.50, -0.46], [-0.50, 0.46], [0.50, 0.46]];
+  offsets.forEach(([ox, oz]) => {
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.10, 0.56), trimMat);
+    arm.position.set(ox * 0.55, 0.08, oz * 0.55);
+    arm.lookAt(ox, 0.14, oz);
+    grp.add(arm);
+
+    const pod = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.16, 0.16, 6), armorMat);
+    pod.position.set(ox, 0.14, oz);
+    grp.add(pod);
+
+    const guard = new THREE.Mesh(
+      new THREE.TorusGeometry(0.28, 0.032, 5, 10),
+      new THREE.MeshBasicMaterial({ color: 0x22D3EE })
+    );
+    guard.rotation.x = Math.PI / 2;
+    guard.position.set(ox, 0.22, oz);
+    grp.add(guard);
+
+    const rotorGrp = new THREE.Group();
+    rotorGrp.position.set(ox, 0.24, oz);
+    const b1 = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.035, 0.08), bladeMat);
+    const b2 = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.035, 0.48), bladeMat);
+    rotorGrp.add(b1, b2);
+    grp.add(rotorGrp);
+    rotors.push(rotorGrp);
+  });
+
+  grp.userData.rotors = rotors;
+  grp.userData.core = core;
+  return grp;
+}
+
+export function createFrostSkatesVisual(THREE, runnerRig) {
+  const skates = [];
+  if (runnerRig && runnerRig.legL && runnerRig.legR) {
+    const cuffMat = new THREE.MeshStandardMaterial({ color: 0x38BDF8, emissive: 0x0284C7, emissiveIntensity: 0.75, flatShading: true });
+    const bootMat = new THREE.MeshStandardMaterial({ color: 0x7DD3FC, emissive: 0x0EA5E9, emissiveIntensity: 0.45, transparent: true, opacity: 0.88, flatShading: true });
+    const bladeMat = new THREE.MeshBasicMaterial({ color: 0xE0F2FE });
+    [runnerRig.legL, runnerRig.legR].forEach((leg) => {
+      const sg = new THREE.Group();
+      sg.visible = false;
+      const cuff = new THREE.Mesh(new THREE.BoxGeometry(0.50, 0.16, 0.50), cuffMat);
+      cuff.position.set(0, -0.88, 0);
+      const sole = new THREE.Mesh(new THREE.BoxGeometry(0.50, 0.16, 0.78), bootMat);
+      sole.position.set(0, -1.08, 0.12);
+      const blade = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.16, 0.94), bladeMat);
+      blade.position.set(0, -1.24, 0.16);
+      const toePick = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.14, 0.16), bladeMat);
+      toePick.position.set(0, -1.14, 0.62);
+      sg.add(cuff, sole, blade, toePick);
+      leg.add(sg);
+      skates.push(sg);
+    });
+  }
+  return {
+    setVisible(v) {
+      const show = Boolean(v);
+      skates.forEach((s) => { s.visible = show; });
+    }
+  };
 }
 
 export function createReflectorPlatesVisual(THREE, parent) {
@@ -1009,7 +1144,13 @@ export function createStylizedVfx(THREE, scene) {
       depthWrite: false,
       polygonOffset: true,
       polygonOffsetFactor: -4,
-      polygonOffsetUnits: -4
+      polygonOffsetUnits: -4,
+      stencilWrite: true,
+      stencilRef: 1,
+      stencilFunc: THREE.NotEqualStencilFunc,
+      stencilFail: THREE.KeepStencilOp,
+      stencilZFail: THREE.KeepStencilOp,
+      stencilZPass: THREE.KeepStencilOp
     });
     const mesh = new THREE.Mesh(quadGeo, mat);
     mesh.rotation.x = -Math.PI / 2;
@@ -1130,9 +1271,10 @@ export function createStylizedVfx(THREE, scene) {
       const pal = getThemePalette();
       const grp = new THREE.Group();
       grp.userData.isPit = true;
+      grp.userData.abyssMotes = [];
       const holeR = radius * 0.94;
 
-      // 1) Stencil mask disc cuts cleanly through ringObjs (renderOrder = 2)
+      // 1) Stencil mask disc cuts cleanly through ringObjs & central piers (renderOrder = 1)
       const maskGeo = new THREE.CircleGeometry(holeR, 16);
       maskGeo.rotateX(-Math.PI / 2);
       const maskMat = new THREE.MeshBasicMaterial({
@@ -1151,10 +1293,12 @@ export function createStylizedVfx(THREE, scene) {
       maskMesh.renderOrder = 1;
       grp.add(maskMesh);
 
-      // 2) Recessed 3D vertical inner shaft walls (clipped inside stencil === 1)
+      // 2) OPEN-BOTTOM fractured slab thickness inner wall (NO lowerWall or bottomCap — reveals real envGroup abyss below!)
       const upperGeo = new THREE.CylinderGeometry(holeR, holeR, 1.05, 16, 1, true);
       const upperMat = new THREE.MeshStandardMaterial({
         color: pal.pitWall,
+        emissive: new THREE.Color(pal.fissureGlow),
+        emissiveIntensity: currentTheme === 'sunset' ? 0.32 : 0.14,
         roughness: 0.92,
         flatShading: true,
         side: THREE.BackSide,
@@ -1170,10 +1314,24 @@ export function createStylizedVfx(THREE, scene) {
       upperWall.renderOrder = 3;
       grp.add(upperWall);
 
-      const lowerGeo = new THREE.CylinderGeometry(holeR, radius * 0.84, 2.4, 16, 1, true);
-      const lowerMat = new THREE.MeshBasicMaterial({
-        color: 0x090712,
-        side: THREE.BackSide,
+      // 3) Theme-matched animated abyss motes inside the open shaft (water mist, fire embers, circuits, gold dust, neon streaks)
+      const moteConfigs = {
+        forest: { count: 7, colors: [0xCCFBF1, 0x22D3EE], speed: 1.6, tall: false, ringCol: 0x2DD4BF, ringY: -1.1 },
+        sunset: { count: 9, colors: [0xF97316, 0xFEF08A], speed: 2.8, tall: true,  ringCol: 0xFB923C, ringY: -1.05 },
+        slate:  { count: 7, colors: [0x22D3EE, 0xFF5733], speed: 2.1, tall: false, ringCol: 0x22D3EE, ringY: -1.0 },
+        office: { count: 6, colors: [0xFDE68A, 0xFBBF24], speed: 1.2, tall: false, ringCol: 0xFBBF24, ringY: -1.0 },
+        city:   { count: 7, colors: [0xE879F9, 0x22D3EE], speed: 2.4, tall: true,  ringCol: 0xE879F9, ringY: -1.0 }
+      };
+      const mc = moteConfigs[currentTheme] || moteConfigs.slate;
+
+      const abyssRingGeo = new THREE.RingGeometry(holeR * 0.72, holeR * 0.96, 16);
+      abyssRingGeo.rotateX(-Math.PI / 2);
+      const abyssRingMat = new THREE.MeshBasicMaterial({
+        color: mc.ringCol,
+        transparent: true,
+        opacity: 0.42,
+        side: THREE.DoubleSide,
+        depthWrite: false,
         stencilWrite: true,
         stencilRef: 1,
         stencilFunc: THREE.EqualStencilFunc,
@@ -1181,40 +1339,65 @@ export function createStylizedVfx(THREE, scene) {
         stencilZFail: THREE.KeepStencilOp,
         stencilZPass: THREE.KeepStencilOp
       });
-      const lowerWall = new THREE.Mesh(lowerGeo, lowerMat);
-      lowerWall.position.y = -2.15;
-      lowerWall.renderOrder = 3;
-      grp.add(lowerWall);
+      const abyssRing = new THREE.Mesh(abyssRingGeo, abyssRingMat);
+      abyssRing.position.y = mc.ringY;
+      abyssRing.renderOrder = 3;
+      grp.add(abyssRing);
+      grp.userData.abyssRing = abyssRing;
 
-      const bottomGeo = new THREE.CircleGeometry(radius * 0.88, 16);
-      bottomGeo.rotateX(-Math.PI / 2);
-      const bottomMat = new THREE.MeshBasicMaterial({
-        color: 0x040308,
-        stencilWrite: true,
-        stencilRef: 1,
-        stencilFunc: THREE.EqualStencilFunc,
-        stencilFail: THREE.KeepStencilOp,
-        stencilZFail: THREE.KeepStencilOp,
-        stencilZPass: THREE.KeepStencilOp
-      });
-      const bottomCap = new THREE.Mesh(bottomGeo, bottomMat);
-      bottomCap.position.y = -3.32;
-      bottomCap.renderOrder = 3;
-      grp.add(bottomCap);
+      for (let i = 0; i < mc.count; i++) {
+        const a = (i / mc.count) * Math.PI * 2 + Math.random() * 0.4;
+        const rM = holeR * (0.28 + Math.random() * 0.56);
+        const geoM = mc.tall
+          ? new THREE.BoxGeometry(0.18, 0.52, 0.18)
+          : new THREE.BoxGeometry(0.24, 0.24, 0.24);
+        const matM = new THREE.MeshBasicMaterial({
+          color: mc.colors[i % mc.colors.length],
+          transparent: true,
+          opacity: 0.85,
+          depthWrite: false,
+          stencilWrite: true,
+          stencilRef: 1,
+          stencilFunc: THREE.EqualStencilFunc,
+          stencilFail: THREE.KeepStencilOp,
+          stencilZFail: THREE.KeepStencilOp,
+          stencilZPass: THREE.KeepStencilOp
+        });
+        const m = new THREE.Mesh(geoM, matM);
+        const baseY = -2.8 - Math.random() * 1.4;
+        m.position.set(Math.cos(a) * rM, baseY, Math.sin(a) * rM);
+        m.renderOrder = 3;
+        grp.add(m);
+        grp.userData.abyssMotes.push({
+          mesh: m,
+          mat: matM,
+          baseX: Math.cos(a) * rM,
+          baseZ: Math.sin(a) * rM,
+          phase: Math.random() * Math.PI * 2,
+          spd: mc.speed * (0.75 + Math.random() * 0.55)
+        });
+      }
 
-      // 3) 3D beveled cracked rim collar + glowing fissure skirt around the opening
-      const rimGeo = new THREE.TorusGeometry(radius * 0.96, 0.14, 6, 16);
-      const rimMat = new THREE.MeshStandardMaterial({
-        color: pal.pitRim,
-        roughness: 0.78,
-        flatShading: true
-      });
-      const rimMesh = new THREE.Mesh(rimGeo, rimMat);
-      rimMesh.rotation.x = Math.PI / 2;
-      rimMesh.scale.set(1, 1, 0.45);
-      rimMesh.position.y = 0.088;
-      rimMesh.renderOrder = 4;
-      grp.add(rimMesh);
+      // 4) 12 jagged fractured low-poly rim chunks + glowing fissure skirt around the opening
+      for (let i = 0; i < 12; i++) {
+        const a = (i / 12) * Math.PI * 2 + (Math.random() - 0.5) * 0.18;
+        const rw = 0.42 + Math.random() * 0.48;
+        const rh = 0.14 + Math.random() * 0.16;
+        const rd = 0.28 + Math.random() * 0.24;
+        const shard = new THREE.Mesh(
+          new THREE.BoxGeometry(rw, rh, rd),
+          new THREE.MeshStandardMaterial({
+            color: i % 2 === 0 ? pal.pitRim : pal.pitWall,
+            roughness: 0.82,
+            flatShading: true
+          })
+        );
+        const sr = holeR + 0.08 + Math.random() * 0.12;
+        shard.position.set(Math.cos(a) * sr, 0.085 + rh * 0.18, Math.sin(a) * sr);
+        shard.rotation.set((Math.random() - 0.5) * 0.28, -a + Math.PI / 2, (Math.random() - 0.5) * 0.22);
+        shard.renderOrder = 4;
+        grp.add(shard);
+      }
 
       const skirtGeo = new THREE.RingGeometry(holeR, radius * 1.32, 16);
       skirtGeo.rotateX(-Math.PI / 2);
@@ -1231,17 +1414,244 @@ export function createStylizedVfx(THREE, scene) {
 
       return grp;
     }
+
+    if (kind === 'pinball_pad') {
+      const grp = new THREE.Group();
+      grp.userData.isSpringPad = true;
+
+      // Subtle glowing base ring on floor
+      const floorRing = new THREE.Mesh(
+        new THREE.RingGeometry(radius * 0.86, radius * 1.08, 16),
+        new THREE.MeshBasicMaterial({ color: 0x4ADE80, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false })
+      );
+      floorRing.rotation.x = -Math.PI / 2;
+      floorRing.position.y = 0.090;
+      floorRing.renderOrder = 4;
+      grp.add(floorRing);
+
+      // Heavy octagonal metallic base + 4 bolts
+      const base = new THREE.Mesh(
+        new THREE.CylinderGeometry(radius * 0.86, radius * 0.94, 0.18, 8),
+        new THREE.MeshStandardMaterial({ color: 0x1E293B, roughness: 0.48, metalness: 0.55, flatShading: true })
+      );
+      base.rotation.y = Math.PI / 8;
+      base.position.y = 0.16;
+      base.castShadow = true;
+      grp.add(base);
+      const boltMat = new THREE.MeshStandardMaterial({ color: 0x94A3B8, roughness: 0.35, metalness: 0.65 });
+      for (let i = 0; i < 4; i++) {
+        const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
+        const bolt = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.12, 0.18), boltMat);
+        bolt.position.set(Math.cos(a) * radius * 0.78, 0.25, Math.sin(a) * radius * 0.78);
+        grp.add(bolt);
+      }
+
+      // Glowing spring piston column + 2 stacked neon coiled spring rings
+      const piston = new THREE.Group();
+      piston.position.y = 0.22;
+      const shaft = new THREE.Mesh(
+        new THREE.CylinderGeometry(radius * 0.28, radius * 0.28, 0.44, 8),
+        new THREE.MeshStandardMaterial({ color: 0xFACC15, emissive: 0xCA8A04, emissiveIntensity: 0.65, flatShading: true })
+      );
+      shaft.position.y = 0.22;
+      const coil1 = new THREE.Mesh(
+        new THREE.TorusGeometry(radius * 0.46, 0.085, 6, 14),
+        new THREE.MeshBasicMaterial({ color: 0xFACC15 })
+      );
+      coil1.rotation.x = Math.PI / 2;
+      coil1.position.y = 0.12;
+      const coil2 = new THREE.Mesh(
+        new THREE.TorusGeometry(radius * 0.42, 0.075, 6, 14),
+        new THREE.MeshBasicMaterial({ color: 0x4ADE80 })
+      );
+      coil2.rotation.x = Math.PI / 2;
+      coil2.position.y = 0.28;
+      piston.add(shaft, coil1, coil2);
+      grp.add(piston);
+
+      // Raised cushioned octagonal emerald bumper cap + crisp 3D gold star emblem
+      const cap = new THREE.Group();
+      cap.position.y = 0.56;
+      const cushion = new THREE.Mesh(
+        new THREE.CylinderGeometry(radius * 0.70, radius * 0.78, 0.22, 8),
+        new THREE.MeshStandardMaterial({ color: 0x4ADE80, emissive: 0x16A34A, emissiveIntensity: 0.65, roughness: 0.35, flatShading: true })
+      );
+      cushion.rotation.y = Math.PI / 8;
+      cushion.castShadow = true;
+      const rim = new THREE.Mesh(
+        new THREE.TorusGeometry(radius * 0.73, 0.06, 6, 8),
+        new THREE.MeshBasicMaterial({ color: 0xFEF08A })
+      );
+      rim.rotation.x = Math.PI / 2;
+      rim.rotation.z = Math.PI / 8;
+      rim.position.y = 0.06;
+      const starMat = new THREE.MeshBasicMaterial({ color: 0xFEF08A });
+      const st1 = new THREE.Mesh(new THREE.BoxGeometry(radius * 0.90, 0.09, radius * 0.24), starMat);
+      st1.position.y = 0.13;
+      const st2 = new THREE.Mesh(new THREE.BoxGeometry(radius * 0.24, 0.09, radius * 0.90), starMat);
+      st2.position.y = 0.13;
+      const stCenter = new THREE.Mesh(new THREE.OctahedronGeometry(radius * 0.20, 0), new THREE.MeshBasicMaterial({ color: 0xFFFBEB }));
+      stCenter.position.y = 0.18;
+      cap.add(cushion, rim, st1, st2, stCenter);
+      grp.add(cap);
+
+      grp.userData.piston = piston;
+      grp.userData.cap = cap;
+      grp.userData.floorRing = floorRing;
+      return grp;
+    }
+
+    if (kind === 'ice_patch') {
+      const grp = new THREE.Group();
+      grp.userData.isIcePatch = true;
+
+      // Glazed faceted octagonal translucent ice slab
+      const slab = new THREE.Mesh(
+        new THREE.CylinderGeometry(radius * 0.95, radius * 1.03, 0.11, 8),
+        new THREE.MeshStandardMaterial({
+          color: 0xBAE6FD,
+          emissive: 0x0284C7,
+          emissiveIntensity: 0.36,
+          roughness: 0.12,
+          metalness: 0.25,
+          transparent: true,
+          opacity: 0.84,
+          flatShading: true
+        })
+      );
+      slab.rotation.y = Math.PI / 8;
+      slab.position.y = 0.085;
+      slab.renderOrder = 3;
+      grp.add(slab);
+
+      const sheen = new THREE.Mesh(
+        new THREE.CylinderGeometry(radius * 0.62, radius * 0.72, 0.04, 8),
+        new THREE.MeshBasicMaterial({ color: 0xE0F2FE, transparent: true, opacity: 0.58, depthWrite: false })
+      );
+      sheen.rotation.y = Math.PI / 8;
+      sheen.position.y = 0.145;
+      sheen.renderOrder = 4;
+      grp.add(sheen);
+
+      // 8 jagged tilted frost crystal shards around the slab edge
+      const shardMat = new THREE.MeshStandardMaterial({
+        color: 0xE0F2FE,
+        emissive: 0x38BDF8,
+        emissiveIntensity: 0.55,
+        transparent: true,
+        opacity: 0.92,
+        flatShading: true
+      });
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2 + 0.15;
+        const h = 0.28 + (i % 3) * 0.12;
+        const crystal = new THREE.Mesh(new THREE.ConeGeometry(0.16, h, 4), shardMat);
+        crystal.position.set(Math.cos(a) * radius * 0.90, 0.10 + h * 0.35, Math.sin(a) * radius * 0.90);
+        crystal.rotation.set(Math.sin(a) * 0.42, a, -Math.cos(a) * 0.42);
+        crystal.renderOrder = 4;
+        grp.add(crystal);
+      }
+
+      return grp;
+    }
+
+    if (kind === 'gravity_well') {
+      const grp = new THREE.Group();
+      grp.userData.isGravityWell = true;
+
+      // Ground suction swirl ring showing exact pull radius
+      const pullMat = new THREE.ShaderMaterial({
+        vertexShader: SHOCKWAVE_VERT,
+        fragmentShader: RETICLE_FRAG,
+        uniforms: {
+          uColor: { value: new THREE.Color(0x818CF8) },
+          uTime: { value: 0 },
+          uPulse: { value: 0.92 }
+        },
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        side: THREE.DoubleSide
+      });
+      const pullRing = new THREE.Mesh(quadGeo, pullMat);
+      pullRing.rotation.x = -Math.PI / 2;
+      pullRing.scale.set(radius * 2.0, radius * 2.0, 1);
+      pullRing.position.y = 0.088;
+      pullRing.renderOrder = 4;
+      grp.add(pullRing);
+
+      // Dark floating event-horizon core + glowing additive halo shell
+      const coreGrp = new THREE.Group();
+      coreGrp.position.y = 0.95;
+      const horizon = new THREE.Mesh(
+        new THREE.IcosahedronGeometry(0.56, 1),
+        new THREE.MeshBasicMaterial({ color: 0x05020D })
+      );
+      const halo = new THREE.Mesh(
+        new THREE.IcosahedronGeometry(0.76, 1),
+        new THREE.MeshBasicMaterial({
+          color: 0x818CF8,
+          transparent: true,
+          opacity: 0.38,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false
+        })
+      );
+      coreGrp.add(horizon, halo);
+      grp.add(coreGrp);
+
+      // 2 tilted counter-rotating accretion rings
+      const ringA = new THREE.Mesh(
+        new THREE.TorusGeometry(1.22, 0.075, 6, 20),
+        new THREE.MeshBasicMaterial({ color: 0xA855F7 })
+      );
+      ringA.position.y = 0.95;
+      ringA.rotation.x = Math.PI * 0.38;
+      const ringB = new THREE.Mesh(
+        new THREE.TorusGeometry(1.75, 0.055, 6, 20),
+        new THREE.MeshBasicMaterial({ color: 0x38BDF8 })
+      );
+      ringB.position.y = 0.95;
+      ringB.rotation.x = -Math.PI * 0.32;
+      ringB.rotation.y = Math.PI * 0.25;
+      grp.add(ringA, ringB);
+
+      // 8 orbiting voxel debris shards that spiral inward toward the horizon
+      const shards = [];
+      const shardGeo = new THREE.BoxGeometry(0.22, 0.22, 0.22);
+      for (let i = 0; i < 8; i++) {
+        const sMesh = new THREE.Mesh(
+          shardGeo,
+          new THREE.MeshBasicMaterial({ color: i % 2 === 0 ? 0xC4B5FD : 0x67E8F9 })
+        );
+        grp.add(sMesh);
+        shards.push({
+          mesh: sMesh,
+          ang: (i / 8) * Math.PI * 2,
+          startR: radius * (0.58 + (i % 3) * 0.14),
+          yOff: ((i % 3) - 1) * 0.35
+        });
+      }
+
+      grp.userData.pullMat = pullMat;
+      grp.userData.core = coreGrp;
+      grp.userData.ringA = ringA;
+      grp.userData.ringB = ringB;
+      grp.userData.shards = shards;
+      return grp;
+    }
+
     const mat = new THREE.ShaderMaterial({
       vertexShader: SHOCKWAVE_VERT,
       fragmentShader: RETICLE_FRAG,
       uniforms: {
         uColor: { value: new THREE.Color(colorHex) },
         uTime: { value: 0 },
-        uPulse: { value: kind === 'gravity_well' ? 0.9 : 0.55 }
+        uPulse: { value: 0.55 }
       },
       transparent: true,
       depthWrite: false,
-      blending: kind === 'ice_patch' ? THREE.NormalBlending : THREE.AdditiveBlending,
+      blending: THREE.AdditiveBlending,
       side: THREE.DoubleSide
     });
     const mesh = new THREE.Mesh(quadGeo, mat);
