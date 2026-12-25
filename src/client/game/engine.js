@@ -1,8 +1,13 @@
 ﻿import * as THREE from 'three';
-import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
-import { createStoneRoughnessTexture, createStylizedVfx } from './vfx.js';
+import {
+  buildBrawlProjectileModel,
+  buildBrawlWeaponModel,
+  createAnchorWeightsVisual,
+  createGrappleVisuals,
+  createMeteorBoardVisual,
+  createReflectorPlatesVisual,
+  createStylizedVfx
+} from './vfx.js';
 
 export function bootGame(hooks = {}) {
     // =========================================================================
@@ -1212,33 +1217,24 @@ export function bootGame(hooks = {}) {
     renderer.setSize(window.innerWidth, window.innerHeight);
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.00;
+    renderer.toneMapping = THREE.NoToneMapping;
+    renderer.toneMappingExposure = 1.0;
     container.appendChild(renderer.domElement);
 
     const vfx = createStylizedVfx(THREE, scene);
-    const stoneRoughnessTex = createStoneRoughnessTexture(THREE);
 
     const camera = new THREE.OrthographicCamera(-16, 16, 16, -16, 0.1, 150);
     const perspCamera = new THREE.PerspectiveCamera(76, Math.max(0.5, window.innerWidth / Math.max(1, window.innerHeight)), 0.1, 260);
-    const composer = new EffectComposer(renderer);
-    const renderPass = new RenderPass(scene, camera);
-    const bloomPass = new UnrealBloomPass(
-      new THREE.Vector2(Math.max(1, window.innerWidth), Math.max(1, window.innerHeight)),
-      0.20,
-      0.28,
-      1.08
-    );
-    composer.addPass(renderPass);
-    composer.addPass(bloomPass);
+    scene.add(perspCamera);
+
+    // 1st-person view-model anchor for equipped Brawl weapons
+    const fpWeaponAnchor = new THREE.Group();
+    fpWeaponAnchor.position.set(0.46, -0.36, -0.78);
+    fpWeaponAnchor.visible = false;
+    perspCamera.add(fpWeaponAnchor);
 
     function renderFrame(activeCam) {
-      renderPass.camera = activeCam;
-      try {
-        composer.render();
-      } catch (e) {
-        renderer.render(scene, activeCam);
-      }
+      renderer.render(scene, activeCam);
     }
 
     const camFollow = { y: 0, recoilY: 0, recoilVel: 0, fovOffset: 0 };
@@ -1561,8 +1557,6 @@ export function bootGame(hooks = {}) {
       perspCamera.aspect = aspect;
       perspCamera.updateProjectionMatrix();
       renderer.setSize(w, h);
-      composer.setSize(w, h);
-      bloomPass.resolution.set(w, h);
       if (window.fxMat) window.fxMat.uniforms.uH.value = h * 0.55;
       resizeFxCanvas();
     }
@@ -3234,9 +3228,8 @@ export function bootGame(hooks = {}) {
       const geo = createOctagonRingGeo(spec.inner, spec.outer, 0.9);
       const mat = new THREE.MeshStandardMaterial({
         color: 0x475569,
-        roughness: 0.86,
-        roughnessMap: stoneRoughnessTex,
-        metalness: 0.06,
+        roughness: 0.82,
+        metalness: 0.12,
         emissive: 0x000000,
         emissiveIntensity: 0
       });
@@ -3741,6 +3734,7 @@ export function bootGame(hooks = {}) {
       r.armR = grp(r.torso, 0.68, 0.46, 0);
       bx(r.armR, 0.28, 0.8, 0.3, suit, 0, -0.38, 0);
       bx(r.armR, 0.24, 0.2, 0.24, RM.F, 0, -0.84, 0);
+      r.handMount = grp(r.armR, 0, -0.84, 0.14);
       if (withCase) {
         bx(r.armR, 0.2, 0.55, 0.78, RM.Br, 0.08, -1.24, 0.05);
         bx(r.armR, 0.12, 0.12, 0.32, RM.Br2, 0.08, -0.94, 0.05);
@@ -4010,6 +4004,49 @@ export function bootGame(hooks = {}) {
       shieldMeshes.push(sm);
     }
 
+    // Per-skill physical Brawl rig visuals (zero foggy bubbles!)
+    const grappleVisual = createGrappleVisuals(THREE, scene);
+    const anchorVisual = createAnchorWeightsVisual(THREE, playerGroup);
+    const surfVisual = createMeteorBoardVisual(THREE, playerGroup);
+    const reflectVisual = createReflectorPlatesVisual(THREE, playerGroup);
+    let mountedWeaponId = null;
+    let mountedWeaponMesh = null;
+    let fpWeaponMesh = null;
+    const _muzzleWorld = new THREE.Vector3();
+    const _grappleStart = new THREE.Vector3();
+    const _grappleEnd = new THREE.Vector3();
+
+    function syncEquippedWeaponVisual() {
+      const targetId = (coopSession && coopSession.isBrawl && brawlSession && brawlSession.weapon && brawlSession.weaponAmmo > 0)
+        ? brawlSession.weapon
+        : null;
+      if (targetId === mountedWeaponId) return;
+      mountedWeaponId = targetId;
+
+      const handMount = playerMesh.userData.r && playerMesh.userData.r.handMount;
+      if (handMount && mountedWeaponMesh) {
+        handMount.remove(mountedWeaponMesh);
+        mountedWeaponMesh = null;
+      }
+      if (fpWeaponMesh) {
+        fpWeaponAnchor.remove(fpWeaponMesh);
+        fpWeaponMesh = null;
+      }
+      if (targetId && handMount) {
+        mountedWeaponMesh = buildBrawlWeaponModel(THREE, targetId);
+        // Orient forward along runner's local +Z facing when arm is raised forward
+        mountedWeaponMesh.rotation.x = Math.PI / 2;
+        mountedWeaponMesh.position.set(0.06, -0.04, 0.08);
+        handMount.add(mountedWeaponMesh);
+
+        fpWeaponMesh = buildBrawlWeaponModel(THREE, targetId);
+        fpWeaponMesh.scale.setScalar(0.42);
+        fpWeaponMesh.rotation.y = Math.PI;
+        fpWeaponAnchor.add(fpWeaponMesh);
+      }
+      fpWeaponAnchor.visible = Boolean(fpWeaponMesh && povMode === 'first' && gameState === 'PLAYING');
+    }
+
     const TRAIL_LEN = 20;
     const trailHistory = [];
     const trailLineGeo = new THREE.BufferGeometry();
@@ -4028,7 +4065,7 @@ export function bootGame(hooks = {}) {
       document.documentElement.dataset.theme = key;
       renderer.shadowMap.enabled = true;
       container.style.background = th.cssBg;
-      scene.background = new THREE.Color(th.fogColor);
+      scene.background = null;
       scene.fog = new THREE.FogExp2(th.fogColor, th.fogDensity);
 
       hemiLight.color.setHex(th.hemiSky);
@@ -9561,11 +9598,12 @@ export function bootGame(hooks = {}) {
               // Bot Dash-Shoves the Player (scaled cleanly by BOT LEVEL)!
               b.bumpCooldown = 0.36;
               b.dashTimer = 0;
-              if (!(coopSession && coopSession.isBrawl && brawlSession && brawlSession.anchorTimer > 0)) {
-                player.vx = -nx * prof.shovePower;
-                player.vz = -nz * prof.shovePower;
-                player.stunTimer = prof.shoveStun;
-              }
+              const isAnchored = Boolean(coopSession && coopSession.isBrawl && brawlSession && brawlSession.anchorTimer > 0);
+              const kbMult = isAnchored ? 0.15 : 1.0;
+              player.vx = -nx * prof.shovePower * kbMult;
+              player.vz = -nz * prof.shovePower * kbMult;
+              player.stunTimer = prof.shoveStun * kbMult;
+              if (isAnchored) spawnParticles(player.x, 0.35, player.z, 0xF97316, 6, 3.0);
               b.bonusScore += 50;
               hitstopTimer = 0.04;
               shakeIntensity = Math.max(shakeIntensity, 0.34);
@@ -9847,27 +9885,11 @@ export function bootGame(hooks = {}) {
       const prevPlayerX = player.x;
       const prevPlayerZ = player.z;
       if (localAlive) {
-        const activeRNow = getActiveArenaRadius();
-        const edgeRNow = getOctagonEdgeRadius(player.x, player.z, activeRNow);
-        const pDistNow = Math.hypot(player.x, player.z);
-        if (
-          activeRNow > 0.12 &&
-          pDistNow > edgeRNow + 0.12 &&
-          player.y <= 0.02 &&
-          (player.ledgeGraceTimer || 0) > 0 &&
-          player.dashTimer <= 0 &&
-          player.stunTimer <= 0
-        ) {
-          const rx = player.x / (pDistNow || 1);
-          const rz = player.z / (pDistNow || 1);
-          const outVel = player.vx * rx + player.vz * rz;
-          if (outVel > 0) {
-            player.vx -= rx * outVel * 0.82;
-            player.vz -= rz * outVel * 0.82;
-          }
+        // Carry inertial horizontal momentum naturally across the edge (no sticky rim hovering!)
+        if (!(coopSession && coopSession.isBrawl && brawlSession && brawlSession.grappleState && brawlSession.grappleState.phase === 'reeling')) {
+          player.x += player.vx * dt;
+          player.z += player.vz * dt;
         }
-        player.x += player.vx * dt;
-        player.z += player.vz * dt;
       }
 
       if (coopSession) {
@@ -9885,8 +9907,10 @@ export function bootGame(hooks = {}) {
         coopSession &&
         coopSession.isBrawl &&
         brawlSession &&
-        brawlSession.leapState &&
-        brawlSession.leapState.phase !== 'recovery'
+        (
+          (brawlSession.leapState && brawlSession.leapState.phase !== 'recovery') ||
+          (brawlSession.grappleState && brawlSession.grappleState.phase === 'reeling')
+        )
       );
       const activeR = getActiveArenaRadius();
       const edgeR = getOctagonEdgeRadius(player.x, player.z, activeR);
@@ -9980,7 +10004,8 @@ export function bootGame(hooks = {}) {
         return;
       }
 
-      const slipDip = inLedgeSlip ? -0.14 * (1 - (player.ledgeGraceTimer || 0) / LEDGE_GRACE_SEC) : 0;
+      const slipP = inLedgeSlip ? (1 - (player.ledgeGraceTimer || 0) / LEDGE_GRACE_SEC) : 0;
+      const slipDip = inLedgeSlip ? -0.34 * slipP * slipP : 0;
       playerGroup.position.set(player.x, Math.max(0, player.y) + slipDip, player.z);
       const sqK = Math.min(1, dt * 14);
       playerSquash.x += (1 - playerSquash.x) * sqK;
@@ -10570,7 +10595,24 @@ export function bootGame(hooks = {}) {
       bossRing2.rotation.y -= rawDt * (1.0 * pace);
       animateBossChar(t, pace, boss.flash, rawDt);
       updateFX(rawDt);
-      if (playerMesh.userData.r) animRunner(playerMesh.userData.r, t, Math.min(1, (playerMesh.userData.spd || 0) / 3));
+      if (playerMesh.userData.r) {
+        const rr = playerMesh.userData.r;
+        animRunner(rr, t, Math.min(1, (playerMesh.userData.spd || 0) / 3));
+        const hasWeapon = Boolean(coopSession && coopSession.isBrawl && brawlSession && brawlSession.weapon && brawlSession.weaponAmmo > 0);
+        const recoil = (brawlSession && brawlSession.weaponRecoil) || 0;
+        if (hasWeapon) {
+          rr.armR.rotation.x = -1.48 - recoil * 0.48;
+          rr.armR.rotation.z = -0.06;
+        }
+        if (brawlSession && brawlSession.grappleState) {
+          rr.armR.rotation.x = -1.55;
+        }
+        fpWeaponAnchor.visible = Boolean(hasWeapon && fpWeaponMesh && povMode === 'first' && gameState === 'PLAYING');
+        if (fpWeaponAnchor.visible) {
+          fpWeaponAnchor.position.set(0.46, -0.36 + Math.sin(t * 5) * 0.01, -0.78 + recoil * 0.16);
+          fpWeaponAnchor.rotation.set(recoil * 0.28, 0, 0);
+        }
+      }
       bots.forEach((b, i) => { if (b.alive && !b.falling && b.mesh && b.mesh.userData.r) animRunner(b.mesh.userData.r, t + i * 1.7, Math.min(1, (b.mesh.userData.spd || 0) / 3)); });
       if (boss.flash > 0) {
         boss.flash = Math.max(0, boss.flash - rawDt * 5.5);
@@ -10972,6 +11014,17 @@ export function bootGame(hooks = {}) {
       while (brawlGroup.children.length) brawlGroup.remove(brawlGroup.children[0]);
       vfx.updateLeapReticle(0, 0, 1, false, 0);
       vfx.updateSkillAura(0, 0, 0, false, 0);
+      grappleVisual.hide();
+      anchorVisual.visible = false;
+      surfVisual.visible = false;
+      reflectVisual.update(0, 0, false);
+      playerMat.transparent = false;
+      playerMat.opacity = 1.0;
+      playerMat.emissiveIntensity = 0.38;
+      mountedWeaponId = '__clear__';
+      syncEquippedWeaponVisual();
+      mountedWeaponId = null;
+      fpWeaponAnchor.visible = false;
     }
 
     let lastMouseClientX = window.innerWidth * 0.5;
@@ -11196,6 +11249,26 @@ export function bootGame(hooks = {}) {
 
       const wId = brawlSession.weapon;
       const dir = getBrawlAimDir(useMouse);
+      playerMesh.rotation.y = Math.atan2(dir.x, dir.z);
+      brawlSession.weaponRecoil = 1.0;
+      playerSquash.x = 1.12; playerSquash.y = 0.90; playerSquash.z = 1.12;
+      camFollow.fovOffset = Math.max(camFollow.fovOffset, 1.8);
+
+      // Compute barrel muzzle origin from mounted 3D weapon when available
+      let mx = player.x + dir.x * 1.05;
+      let my = Math.max(0.65, player.y + 0.78);
+      let mz = player.z + dir.z * 1.05;
+      if (povMode !== 'first' && mountedWeaponMesh && mountedWeaponMesh.userData.muzzleLocal) {
+        mountedWeaponMesh.updateMatrixWorld(true);
+        _muzzleWorld.copy(mountedWeaponMesh.userData.muzzleLocal);
+        mountedWeaponMesh.localToWorld(_muzzleWorld);
+        if (Number.isFinite(_muzzleWorld.x)) {
+          mx = _muzzleWorld.x;
+          my = Math.max(0.55, _muzzleWorld.y);
+          mz = _muzzleWorld.z;
+        }
+      }
+
       brawlSession.weaponAmmo--;
       if (brawlSession.weaponAmmo <= 0) {
         brawlSession.weapon = null;
@@ -11209,16 +11282,15 @@ export function bootGame(hooks = {}) {
         const col = isRocket ? 0xFF5D3D : isSwap ? 0xF472B6 : 0xFACC15;
         const rad = isRocket ? 0.46 : 0.30;
         const spd = isRocket ? 22.0 : isSwap ? 26.0 : 28.0;
-        const mesh = new THREE.Mesh(
-          new THREE.SphereGeometry(rad, 10, 10),
-          new THREE.MeshBasicMaterial({ color: col })
-        );
-        mesh.position.set(player.x + dir.x * 0.85, 0.72, player.z + dir.z * 0.85);
+        const mesh = buildBrawlProjectileModel(THREE, wId, col);
+        mesh.position.set(mx, my, mz);
+        mesh.rotation.y = Math.atan2(dir.x, dir.z);
         brawlGroup.add(mesh);
+        vfx.spawnMuzzleFlash(mx, my, mz, dir.x, dir.z, col);
         brawlSession.shots.push({
           kind: wId,
-          x: mesh.position.x,
-          z: mesh.position.z,
+          x: mx,
+          z: mz,
           vx: dir.x * spd,
           vz: dir.z * spd,
           rad,
@@ -11228,33 +11300,41 @@ export function bootGame(hooks = {}) {
           mesh
         });
         sound.playDash();
+        if (isRocket) shakeIntensity = Math.max(shakeIntensity, 0.22);
       } else if (wId === 'tile_breaker') {
         const px = player.x + dir.x * 2.6;
         const pz = player.z + dir.z * 2.6;
+        vfx.spawnMuzzleFlash(mx, my, mz, dir.x, dir.z, 0xA855F7);
         spawnBrawlGadget('tile_pit', px, pz, 4.0, 2.15, 0x05050A, coopSession.localTeamId);
         spawnShockwave(px, pz, 0xA855F7, 2.6);
+        vfx.spawnGroundCrack(px, pz, 2.2, 0xA855F7);
         spawnFloatPopup(px, pz, 'PIT OPEN!', 'hit');
         sound.playRingDrop();
       } else if (wId === 'bumper_drone') {
+        vfx.spawnMuzzleFlash(mx, my, mz, dir.x, dir.z, 0x22D3EE);
         spawnBrawlGadget('bumper_drone', player.x + dir.x * 1.2, player.z + dir.z * 1.2, 6.0, 0.72, 0x22D3EE, coopSession.localTeamId);
         spawnFloatPopup(player.x, player.z, 'DRONE OUT!', 'bump');
         sound.playUpvote();
       } else if (wId === 'gravity_well') {
         const wx = player.x + dir.x * 3.8;
         const wz = player.z + dir.z * 3.8;
+        vfx.spawnMuzzleFlash(mx, my, mz, dir.x, dir.z, 0x818CF8);
         spawnBrawlGadget('gravity_well', wx, wz, 2.5, 3.6, 0x818CF8, coopSession.localTeamId);
         spawnFloatPopup(wx, wz, 'GRAVITY WELL!', 'graze');
         sound.playRingLock();
       } else if (wId === 'pinball_pad') {
+        vfx.spawnMuzzleFlash(mx, my, mz, dir.x, dir.z, 0x4ADE80);
         spawnBrawlGadget('pinball_pad', player.x, player.z, 10.0, 1.45, 0x4ADE80, -1);
         spawnFloatPopup(player.x, player.z, 'PINBALL PAD!', 'graze');
         sound.playUpvote();
       } else if (wId === 'frost_skates') {
+        vfx.spawnMuzzleFlash(mx, my, mz, dir.x, dir.z, 0x7DD3FC);
         brawlSession.frostTimer = 6.0;
         brawlSession.frostTrailTick = 0;
         spawnFloatPopup(player.x, player.z, 'FROST SKATES!', 'bump');
         sound.playUpvote();
       }
+      syncEquippedWeaponVisual();
     }
 
     function executeSkillStage2(slotIdx) {
@@ -11296,21 +11376,25 @@ export function bootGame(hooks = {}) {
         camFollow.recoilVel = -3.0;
         radialBrawlBlast(player.x, player.z, 4.2, 26.0, 0xF97316, 'ANCHOR SLAM!');
       } else if (slot.id === 'grapple_slingshot') {
-        const tx = brawlSession.grappleX ?? 0;
-        const tz = brawlSession.grappleZ ?? 0;
-        const dx = tx - player.x, dz = tz - player.z;
-        const d = Math.hypot(dx, dz) || 1;
-        player.dashDirX = dx / d;
-        player.dashDirZ = dz / d;
-        player.dashTimer = 0.30;
-        player.vy = 5.2;
-        player.y = Math.max(player.y, 0.05);
-        playerSquash.x = 0.84; playerSquash.y = 1.24; playerSquash.z = 0.84;
-        camFollow.fovOffset = 3.8;
-        vfx.spawnDustPlume(player.x, player.z, 1.8, 0x22D3EE, true);
-        spawnCounterBolt(tx, tz);
-        spawnFloatPopup(player.x, player.z, 'SLINGSHOT!', 'bump');
-        sound.playDash();
+        const gs = brawlSession.grappleState;
+        if (gs) {
+          if (gs.phase === 'tethered' && gs.timer < 0.14) {
+            gs.reelBuffered = true;
+            return;
+          }
+          if (gs.phase === 'reeling') return;
+          gs.phase = 'reeling';
+          gs.timer = 0;
+          gs.startX = player.x;
+          gs.startZ = player.z;
+          playerSquash.x = 0.80; playerSquash.y = 1.28; playerSquash.z = 0.80;
+          camFollow.fovOffset = 4.2;
+          vfx.spawnDustPlume(player.x, player.z, 1.8, 0x22D3EE, true);
+          spawnFloatPopup(player.x, player.z, 'SLINGSHOT!', 'bump');
+          sound.playDash();
+          return;
+        }
+        return;
       } else if (slot.id === 'meteor_surf') {
         brawlSession.meteorTimer = 0;
         hitstopTimer = Math.max(hitstopTimer, 0.036);
@@ -11383,15 +11467,52 @@ export function bootGame(hooks = {}) {
         spawnFloatPopup(player.x, player.z, 'ANCHORED!', 'graze');
         sound.playRingLock();
       } else if (slot.id === 'grapple_slingshot') {
-        let gx = 0, gz = 0, bestD = Infinity;
+        let targetEnt = null;
+        let targetIsBot = true;
+        let bestD = 18.0;
         bots.forEach((b) => {
           if (!b.alive || b.falling || !isEnemyContender(b.teamId)) return;
           const d = Math.hypot(b.x - player.x, b.z - player.z);
-          if (d < bestD && d > 1.5) { bestD = d; gx = b.x; gz = b.z; }
+          if (d < bestD && d > 1.8) { bestD = d; targetEnt = b; targetIsBot = true; }
         });
+        if (coopSession) {
+          coopSession.humans.forEach((h) => {
+            if (h.isLocal || !h.alive || h.falling || !isEnemyContender(h.teamId)) return;
+            const d = Math.hypot(h.x - player.x, h.z - player.z);
+            if (d < bestD && d > 1.8) { bestD = d; targetEnt = h; targetIsBot = false; }
+          });
+        }
+        let gx = 0, gz = 0;
+        if (targetEnt) {
+          gx = targetEnt.x;
+          gz = targetEnt.z;
+        } else {
+          const dir = getBrawlAimDir(false);
+          const ar = getActiveArenaRadius();
+          gx = player.x + dir.x * 9.0;
+          gz = player.z + dir.z * 9.0;
+          const edgeG = getOctagonEdgeRadius(gx, gz, ar) - 1.4;
+          const distG = Math.hypot(gx, gz) || 1;
+          if (distG > edgeG && edgeG > 1.0) {
+            gx = (gx / distG) * edgeG;
+            gz = (gz / distG) * edgeG;
+          }
+        }
         brawlSession.grappleX = gx;
         brawlSession.grappleZ = gz;
-        spawnCounterBolt(gx, gz);
+        brawlSession.grappleState = {
+          slotIdx,
+          phase: 'tethered',
+          timer: 0,
+          targetEnt,
+          targetIsBot,
+          x: gx,
+          z: gz,
+          startX: player.x,
+          startZ: player.z,
+          reelBuffered: false
+        };
+        vfx.spawnSparks(gx, 0.75, gz, 0x22D3EE, 12, 4.5, 5.5);
         spawnFloatPopup(player.x, player.z, 'TETHER LOCKED!', 'bump');
         sound.playUpvote();
       } else if (slot.id === 'meteor_surf') {
@@ -11408,6 +11529,8 @@ export function bootGame(hooks = {}) {
       } else if (slot.id === 'phantom_decoy') {
         brawlSession.cloakTimer = spec.primeSec;
         spawnBrawlGadget('decoy', player.x, player.z, spec.primeSec + 0.2, 0.9, 0x4ADE80, coopSession.localTeamId);
+        const lastDecoy = brawlSession.gadgets[brawlSession.gadgets.length - 1];
+        if (lastDecoy && lastDecoy.mesh) lastDecoy.mesh.rotation.y = playerMesh.rotation.y;
         spawnFloatPopup(player.x, player.z, 'DECOY DROPPED!', 'graze');
         sound.playDash();
       }
@@ -11481,6 +11604,7 @@ export function bootGame(hooks = {}) {
         if (localAlive && Math.hypot(player.x - p.x, player.z - p.z) < 1.25) {
           brawlSession.weapon = p.weaponId;
           brawlSession.weaponAmmo = p.ammo;
+          syncEquippedWeaponVisual();
           spawnParticles(p.x, 0.65, p.z, p.color, 10);
           spawnFloatPopup(p.x, p.z, p.label, 'graze');
           sound.playUpvote();
@@ -11488,6 +11612,90 @@ export function bootGame(hooks = {}) {
           brawlSession.pickups.splice(i, 1);
           emitBrawlLoadoutHud();
         }
+      }
+
+      // Decay weapon recoil & sync equipped model visibility
+      if (brawlSession.weaponRecoil > 0) {
+        brawlSession.weaponRecoil = Math.max(0, brawlSession.weaponRecoil - dt * 5.8);
+      }
+      if (!localAlive && mountedWeaponId) {
+        syncEquippedWeaponVisual();
+      }
+
+      // Per-skill physical voxel attachments & phantom decoy tint
+      anchorVisual.visible = Boolean(localAlive && brawlSession.anchorTimer > 0);
+      surfVisual.visible = Boolean(localAlive && brawlSession.meteorTimer > 0);
+      if (surfVisual.visible && Math.random() < 0.45) {
+        vfx.spawnSparks(player.x, 0.14, player.z, 0xF97316, 1, 2.2, 3.0);
+      }
+      reflectVisual.update(elapsed, brawlSession.reflectStacks || 0, Boolean(localAlive && brawlSession.reflectTimer > 0));
+      if (localAlive && brawlSession.cloakTimer > 0) {
+        playerMat.transparent = true;
+        playerMat.opacity = 0.42;
+      } else if (playerMat.transparent) {
+        playerMat.transparent = false;
+        playerMat.opacity = 1.0;
+      }
+
+      // Grapple Slingshot 3D Tether + Anchor Hook State Machine
+      if (brawlSession.grappleState) {
+        const gs = brawlSession.grappleState;
+        const slot = brawlSession.skills[gs.slotIdx];
+        const spec = BRAWL_SKILL_SPECS.grapple_slingshot;
+        if (!localAlive) {
+          brawlSession.grappleState = null;
+          grappleVisual.hide();
+        } else {
+          gs.timer += dt;
+          if (gs.targetEnt && gs.targetEnt.alive && !gs.targetEnt.falling) {
+            gs.x = gs.targetEnt.x;
+            gs.z = gs.targetEnt.z;
+          }
+          _grappleStart.set(player.x, Math.max(0.75, player.y + 0.78), player.z);
+          _grappleEnd.set(gs.x, 0.78, gs.z);
+          if (gs.phase === 'tethered') {
+            grappleVisual.update(_grappleStart, _grappleEnd, elapsed, 0.45);
+            if ((gs.reelBuffered && gs.timer >= 0.14) || (slot && slot.timer <= 0.30)) {
+              gs.phase = 'reeling';
+              gs.timer = 0;
+              gs.startX = player.x;
+              gs.startZ = player.z;
+              playerSquash.x = 0.80; playerSquash.y = 1.28; playerSquash.z = 0.80;
+              camFollow.fovOffset = 4.2;
+              vfx.spawnDustPlume(player.x, player.z, 1.8, 0x22D3EE, true);
+              spawnFloatPopup(player.x, player.z, 'SLINGSHOT!', 'bump');
+              sound.playDash();
+            }
+          } else if (gs.phase === 'reeling') {
+            const u = Math.min(1, gs.timer / 0.30);
+            const ease = 1 - Math.pow(1 - u, 2.2);
+            player.x = gs.startX + (gs.x - gs.startX) * ease;
+            player.z = gs.startZ + (gs.z - gs.startZ) * ease;
+            player.y = Math.sin(u * Math.PI) * 2.1;
+            _grappleStart.set(player.x, Math.max(0.75, player.y + 0.78), player.z);
+            grappleVisual.update(_grappleStart, _grappleEnd, elapsed, 0.95);
+            vfx.spawnSparks(player.x, player.y + 0.5, player.z, 0x22D3EE, 1, 1.8, 3.2);
+            if (u >= 1 || Math.hypot(gs.x - player.x, gs.z - player.z) < 1.2) {
+              player.y = 0;
+              player.vy = 0;
+              grappleVisual.hide();
+              hitstopTimer = Math.max(hitstopTimer, 0.038);
+              playerSquash.x = 1.32; playerSquash.y = 0.68; playerSquash.z = 1.32;
+              camFollow.recoilVel = -3.4;
+              radialBrawlBlast(player.x, player.z, 3.8, 26.5, 0x22D3EE, 'SLINGSHOT!');
+              if (slot) {
+                slot.state = 'cooldown';
+                slot.timer = spec.cdSec;
+                slot.maxSec = spec.cdSec;
+              }
+              if (brawlSession.primedSlot === gs.slotIdx) brawlSession.primedSlot = null;
+              brawlSession.grappleState = null;
+              emitBrawlLoadoutHud();
+            }
+          }
+        }
+      } else {
+        grappleVisual.hide();
       }
 
       // Tick status timers & trails
@@ -11597,13 +11805,16 @@ export function bootGame(hooks = {}) {
         vfx.updateLeapReticle(0, 0, 1, false, elapsed);
       }
 
-      // Fresnel Skill Aura while any Brawl skill is primed
+      // Diegetic Octagonal Prime Gauge + subtle suit emissive pulse while any Brawl skill is primed
       const activePrimed = brawlSession.primedSlot !== null ? brawlSession.skills[brawlSession.primedSlot] : null;
       if (localAlive && activePrimed && activePrimed.state === 'primed') {
         const auraCol = BRAWL_SKILL_SPECS[activePrimed.id]?.color ?? 0xFACC15;
-        vfx.updateSkillAura(player.x, player.y, player.z, povMode !== 'first', elapsed, auraCol, 0.95);
+        const pRatio = activePrimed.maxSec > 0 ? Math.max(0, Math.min(1, activePrimed.timer / activePrimed.maxSec)) : 1;
+        vfx.updateSkillAura(player.x, player.y, player.z, true, elapsed, auraCol, pRatio);
+        playerMat.emissiveIntensity = 0.38 + 0.24 * Math.sin(elapsed * 12);
       } else {
-        vfx.updateSkillAura(0, 0, 0, false, elapsed);
+        vfx.updateSkillAura(0, 0, 0, false, elapsed, 0xEF4444, 0);
+        playerMat.emissiveIntensity = 0.38;
       }
 
       // Tick Yggdrasil Two-Stage Skills (auto-triggers Stage 2 on prime timeout!)
@@ -11615,7 +11826,9 @@ export function bootGame(hooks = {}) {
           s.timer -= dt;
           hudDirty = true;
           if (s.id === 'hulk_leap' && brawlSession.leapState) {
-            // Handled smoothly via apex -> descent transition above
+            continue;
+          }
+          if (s.id === 'grapple_slingshot' && brawlSession.grappleState) {
             continue;
           }
           if (s.timer <= 0) {
@@ -11643,6 +11856,10 @@ export function bootGame(hooks = {}) {
         sh.x += sh.vx * dt;
         sh.z += sh.vz * dt;
         sh.mesh.position.set(sh.x, 0.72, sh.z);
+        sh.mesh.rotation.y = Math.atan2(sh.vx, sh.vz);
+        if (sh.kind === 'rocket_launcher') {
+          vfx.spawnSparks(sh.x, 0.72, sh.z, 0xF97316, 1, 0.5, 1.8);
+        }
         fxTrail(sh.x, sh.z, sh.vx, sh.vz);
 
         let hitEnt = null;
@@ -11735,6 +11952,13 @@ export function bootGame(hooks = {}) {
               sound.playBump(true);
             }
           }
+        } else if (g.kind === 'decoy') {
+          if (g.mesh.userData.r) animRunner(g.mesh.userData.r, elapsed, 1.0);
+          g.x += Math.sin(g.mesh.rotation.y) * 5.2 * dt;
+          g.z += Math.cos(g.mesh.rotation.y) * 5.2 * dt;
+          const maxD = getOctagonEdgeRadius(g.x, g.z, activeR) - 0.8;
+          if (Math.hypot(g.x, g.z) > maxD) g.mesh.rotation.y += Math.PI * 0.65;
+          g.mesh.position.set(g.x, 0, g.z);
         } else if (g.kind === 'tile_pit' && g.age >= 0.45) {
           bots.forEach((b) => {
             if (!b.alive || b.falling || (b.y || 0) >= 0.55) return;
@@ -11936,8 +12160,10 @@ export function bootGame(hooks = {}) {
         seq: 0,
         weapon: null,
         weaponAmmo: 0,
+        weaponRecoil: 0,
         primedSlot: null,
         leapState: null,
+        grappleState: null,
         skills: equippedIds.map((sid) => ({
           id: sid,
           state: 'ready',

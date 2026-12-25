@@ -1,7 +1,8 @@
-// Stylized High-Craft VFX System for DODGE IT (Three.js r128)
-// Cohesive voxel/editorial aesthetic: procedural noise shaders, normal-mapped
-// ground crack decals, instanced voxel debris & bloom sparks, Fresnel rim glow,
-// volumetric dust plumes, ground contact AO, and leap target reticle.
+// Stylized High-Craft VFX & Brawl Weapon/Skill Rig Module for DODGE IT (Three.js r128)
+// Cohesive voxel/editorial aesthetic: procedural noise shockwaves, normal-mapped
+// ground crack decals, instanced voxel debris & sparks, volumetric dust plumes,
+// ground contact AO, leap landing reticle, diegetic octagonal prime gauge,
+// 3D voxel weapon view-models, grapple tether + anchor hook, and per-skill rigs.
 
 const MAX_DEBRIS = 260;
 const MAX_SPARKS = 180;
@@ -64,11 +65,9 @@ const SHOCKWAVE_FRAG = /* glsl */ `
     float width = mix(0.22, 0.075, uProgress);
     float band = 1.0 - smoothstep(0.0, width, abs(r - (outer + (n - 0.5) * 0.09)));
 
-    // Trailing energy dissolve
     float trail = smoothstep(outer - 0.36, outer, r) * (1.0 - smoothstep(outer - 0.02, outer + 0.06, r));
     trail *= (0.45 + 0.75 * radialStreaks) * 0.55;
 
-    // Hot leading Fresnel-like crest
     float crest = pow(band, 2.2);
     float dissolveMask = smoothstep(uProgress * 1.12 - 0.16, uProgress * 1.12 + 0.14, n * 0.85 + band * 0.45);
     float fade = (1.0 - smoothstep(0.55, 1.0, uProgress)) * uAlpha;
@@ -77,7 +76,7 @@ const SHOCKWAVE_FRAG = /* glsl */ `
     if (density < 0.015) discard;
 
     vec3 col = mix(uColor, uHotColor, clamp(crest * 1.25 + (1.0 - uProgress) * 0.25, 0.0, 1.0));
-    gl_FragColor = vec4(col * (1.0 + crest * 0.85), clamp(density, 0.0, 1.0));
+    gl_FragColor = vec4(col * (1.0 + crest * 0.75), clamp(density, 0.0, 1.0));
   }
 `;
 
@@ -120,41 +119,66 @@ const RETICLE_FRAG = /* glsl */ `
     if (a < 0.02) discard;
 
     vec3 col = mix(uColor, vec3(1.0, 0.96, 0.82), clamp(outerRing * 0.6 + innerRing * 0.5, 0.0, 1.0));
-    gl_FragColor = vec4(col * 1.25, a * (0.72 + 0.28 * uPulse));
+    gl_FragColor = vec4(col * 1.2, a * (0.72 + 0.28 * uPulse));
   }
 `;
 
-const FRESNEL_VERT = /* glsl */ `
-  varying vec3 vNormalW;
-  varying vec3 vViewDir;
-  varying vec3 vLocalPos;
-  void main() {
-    vLocalPos = position;
-    vec4 wp = modelMatrix * vec4(position, 1.0);
-    vNormalW = normalize(mat3(modelMatrix) * normal);
-    vViewDir = normalize(cameraPosition - wp.xyz);
-    gl_Position = projectionMatrix * viewMatrix * wp;
-  }
-`;
-
-const FRESNEL_FRAG = /* glsl */ `
+// Diegetic 8-Segment Octagonal Ground Charge Gauge (replaces generic octahedron bubble)
+const PRIME_GAUGE_FRAG = /* glsl */ `
   uniform vec3 uColor;
-  uniform vec3 uRimColor;
+  uniform vec3 uAccent;
   uniform float uTime;
-  uniform float uIntensity;
-  varying vec3 vNormalW;
-  varying vec3 vViewDir;
-  varying vec3 vLocalPos;
+  uniform float uProgress;
+  varying vec2 vUv;
 
   void main() {
-    float ndv = abs(dot(normalize(vNormalW), normalize(vViewDir)));
-    float fresnel = pow(clamp(1.0 - ndv, 0.0, 1.0), 2.15);
-    float band = 0.55 + 0.45 * sin(vLocalPos.y * 8.0 - uTime * 9.0);
-    float shimmer = 0.72 + 0.28 * band;
-    float alpha = clamp((fresnel * 0.92 + 0.06) * shimmer * uIntensity, 0.0, 0.95);
+    vec2 p = vUv * 2.0 - 1.0;
+    // Octagonal distance metric (matches DODGE IT arena geometry!)
+    vec2 ap = abs(p);
+    float octR = max(max(ap.x, ap.y), (ap.x + ap.y) * 0.70710678);
+    if (octR > 1.0) discard;
+
+    float ang = atan(p.y, p.x); // -PI .. PI
+    float normAng = (ang + 3.14159265) / 6.2831853; // 0 .. 1
+
+    // 8 crisp segmented blocks with dark editorial gaps
+    float segFrac = fract(normAng * 8.0);
+    float segMask = step(0.11, segFrac) * step(segFrac, 0.89);
+
+    float band = smoothstep(0.62, 0.65, octR) * (1.0 - smoothstep(0.84, 0.87, octR));
+    float border = (smoothstep(0.58, 0.61, octR) * (1.0 - smoothstep(0.62, 0.65, octR)))
+                 + (smoothstep(0.84, 0.87, octR) * (1.0 - smoothstep(0.88, 0.91, octR)));
+
+    float filled = step(normAng, uProgress);
+    float tickPulse = 0.78 + 0.22 * sin(uTime * 14.0);
+
+    // Rotating corner chevron notches
+    float rotAng = fract((normAng + uTime * 0.22) * 4.0);
+    float outerNotch = smoothstep(0.89, 0.92, octR) * (1.0 - smoothstep(0.96, 0.99, octR))
+                     * step(0.42, rotAng) * step(rotAng, 0.58);
+
+    float alpha = 0.0;
+    vec3 col = uColor;
+
+    if (band > 0.01 && segMask > 0.5) {
+      if (filled > 0.5) {
+        col = mix(uColor, uAccent, 0.35 + 0.25 * tickPulse);
+        alpha = 0.92;
+      } else {
+        col = vec3(0.08, 0.11, 0.18);
+        alpha = 0.52;
+      }
+    }
+    if (border > 0.01) {
+      col = vec3(0.06, 0.08, 0.14);
+      alpha = max(alpha, 0.85);
+    }
+    if (outerNotch > 0.01) {
+      col = uAccent;
+      alpha = max(alpha, 0.96);
+    }
     if (alpha < 0.02) discard;
-    vec3 col = mix(uColor, uRimColor, clamp(fresnel * 1.15, 0.0, 1.0));
-    gl_FragColor = vec4(col * (1.1 + fresnel * 0.9), alpha);
+    gl_FragColor = vec4(col, alpha);
   }
 `;
 
@@ -218,7 +242,6 @@ function createCrackTextureBundle(THREE) {
   ectx.fillStyle = '#000000';
   ectx.fillRect(0, 0, size, size);
 
-  // Scorched radial crater center
   const scorch = actx.createRadialGradient(cx, cy, 4, cx, cy, size * 0.44);
   scorch.addColorStop(0.0, 'rgba(18, 16, 22, 0.78)');
   scorch.addColorStop(0.35, 'rgba(28, 24, 30, 0.46)');
@@ -227,7 +250,6 @@ function createCrackTextureBundle(THREE) {
   actx.fillStyle = scorch;
   actx.fillRect(0, 0, size, size);
 
-  // Stylized jagged radial fracture branches
   let seed = 1337;
   const rand = () => {
     seed = (seed * 1664525 + 1013904223) >>> 0;
@@ -248,7 +270,6 @@ function createCrackTextureBundle(THREE) {
       y += Math.sin(ang) * len;
       pts.push({ x, y });
 
-      // Sub-branch crack
       if (s === 2 || s === 4) {
         const subAng = ang + (rand() > 0.5 ? 1 : -1) * (0.45 + rand() * 0.4);
         const sx = x + Math.cos(subAng) * (14 + rand() * 16);
@@ -269,7 +290,6 @@ function createCrackTextureBundle(THREE) {
       }
     }
 
-    // Main fissure stroke
     actx.lineCap = 'square';
     actx.strokeStyle = 'rgba(10, 8, 12, 0.92)';
     actx.lineWidth = 5.5;
@@ -277,7 +297,6 @@ function createCrackTextureBundle(THREE) {
     pts.forEach((pt, idx) => (idx === 0 ? actx.moveTo(pt.x, pt.y) : actx.lineTo(pt.x, pt.y)));
     actx.stroke();
 
-    // Inner bright crack rim for crisp readability & selective bloom
     ectx.lineCap = 'square';
     ectx.strokeStyle = 'rgba(255, 232, 195, 0.92)';
     ectx.lineWidth = 2.6;
@@ -285,7 +304,6 @@ function createCrackTextureBundle(THREE) {
     pts.forEach((pt, idx) => (idx === 0 ? ectx.moveTo(pt.x, pt.y) : ectx.lineTo(pt.x, pt.y)));
     ectx.stroke();
 
-    // Roughness contrast inside fracture (glossy molten fissure vs matte dust)
     rctx.strokeStyle = '#383838';
     rctx.lineWidth = 4.2;
     rctx.beginPath();
@@ -293,7 +311,6 @@ function createCrackTextureBundle(THREE) {
     rctx.stroke();
   }
 
-  // Hot crater core emissive
   const core = ectx.createRadialGradient(cx, cy, 2, cx, cy, 34);
   core.addColorStop(0.0, 'rgba(255, 245, 220, 0.95)');
   core.addColorStop(0.55, 'rgba(255, 190, 110, 0.35)');
@@ -301,7 +318,6 @@ function createCrackTextureBundle(THREE) {
   ectx.fillStyle = core;
   ectx.fillRect(0, 0, size, size);
 
-  // Build heightfield from dark fissures for normal map generation
   const imgData = actx.getImageData(0, 0, size, size).data;
   for (let i = 0; i < size * size; i++) {
     const a = imgData[i * 4 + 3] / 255;
@@ -309,7 +325,6 @@ function createCrackTextureBundle(THREE) {
     height[i] = 1.0 - a * (1.0 - lum * 0.5);
   }
 
-  // Finite-difference tangent-space normal map
   const normCvs = document.createElement('canvas');
   normCvs.width = size;
   normCvs.height = size;
@@ -365,38 +380,287 @@ function createContactAOTexture(THREE) {
   return tex;
 }
 
-export function createStoneRoughnessTexture(THREE) {
-  const size = 128;
-  const cvs = document.createElement('canvas');
-  cvs.width = size;
-  cvs.height = size;
-  const ctx = cvs.getContext('2d');
-  let seed = 9001;
-  const rand = () => {
-    seed = (seed * 1664525 + 1013904223) >>> 0;
-    return seed / 4294967296;
+// Crisp low-poly voxel 3D weapon view-models (mounted to runner's right hand + 1st-person anchor)
+export function buildBrawlWeaponModel(THREE, weaponId) {
+  const g = new THREE.Group();
+  const mk = (w, h, d, col, x = 0, y = 0, z = 0, emissive = 0x000000, eInt = 0) => {
+    const mat = new THREE.MeshStandardMaterial({
+      color: col,
+      emissive,
+      emissiveIntensity: eInt,
+      roughness: 0.45,
+      metalness: 0.25,
+      flatShading: true
+    });
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+    m.position.set(x, y, z);
+    m.castShadow = true;
+    g.add(m);
+    return m;
   };
-  ctx.fillStyle = '#d4d4d4';
-  ctx.fillRect(0, 0, size, size);
-  // Subtle chunky voxel roughness tiles for crisp matte-vs-gloss stylized PBR contrast
-  const cell = 16;
-  for (let y = 0; y < size; y += cell) {
-    for (let x = 0; x < size; x += cell) {
-      const v = 188 + Math.floor(rand() * 52);
-      ctx.fillStyle = `rgb(${v},${v},${v})`;
-      ctx.fillRect(x, y, cell, cell);
-      ctx.strokeStyle = 'rgba(145,145,145,0.45)';
-      ctx.lineWidth = 1;
-      ctx.strokeRect(x + 0.5, y + 0.5, cell - 1, cell - 1);
-    }
+
+  let muzzleLocal = new THREE.Vector3(0, 0.1, 1.3);
+
+  if (weaponId === 'rocket_launcher') {
+    // Chunky olive/slate shoulder launcher with flared coral nozzle & warhead tip
+    mk(0.42, 0.42, 1.48, 0x334155, 0, 0.14, 0.35);
+    mk(0.50, 0.50, 0.24, 0xFF5D3D, 0, 0.14, 1.06, 0xEF4444, 0.45);
+    mk(0.48, 0.48, 0.22, 0x1E293B, 0, 0.14, -0.34);
+    mk(0.24, 0.24, 0.28, 0xFACC15, 0, 0.14, 1.24, 0xF97316, 0.65);
+    mk(0.10, 0.24, 0.10, 0xF8FAFC, 0, 0.44, 0.72); // iron sight
+    mk(0.18, 0.38, 0.20, 0x111827, 0, -0.18, 0.10); // grip
+    muzzleLocal = new THREE.Vector3(0, 0.14, 1.42);
+  } else if (weaponId === 'knockback_pistol') {
+    // Blocky gold-and-slate kinetic pistol with cyan glowing barrel
+    mk(0.22, 0.26, 0.86, 0x1E293B, 0, 0.12, 0.38);
+    mk(0.25, 0.14, 0.72, 0xFACC15, 0, 0.24, 0.34, 0xCA8A04, 0.35);
+    mk(0.16, 0.16, 0.24, 0x22D3EE, 0, 0.12, 0.88, 0x06B6D4, 0.75);
+    mk(0.18, 0.36, 0.20, 0x111827, 0, -0.14, 0.08);
+    muzzleLocal = new THREE.Vector3(0, 0.12, 1.04);
+  } else if (weaponId === 'lasso_swap') {
+    // Neon pink energy reel + glowing tether loop
+    mk(0.26, 0.26, 0.62, 0x334155, 0, 0.12, 0.26);
+    mk(0.38, 0.38, 0.18, 0xF472B6, 0, 0.12, 0.62, 0xEC4899, 0.65);
+    const loop = new THREE.Mesh(
+      new THREE.TorusGeometry(0.28, 0.06, 6, 12),
+      new THREE.MeshBasicMaterial({ color: 0xF9A8D4 })
+    );
+    loop.position.set(0, 0.12, 0.90);
+    g.add(loop);
+    mk(0.16, 0.32, 0.18, 0x111827, 0, -0.14, 0.06);
+    muzzleLocal = new THREE.Vector3(0, 0.12, 1.15);
+  } else if (weaponId === 'tile_breaker') {
+    // Heavy purple/obsidian seismic jackhammer
+    mk(0.18, 0.18, 0.92, 0x334155, 0, 0.12, 0.32);
+    mk(0.56, 0.44, 0.46, 0x1E1B4B, 0, 0.12, 0.78);
+    mk(0.38, 0.28, 0.50, 0xA855F7, 0, 0.12, 0.80, 0x9333EA, 0.75);
+    mk(0.18, 0.32, 0.18, 0x111827, 0, -0.14, 0.08);
+    muzzleLocal = new THREE.Vector3(0, 0.12, 1.12);
+  } else if (weaponId === 'bumper_drone') {
+    // Compact hovering cyan voxel quad-drone held at the ready
+    mk(0.46, 0.18, 0.46, 0x0F172A, 0, 0.18, 0.42);
+    mk(0.26, 0.22, 0.26, 0x22D3EE, 0, 0.24, 0.42, 0x06B6D4, 0.7);
+    [[-0.28, -0.28], [0.28, -0.28], [-0.28, 0.28], [0.28, 0.28]].forEach(([rx, rz]) => {
+      mk(0.18, 0.08, 0.18, 0x38BDF8, rx, 0.26, 0.42 + rz, 0x0284C7, 0.5);
+    });
+    muzzleLocal = new THREE.Vector3(0, 0.2, 0.9);
+  } else if (weaponId === 'gravity_well') {
+    // Dark metal prongs cradling a violet vortex orb
+    mk(0.24, 0.24, 0.56, 0x1E293B, 0, 0.12, 0.24);
+    mk(0.10, 0.10, 0.44, 0x6366F1, -0.20, 0.20, 0.62);
+    mk(0.10, 0.10, 0.44, 0x6366F1, 0.20, 0.20, 0.62);
+    mk(0.32, 0.32, 0.32, 0x818CF8, 0, 0.16, 0.72, 0x6366F1, 0.9);
+    muzzleLocal = new THREE.Vector3(0, 0.16, 0.96);
+  } else if (weaponId === 'pinball_pad') {
+    // Spring-loaded emerald bumper disc
+    mk(0.62, 0.16, 0.62, 0x1E293B, 0, 0.12, 0.42);
+    mk(0.48, 0.20, 0.48, 0x4ADE80, 0, 0.22, 0.42, 0x16A34A, 0.65);
+    mk(0.24, 0.14, 0.24, 0xFACC15, 0, 0.30, 0.42, 0xCA8A04, 0.55);
+    muzzleLocal = new THREE.Vector3(0, 0.22, 0.85);
+  } else {
+    // frost_skates: crystalline cryo gauntlet/blades
+    mk(0.34, 0.28, 0.68, 0x0EA5E9, 0, 0.14, 0.36, 0x38BDF8, 0.6);
+    mk(0.14, 0.18, 0.56, 0xE0F2FE, -0.14, 0.12, 0.76, 0x7DD3FC, 0.75);
+    mk(0.14, 0.18, 0.56, 0xE0F2FE, 0.14, 0.12, 0.76, 0x7DD3FC, 0.75);
+    muzzleLocal = new THREE.Vector3(0, 0.14, 1.05);
   }
-  const tex = new THREE.CanvasTexture(cvs);
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(3, 3);
-  tex.magFilter = THREE.NearestFilter;
-  tex.needsUpdate = true;
-  return tex;
+
+  g.userData.muzzleLocal = muzzleLocal;
+  return g;
+}
+
+export function buildBrawlProjectileModel(THREE, kind, colorHex) {
+  const g = new THREE.Group();
+  if (kind === 'rocket_launcher') {
+    const body = new THREE.Mesh(
+      new THREE.BoxGeometry(0.32, 0.32, 0.86),
+      new THREE.MeshStandardMaterial({ color: 0xFF5D3D, emissive: 0xEF4444, emissiveIntensity: 0.7, flatShading: true })
+    );
+    const nose = new THREE.Mesh(
+      new THREE.ConeGeometry(0.24, 0.44, 6),
+      new THREE.MeshStandardMaterial({ color: 0xFACC15, emissive: 0xF97316, emissiveIntensity: 0.8, flatShading: true })
+    );
+    nose.rotation.x = Math.PI / 2;
+    nose.position.z = 0.62;
+    const flame = new THREE.Mesh(
+      new THREE.BoxGeometry(0.22, 0.22, 0.48),
+      new THREE.MeshBasicMaterial({ color: 0xFEF08A })
+    );
+    flame.position.z = -0.60;
+    g.add(body, nose, flame);
+  } else if (kind === 'lasso_swap') {
+    const ring = new THREE.Mesh(
+      new THREE.TorusGeometry(0.34, 0.08, 6, 12),
+      new THREE.MeshBasicMaterial({ color: 0xF472B6 })
+    );
+    ring.rotation.x = Math.PI / 2;
+    const core = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.22, 0),
+      new THREE.MeshBasicMaterial({ color: 0xFDE047 })
+    );
+    g.add(ring, core);
+  } else {
+    // knockback_pistol kinetic tracer bolt
+    const bolt = new THREE.Mesh(
+      new THREE.BoxGeometry(0.18, 0.18, 0.62),
+      new THREE.MeshBasicMaterial({ color: colorHex || 0xFACC15 })
+    );
+    const core = new THREE.Mesh(
+      new THREE.BoxGeometry(0.10, 0.10, 0.72),
+      new THREE.MeshBasicMaterial({ color: 0xFFFBEB })
+    );
+    g.add(bolt, core);
+  }
+  return g;
+}
+
+// 3D Articulated Grapple Tether + Voxel Anchor Hook/Claw
+export function createGrappleVisuals(THREE, parent) {
+  const root = new THREE.Group();
+  root.visible = false;
+  parent.add(root);
+
+  const ropeMat = new THREE.MeshBasicMaterial({ color: 0x22D3EE });
+  const rope = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 1.0), ropeMat);
+  root.add(rope);
+
+  const beads = [];
+  const beadGeo = new THREE.BoxGeometry(0.22, 0.22, 0.22);
+  for (let i = 0; i < 6; i++) {
+    const b = new THREE.Mesh(
+      beadGeo,
+      new THREE.MeshBasicMaterial({ color: i % 2 === 0 ? 0xFEF08A : 0x38BDF8 })
+    );
+    root.add(b);
+    beads.push(b);
+  }
+
+  // Chunky 3D voxel anchor claw at the target endpoint
+  const hook = new THREE.Group();
+  const hMat = new THREE.MeshStandardMaterial({
+    color: 0x22D3EE,
+    emissive: 0x06B6D4,
+    emissiveIntensity: 0.75,
+    flatShading: true
+  });
+  const stem = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.24, 0.56), hMat);
+  const prongL = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.14, 0.18), new THREE.MeshBasicMaterial({ color: 0xFEF08A }));
+  prongL.position.set(-0.28, 0, -0.18);
+  prongL.rotation.y = 0.55;
+  const prongR = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.14, 0.18), new THREE.MeshBasicMaterial({ color: 0xFEF08A }));
+  prongR.position.set(0.28, 0, -0.18);
+  prongR.rotation.y = -0.55;
+  const prongU = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.54, 0.18), new THREE.MeshBasicMaterial({ color: 0xFEF08A }));
+  prongU.position.set(0, 0.24, -0.18);
+  prongU.rotation.x = -0.55;
+  hook.add(stem, prongL, prongR, prongU);
+  root.add(hook);
+
+  const tmpMid = new THREE.Vector3();
+  const tmpDir = new THREE.Vector3();
+
+  return {
+    update(startVec, endVec, timeSec, tension = 0.5) {
+      root.visible = true;
+      tmpDir.subVectors(endVec, startVec);
+      const len = Math.max(0.2, tmpDir.length());
+      tmpMid.addVectors(startVec, endVec).multiplyScalar(0.5);
+
+      rope.position.copy(tmpMid);
+      rope.scale.set(0.9 + tension * 0.65, 0.9 + tension * 0.65, len);
+      rope.lookAt(endVec);
+      ropeMat.color.setHex(tension > 0.7 ? 0xFEF08A : 0x22D3EE);
+
+      for (let i = 0; i < beads.length; i++) {
+        const u = ((i / beads.length) + timeSec * (1.8 + tension * 3.2)) % 1.0;
+        beads[i].position.lerpVectors(startVec, endVec, u);
+        beads[i].rotation.set(timeSec * 6 + i, timeSec * 5, 0);
+        const sc = 0.75 + Math.sin(timeSec * 12 + i) * 0.22;
+        beads[i].scale.setScalar(sc);
+      }
+
+      hook.position.copy(endVec);
+      hook.lookAt(startVec);
+      hook.rotation.z = timeSec * (tension > 0.7 ? 12 : 4);
+    },
+    hide() {
+      root.visible = false;
+    }
+  };
+}
+
+// Per-skill physical voxel attachments (zero foggy spheres!)
+export function createAnchorWeightsVisual(THREE, parent) {
+  const g = new THREE.Group();
+  g.visible = false;
+  const iron = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.4, metalness: 0.6, flatShading: true });
+  const glow = new THREE.MeshStandardMaterial({ color: 0xF97316, emissive: 0xEA580C, emissiveIntensity: 0.75, flatShading: true });
+  [-0.58, 0.58].forEach((sx) => {
+    const w = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.36, 0.42), iron);
+    w.position.set(sx, 0.22, 0);
+    const band = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.10, 0.46), glow);
+    band.position.set(sx, 0.24, 0);
+    g.add(w, band);
+  });
+  parent.add(g);
+  return g;
+}
+
+export function createMeteorBoardVisual(THREE, parent) {
+  const g = new THREE.Group();
+  g.visible = false;
+  const board = new THREE.Mesh(
+    new THREE.BoxGeometry(0.86, 0.12, 1.85),
+    new THREE.MeshStandardMaterial({ color: 0xF97316, emissive: 0xEA580C, emissiveIntensity: 0.65, flatShading: true })
+  );
+  board.position.set(0, 0.08, 0);
+  const stripe = new THREE.Mesh(
+    new THREE.BoxGeometry(0.32, 0.14, 1.72),
+    new THREE.MeshBasicMaterial({ color: 0xFEF08A })
+  );
+  stripe.position.set(0, 0.09, 0);
+  const nose = new THREE.Mesh(
+    new THREE.BoxGeometry(0.56, 0.12, 0.36),
+    new THREE.MeshBasicMaterial({ color: 0xFACC15 })
+  );
+  nose.position.set(0, 0.11, 1.02);
+  g.add(board, stripe, nose);
+  parent.add(g);
+  return g;
+}
+
+export function createReflectorPlatesVisual(THREE, parent) {
+  const g = new THREE.Group();
+  g.visible = false;
+  const plates = [];
+  for (let i = 0; i < 3; i++) {
+    const p = new THREE.Group();
+    const frame = new THREE.Mesh(
+      new THREE.BoxGeometry(0.68, 0.56, 0.12),
+      new THREE.MeshStandardMaterial({ color: 0xA78BFA, emissive: 0x7C3AED, emissiveIntensity: 0.65, flatShading: true })
+    );
+    const core = new THREE.Mesh(
+      new THREE.BoxGeometry(0.42, 0.32, 0.16),
+      new THREE.MeshBasicMaterial({ color: 0xFDE047 })
+    );
+    p.add(frame, core);
+    g.add(p);
+    plates.push(p);
+  }
+  parent.add(g);
+  return {
+    grp: g,
+    update(timeSec, stacks, visible) {
+      g.visible = Boolean(visible);
+      if (!visible) return;
+      const spd = 3.2 + stacks * 1.4;
+      for (let i = 0; i < plates.length; i++) {
+        const a = timeSec * spd + (i * Math.PI * 2) / 3;
+        plates[i].position.set(Math.cos(a) * 1.02, 0.68 + Math.sin(timeSec * 5 + i) * 0.08, Math.sin(a) * 1.02);
+        plates[i].rotation.y = -a + Math.PI / 2;
+      }
+    }
+  };
 }
 
 export function createStylizedVfx(THREE, scene) {
@@ -408,7 +672,7 @@ export function createStylizedVfx(THREE, scene) {
   const quadGeo = new THREE.PlaneGeometry(1, 1);
   const coneGeo = new THREE.CylinderGeometry(1.15, 0.36, 1.0, 14, 1, true);
 
-  // --- Instanced Voxel Debris Pool (gravity + bounce + angular spin) ---
+  // --- Instanced Voxel Debris Pool ---
   const debrisGeo = new THREE.BoxGeometry(0.18, 0.18, 0.18);
   const debrisMat = new THREE.MeshStandardMaterial({
     color: 0xFFFFFF,
@@ -440,7 +704,7 @@ export function createStylizedVfx(THREE, scene) {
   if (debrisMesh.instanceColor) debrisMesh.instanceColor.needsUpdate = true;
   vfxGroup.add(debrisMesh);
 
-  // --- Instanced High-Luminance Spark Pool (catches selective bloom) ---
+  // --- Instanced Additive Spark Pool ---
   const sparkGeo = new THREE.BoxGeometry(0.08, 0.08, 0.28);
   const sparkMat = new THREE.MeshBasicMaterial({
     color: 0xFFFFFF,
@@ -468,12 +732,11 @@ export function createStylizedVfx(THREE, scene) {
   let debrisCursor = 0;
   let sparkCursor = 0;
 
-  // --- Active procedural shockwaves, dust plumes, and crack decals ---
   const activeWaves = [];
   const activePlumes = [];
   const activeCracks = [];
 
-  // --- Player Ground Contact Ambient Occlusion Blob ---
+  // --- Ground Contact AO Blob ---
   const contactAO = new THREE.Mesh(
     quadGeo,
     new THREE.MeshBasicMaterial({
@@ -488,7 +751,7 @@ export function createStylizedVfx(THREE, scene) {
   contactAO.visible = false;
   vfxGroup.add(contactAO);
 
-  // --- Stylized Leap Landing Target Reticle ---
+  // --- Leap Landing Target Reticle ---
   const leapReticleMat = new THREE.ShaderMaterial({
     vertexShader: SHOCKWAVE_VERT,
     fragmentShader: RETICLE_FRAG,
@@ -507,25 +770,43 @@ export function createStylizedVfx(THREE, scene) {
   leapReticle.visible = false;
   vfxGroup.add(leapReticle);
 
-  // --- Player Fresnel Rim Aura (visible when a Brawl skill is primed/active) ---
-  const skillAuraMat = new THREE.ShaderMaterial({
-    vertexShader: FRESNEL_VERT,
-    fragmentShader: FRESNEL_FRAG,
+  // --- Creative Diegetic Octagonal Prime Gauge + 3 Orbiting Voxel Chevrons (NO generic bubble!) ---
+  const primeGaugeMat = new THREE.ShaderMaterial({
+    vertexShader: SHOCKWAVE_VERT,
+    fragmentShader: PRIME_GAUGE_FRAG,
     uniforms: {
       uColor: { value: new THREE.Color(0xEF4444) },
-      uRimColor: { value: new THREE.Color(0xFEF08A) },
+      uAccent: { value: new THREE.Color(0xFACC15) },
       uTime: { value: 0 },
-      uIntensity: { value: 0 }
+      uProgress: { value: 1.0 }
     },
     transparent: true,
     depthWrite: false,
-    blending: THREE.AdditiveBlending,
-    side: THREE.FrontSide
+    side: THREE.DoubleSide
   });
-  const skillAura = new THREE.Mesh(new THREE.OctahedronGeometry(0.92, 1), skillAuraMat);
-  skillAura.scale.set(0.86, 1.32, 0.86);
-  skillAura.visible = false;
-  vfxGroup.add(skillAura);
+  const primeGauge = new THREE.Mesh(quadGeo, primeGaugeMat);
+  primeGauge.rotation.x = -Math.PI / 2;
+  primeGauge.scale.set(2.55, 2.55, 1);
+  primeGauge.visible = false;
+  vfxGroup.add(primeGauge);
+
+  const primeOrbitGroup = new THREE.Group();
+  primeOrbitGroup.visible = false;
+  const primeChevrons = [];
+  const chevGeo = new THREE.BoxGeometry(0.22, 0.14, 0.22);
+  for (let i = 0; i < 3; i++) {
+    const cm = new THREE.Mesh(chevGeo, new THREE.MeshBasicMaterial({ color: 0xFACC15 }));
+    const cap = new THREE.Mesh(
+      new THREE.BoxGeometry(0.12, 0.22, 0.12),
+      new THREE.MeshBasicMaterial({ color: 0x111827 })
+    );
+    cap.position.y = 0.04;
+    const holder = new THREE.Group();
+    holder.add(cm, cap);
+    primeOrbitGroup.add(holder);
+    primeChevrons.push({ holder, mat: cm.material });
+  }
+  vfxGroup.add(primeOrbitGroup);
 
   function spawnDebris(x, y, z, colorHex, count = 10, upward = 4.6, spread = 4.8) {
     for (let i = 0; i < count; i++) {
@@ -583,6 +864,31 @@ export function createStylizedVfx(THREE, scene) {
     if (sparkMesh.instanceColor) sparkMesh.instanceColor.needsUpdate = true;
   }
 
+  function spawnMuzzleFlash(x, y, z, dirX, dirZ, colorHex = 0xFACC15) {
+    for (let i = 0; i < 8; i++) {
+      const idx = sparkCursor;
+      sparkCursor = (sparkCursor + 1) % MAX_SPARKS;
+      const s = sparkData[idx];
+      const spreadA = (Math.random() - 0.5) * 0.7;
+      const baseA = Math.atan2(dirX, dirZ) + spreadA;
+      const sp = 7 + Math.random() * 9;
+      s.alive = true;
+      s.x = x;
+      s.y = y;
+      s.z = z;
+      s.vx = Math.sin(baseA) * sp;
+      s.vy = (Math.random() - 0.3) * 3.5;
+      s.vz = Math.cos(baseA) * sp;
+      s.maxLife = 0.12 + Math.random() * 0.08;
+      s.life = s.maxLife;
+      s.baseScale = 1.05 + Math.random() * 0.5;
+      tmpColor.setHex(i % 2 === 0 ? 0xFFFBEB : colorHex);
+      sparkMesh.setColorAt(idx, tmpColor);
+    }
+    if (sparkMesh.instanceColor) sparkMesh.instanceColor.needsUpdate = true;
+    spawnDustPlume(x, z, 0.85, colorHex, false);
+  }
+
   function spawnShockwave(x, z, colorHex, maxScale = 3.2, opts = {}) {
     const heavy = Boolean(opts.heavy);
     const count = heavy ? 2 : 1;
@@ -638,7 +944,7 @@ export function createStylizedVfx(THREE, scene) {
       metalness: 0.05,
       emissive: new THREE.Color(colorHex),
       emissiveMap: crackBundle.emissiveMap,
-      emissiveIntensity: 1.75,
+      emissiveIntensity: 1.5,
       transparent: true,
       opacity: 0.96,
       depthWrite: false,
@@ -806,18 +1112,34 @@ export function createStylizedVfx(THREE, scene) {
     leapReticleMat.uniforms.uColor.value.setHex(colorHex);
   }
 
-  function updateSkillAura(x, y, z, visible, timeSec, colorHex = 0xEF4444, intensity = 0.95) {
-    skillAura.visible = Boolean(visible);
-    if (!visible) return;
-    skillAura.position.set(x, Math.max(0, y) + 0.72, z);
-    skillAura.rotation.y = timeSec * 1.9;
-    skillAuraMat.uniforms.uTime.value = timeSec;
-    skillAuraMat.uniforms.uIntensity.value = intensity;
-    skillAuraMat.uniforms.uColor.value.setHex(colorHex);
+  // Diegetic Octagonal Prime Gauge + 3 Orbiting Voxel Chevrons (zero body/face occlusion!)
+  function updateSkillAura(x, y, z, visible, timeSec, colorHex = 0xEF4444, progress = 1.0) {
+    const show = Boolean(visible);
+    primeGauge.visible = show;
+    primeOrbitGroup.visible = show;
+    if (!show) return;
+
+    const p = Math.max(0, Math.min(1, progress));
+    primeGauge.position.set(x, 0.068, z);
+    primeGauge.rotation.z = timeSec * 0.45;
+    primeGaugeMat.uniforms.uTime.value = timeSec;
+    primeGaugeMat.uniforms.uProgress.value = p;
+    primeGaugeMat.uniforms.uColor.value.setHex(colorHex);
+
+    const gy = Math.max(0, y) + 0.28;
+    primeOrbitGroup.position.set(x, gy, z);
+    const sc = 0.65 + p * 0.45;
+    for (let i = 0; i < primeChevrons.length; i++) {
+      const a = timeSec * 4.2 + (i * Math.PI * 2) / 3;
+      const ch = primeChevrons[i];
+      ch.holder.position.set(Math.cos(a) * 1.06, Math.sin(timeSec * 8 + i * 2) * 0.07, Math.sin(a) * 1.06);
+      ch.holder.rotation.y = -a + Math.PI / 2;
+      ch.holder.scale.setScalar(sc);
+      ch.mat.color.setHex(i === 0 ? 0xFACC15 : colorHex);
+    }
   }
 
   function update(dt, timeSec) {
-    // 1. Instanced Voxel Debris
     let debrisDirty = false;
     for (let i = 0; i < MAX_DEBRIS; i++) {
       const d = debrisData[i];
@@ -854,7 +1176,6 @@ export function createStylizedVfx(THREE, scene) {
     }
     if (debrisDirty) debrisMesh.instanceMatrix.needsUpdate = true;
 
-    // 2. Instanced Bloom Sparks
     let sparksDirty = false;
     for (let i = 0; i < MAX_SPARKS; i++) {
       const s = sparkData[i];
@@ -882,7 +1203,6 @@ export function createStylizedVfx(THREE, scene) {
     }
     if (sparksDirty) sparkMesh.instanceMatrix.needsUpdate = true;
 
-    // 3. Procedural Noise Shockwaves
     for (let i = activeWaves.length - 1; i >= 0; i--) {
       const w = activeWaves[i];
       w.age += dt;
@@ -901,7 +1221,6 @@ export function createStylizedVfx(THREE, scene) {
       }
     }
 
-    // 4. Stylized Volumetric Dust Plumes & Radial Impact Cones
     for (let i = activePlumes.length - 1; i >= 0; i--) {
       const pl = activePlumes[i];
       pl.age += dt;
@@ -927,7 +1246,6 @@ export function createStylizedVfx(THREE, scene) {
       }
     }
 
-    // 5. Normal-Mapped Ground Crack Decals (cool emissive -> alpha fade)
     for (let i = activeCracks.length - 1; i >= 0; i--) {
       const c = activeCracks[i];
       c.age += dt;
@@ -938,14 +1256,14 @@ export function createStylizedVfx(THREE, scene) {
         continue;
       }
       const p = c.age / c.dur;
-      c.mat.emissiveIntensity = Math.max(0, 1.75 * (1 - Math.min(1, p * 2.4)));
+      c.mat.emissiveIntensity = Math.max(0, 1.5 * (1 - Math.min(1, p * 2.4)));
       if (p > 0.65) {
         c.mat.opacity = Math.max(0, 0.96 * (1 - (p - 0.65) / 0.35));
       }
     }
 
     if (leapReticle.visible) leapReticleMat.uniforms.uTime.value = timeSec;
-    if (skillAura.visible) skillAuraMat.uniforms.uTime.value = timeSec;
+    if (primeGauge.visible) primeGaugeMat.uniforms.uTime.value = timeSec;
   }
 
   function clear() {
@@ -984,12 +1302,14 @@ export function createStylizedVfx(THREE, scene) {
     }
     contactAO.visible = false;
     leapReticle.visible = false;
-    skillAura.visible = false;
+    primeGauge.visible = false;
+    primeOrbitGroup.visible = false;
   }
 
   return {
     spawnDebris,
     spawnSparks,
+    spawnMuzzleFlash,
     spawnShockwave,
     spawnGroundCrack,
     spawnDustPlume,
