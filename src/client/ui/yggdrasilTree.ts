@@ -6,6 +6,7 @@ export interface YggdrasilTreeCallbacks {
   onToast: (msg: string) => void;
   onSkillsChanged: (state: SkillLoadoutState) => void;
   requireUsername: () => boolean;
+  ensureSignedIn?: () => Promise<boolean>;
 }
 
 interface ThemeSpec {
@@ -115,6 +116,9 @@ export class YggdrasilSkillTreeController {
   private theme: ThemeKey = 'slate';
   private selectedSkill: BrawlSkillId = 'hulk_leap';
   private activeSlot: 0 | 1 | 2 | null = null;
+  private feedbackMsg: string | null = null;
+  private feedbackTone: 'ok' | 'err' = 'ok';
+  private feedbackTimer: number | null = null;
 
   private renderer: THREE.WebGLRenderer | null = null;
   private scene: THREE.Scene | null = null;
@@ -955,8 +959,39 @@ export class YggdrasilSkillTreeController {
     this.rafId = requestAnimationFrame(tick);
   }
 
+  private setFeedback(msg: string, tone: 'ok' | 'err' = 'ok'): void {
+    this.feedbackMsg = msg;
+    this.feedbackTone = tone;
+    if (this.feedbackTimer !== null) {
+      window.clearTimeout(this.feedbackTimer);
+      this.feedbackTimer = null;
+    }
+    this.callbacks.onToast(msg);
+    if (this.isOpen()) this.renderUi();
+    this.feedbackTimer = window.setTimeout(() => {
+      this.feedbackMsg = null;
+      this.feedbackTimer = null;
+      if (this.isOpen()) this.renderUi();
+    }, 3200);
+  }
+
+  private async ensureAuthForMutation(): Promise<boolean> {
+    if (this.callbacks.ensureSignedIn) {
+      const ok = await this.callbacks.ensureSignedIn();
+      if (ok) {
+        await this.refreshFromServer();
+      } else {
+        this.setFeedback('Sign in to save skill changes.', 'err');
+      }
+      return ok;
+    }
+    if (this.callbacks.requireUsername()) return true;
+    this.setFeedback('Sign in to save skill changes.', 'err');
+    return false;
+  }
+
   private async unlockSkill(id: BrawlSkillId): Promise<void> {
-    if (!this.callbacks.requireUsername()) return;
+    if (!(await this.ensureAuthForMutation())) return;
     try {
       const res = await fetch('/api/skills/unlock', {
         method: 'POST',
@@ -966,7 +1001,7 @@ export class YggdrasilSkillTreeController {
       });
       const data = (await res.json()) as { ok?: boolean; error?: string } & Partial<SkillLoadoutState>;
       if (!data.ok) {
-        this.callbacks.onToast(data.error || 'Cannot unlock skill');
+        this.setFeedback(data.error || 'Cannot unlock skill', 'err');
         return;
       }
       this.state = {
@@ -975,15 +1010,14 @@ export class YggdrasilSkillTreeController {
         equippedSkills: data.equippedSkills ?? this.state.equippedSkills,
       };
       this.callbacks.onSkillsChanged(this.state);
-      this.callbacks.onToast(`Unlocked ${BRAWL_SKILLS[id].name}!`);
-      this.renderUi();
+      this.setFeedback(`Unlocked ${BRAWL_SKILLS[id].name}!`, 'ok');
     } catch {
-      this.callbacks.onToast('Network error unlocking skill');
+      this.setFeedback('Network error unlocking skill', 'err');
     }
   }
 
   private async persistEquip(next: BrawlSkillId[], toastMsg?: string): Promise<void> {
-    if (!this.callbacks.requireUsername()) return;
+    if (!(await this.ensureAuthForMutation())) return;
     try {
       const res = await fetch('/api/skills/equip', {
         method: 'POST',
@@ -993,7 +1027,7 @@ export class YggdrasilSkillTreeController {
       });
       const data = (await res.json()) as { ok?: boolean; error?: string } & Partial<SkillLoadoutState>;
       if (!data.ok) {
-        this.callbacks.onToast(data.error || 'Cannot update equipped skills');
+        this.setFeedback(data.error || 'Cannot update equipped skills', 'err');
         return;
       }
       this.state = {
@@ -1002,10 +1036,10 @@ export class YggdrasilSkillTreeController {
         equippedSkills: data.equippedSkills ?? this.state.equippedSkills,
       };
       this.callbacks.onSkillsChanged(this.state);
-      if (toastMsg) this.callbacks.onToast(toastMsg);
-      this.renderUi();
+      if (toastMsg) this.setFeedback(toastMsg, 'ok');
+      else this.renderUi();
     } catch {
-      this.callbacks.onToast('Network error equipping skill');
+      this.setFeedback('Network error equipping skill', 'err');
     }
   }
 
@@ -1013,17 +1047,20 @@ export class YggdrasilSkillTreeController {
    * Assigns an unlocked skill directly into slot 0, 1, or 2 (swapping cleanly if already equipped).
    */
   private async assignToSlot(skillId: BrawlSkillId, slotIndex: 0 | 1 | 2): Promise<void> {
-    if (!this.state.unlockedSkills.includes(skillId)) return;
+    if (!this.state.unlockedSkills.includes(skillId)) {
+      this.setFeedback('Unlock this skill first.', 'err');
+      return;
+    }
     const next = [...this.state.equippedSkills];
     const existingIdx = next.indexOf(skillId);
 
     if (existingIdx === slotIndex) {
       this.activeSlot = null;
-      this.renderUi();
+      this.setFeedback(`${BRAWL_SKILLS[skillId].shortName} is already in Slot ${slotIndex + 1}.`, 'ok');
       return;
     }
     if (slotIndex === 2 && this.state.unlockedSkills.length < 3) {
-      this.callbacks.onToast('Unlock a 3rd skill on the tree first to fill Slot 3!');
+      this.setFeedback('Unlock a 3rd skill on the tree first to fill Slot 3!', 'err');
       return;
     }
 
@@ -1036,7 +1073,7 @@ export class YggdrasilSkillTreeController {
       // Promote skill to Slot 3 cleanly using an unequipped unlocked filler in its old slot
       const filler = this.state.unlockedSkills.find((id) => !next.includes(id));
       if (!filler) {
-        this.callbacks.onToast('Unlock a 3rd skill on the tree first to fill Slot 3!');
+        this.setFeedback('Unlock a 3rd skill on the tree first to fill Slot 3!', 'err');
         return;
       }
       next[existingIdx] = filler;
@@ -1053,7 +1090,7 @@ export class YggdrasilSkillTreeController {
 
   private async unequipSkill(skillId: BrawlSkillId): Promise<void> {
     if (this.state.equippedSkills.length <= 2) {
-      this.callbacks.onToast('Must keep at least 2 skills equipped.');
+      this.setFeedback('Minimum 2 skills equipped — select another skill to swap.', 'err');
       return;
     }
     const next = this.state.equippedSkills.filter((id) => id !== skillId);
@@ -1136,10 +1173,15 @@ export class YggdrasilSkillTreeController {
         }>Unlock</button>
       `
       : `
+        ${selSlotIdx < 0 ? `<button type="button" class="ygg-gold-btn" id="ygg-equip-btn">Equip</button>` : ''}
         <div class="ygg-slot-heading">${this.activeSlot !== null ? `Assign to Slot ${this.activeSlot + 1}` : 'Select Slot'}</div>
         <div class="ygg-slot-picker">${slotButtonsHtml}</div>
         ${selSlotIdx >= 0 ? `<button type="button" class="ygg-unequip-btn" id="ygg-unequip-btn">Unequip</button>` : ''}
       `;
+
+    const feedbackHtml = this.feedbackMsg
+      ? `<div class="ygg-feedback ${this.feedbackTone}" role="status">${this.feedbackMsg}</div>`
+      : '';
 
     const stampLabel = !hasSel
       ? `${selDef.cost} SP`
@@ -1170,6 +1212,7 @@ export class YggdrasilSkillTreeController {
             </div>
           </div>
           ${actionBlockHtml}
+          ${feedbackHtml}
         </div>
       </div>
     `;
@@ -1178,10 +1221,14 @@ export class YggdrasilSkillTreeController {
     this.uiEl.querySelectorAll<HTMLButtonElement>('[data-ygg-target]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const idx = Number(btn.getAttribute('data-ygg-target')) as 0 | 1 | 2;
-        this.activeSlot = idx;
-        const occupant = this.state.equippedSkills[idx];
-        if (occupant) {
-          this.selectedSkill = occupant;
+        if (this.activeSlot === idx) {
+          this.activeSlot = null;
+        } else {
+          this.activeSlot = idx;
+          const occupant = this.state.equippedSkills[idx];
+          if (occupant) {
+            this.selectedSkill = occupant;
+          }
         }
         this.renderUi();
       });
@@ -1199,6 +1246,15 @@ export class YggdrasilSkillTreeController {
     });
     this.uiEl.querySelector('#ygg-unlock-btn')?.addEventListener('click', () => {
       void this.unlockSkill(this.selectedSkill);
+    });
+    this.uiEl.querySelector('#ygg-equip-btn')?.addEventListener('click', () => {
+      const targetSlot: 0 | 1 | 2 =
+        this.activeSlot !== null
+          ? this.activeSlot
+          : this.state.equippedSkills.length < 3
+            ? 2
+            : 1;
+      void this.assignToSlot(this.selectedSkill, targetSlot);
     });
     this.uiEl.querySelector('#ygg-unequip-btn')?.addEventListener('click', () => {
       void this.unequipSkill(this.selectedSkill);

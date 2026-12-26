@@ -35,6 +35,11 @@
   transition: opacity 0.22s ease;
 }
 
+/* Auth modal must ALWAYS stack above the full-screen Skill Tree (z-index: 60) */
+#auth-modal {
+  z-index: 75;
+}
+
 #auth-modal.open,
 #brawl-lobby-modal.open,
 #brawl-vote-modal.open,
@@ -896,9 +901,60 @@ body.skills-screen-active #live-board {
   text-transform: uppercase;
   cursor: pointer;
 }
-.ygg-unequip-btn:hover {
+.ygg-unequip-btn:hover:not(:disabled) {
   background: var(--rc-share-bg);
   color: var(--rc-share-ink);
+}
+.ygg-unequip-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.ygg-feedback {
+  padding: 7px 10px;
+  border: 2px solid var(--rc-border);
+  background: var(--rc-btn-bg);
+  color: var(--rc-ink);
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.35;
+}
+.ygg-feedback.err {
+  background: #fee2e2;
+  border-color: #b91c1c;
+  color: #7f1d1d;
+}
+.ygg-feedback.ok {
+  background: #dcfce7;
+  border-color: #15803d;
+  color: #14532d;
+}
+
+/* Top-screen Brawl Range Alert (e.g. Lasso Swap OUT OF RANGE) */
+#brawl-range-alert {
+  margin-top: 6px;
+  padding: 5px 14px;
+  background: rgba(15, 23, 42, 0.9);
+  border: 2px solid #f472b6;
+  color: #fdf2f8;
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  box-shadow: 0 4px 18px rgba(244, 114, 182, 0.35);
+  opacity: 0;
+  transform: translateY(-6px);
+  pointer-events: none;
+  transition: opacity 0.14s ease, transform 0.14s ease;
+}
+#brawl-range-alert.show {
+  opacity: 1;
+  transform: translateY(0);
+}
+html[data-state="START"] #brawl-range-alert {
+  display: none !important;
 }
 
 /* ============================================================================

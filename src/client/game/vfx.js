@@ -552,6 +552,95 @@ export function buildBrawlProjectileModel(THREE, kind, colorHex) {
   return g;
 }
 
+// Real 3D Voxel Floor Pickup Models (replaces generic octahedron/pyramid gems)
+export function buildFloorPickupModel(THREE, weaponId) {
+  const g = new THREE.Group();
+  if (weaponId === 'rocket_launcher' || weaponId === 'knockback_pistol' || weaponId === 'lasso_swap' || weaponId === 'tile_breaker') {
+    const inner = buildBrawlWeaponModel(THREE, weaponId);
+    inner.scale.setScalar(weaponId === 'rocket_launcher' ? 1.25 : 1.55);
+    inner.rotation.set(0.18, Math.PI * 0.25, -0.14);
+    inner.position.y = 0.08;
+    g.add(inner);
+    return g;
+  }
+  if (weaponId === 'bumper_drone') {
+    const drone = createBumperDroneVisual(THREE);
+    drone.scale.setScalar(0.84);
+    g.add(drone);
+    g.userData.rotors = drone.userData.rotors || [];
+    return g;
+  }
+  if (weaponId === 'pinball_pad') {
+    const base = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.56, 0.64, 0.20, 8),
+      new THREE.MeshStandardMaterial({ color: 0x1E293B, roughness: 0.72, flatShading: true })
+    );
+    base.position.y = -0.18;
+    const spring = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.26, 0.26, 0.34, 8),
+      new THREE.MeshStandardMaterial({ color: 0x10B981, emissive: 0x059669, emissiveIntensity: 0.65, flatShading: true })
+    );
+    spring.position.y = 0.02;
+    const cap = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.52, 0.44, 0.20, 8),
+      new THREE.MeshStandardMaterial({ color: 0x4ADE80, emissive: 0x22C55E, emissiveIntensity: 0.45, flatShading: true })
+    );
+    cap.position.y = 0.24;
+    const emblem = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.18, 0),
+      new THREE.MeshBasicMaterial({ color: 0xFEF08A })
+    );
+    emblem.scale.set(1.2, 0.45, 1.2);
+    emblem.position.y = 0.38;
+    g.add(base, spring, cap, emblem);
+    return g;
+  }
+  if (weaponId === 'gravity_well') {
+    const core = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.32, 1),
+      new THREE.MeshStandardMaterial({ color: 0x1E1B4B, emissive: 0x6366F1, emissiveIntensity: 0.85, flatShading: true })
+    );
+    const ring1 = new THREE.Mesh(
+      new THREE.TorusGeometry(0.54, 0.055, 6, 16),
+      new THREE.MeshBasicMaterial({ color: 0x818CF8 })
+    );
+    ring1.rotation.x = Math.PI * 0.38;
+    const ring2 = new THREE.Mesh(
+      new THREE.TorusGeometry(0.44, 0.045, 6, 16),
+      new THREE.MeshBasicMaterial({ color: 0xC084FC })
+    );
+    ring2.rotation.y = Math.PI * 0.35;
+    ring2.rotation.x = -Math.PI * 0.28;
+    g.add(core, ring1, ring2);
+    g.userData.spinRings = [ring1, ring2];
+    return g;
+  }
+  if (weaponId === 'frost_skates') {
+    const cuffMat = new THREE.MeshStandardMaterial({ color: 0x38BDF8, emissive: 0x0EA5E9, emissiveIntensity: 0.55, flatShading: true });
+    const bladeMat = new THREE.MeshBasicMaterial({ color: 0xE0F2FE });
+    [-0.24, 0.24].forEach((ox, idx) => {
+      const boot = new THREE.Group();
+      const ankle = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.34, 0.26), cuffMat);
+      ankle.position.set(0, 0.14, -0.06);
+      const foot = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.18, 0.50), cuffMat);
+      foot.position.set(0, -0.05, 0.06);
+      const blade = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.12, 0.72), bladeMat);
+      blade.position.set(0, -0.18, 0.08);
+      boot.add(ankle, foot, blade);
+      boot.position.set(ox, 0.06, idx === 0 ? -0.06 : 0.06);
+      boot.rotation.y = idx === 0 ? -0.12 : 0.12;
+      g.add(boot);
+    });
+    return g;
+  }
+  const fallback = new THREE.Mesh(
+    new THREE.BoxGeometry(0.55, 0.55, 0.55),
+    new THREE.MeshStandardMaterial({ color: 0x38BDF8, emissive: 0x0EA5E9, emissiveIntensity: 0.5, flatShading: true })
+  );
+  g.add(fallback);
+  return g;
+}
+
 // 3D Articulated Grapple Tether + Voxel Anchor Hook/Claw
 export function createGrappleVisuals(THREE, parent) {
   const root = new THREE.Group();
@@ -2386,6 +2475,109 @@ export function createStylizedVfx(THREE, scene) {
     });
   }
 
+  let trailPhase = 0;
+  // Unique per-weapon projectile trails (replaces shared boss fire trail)
+  function spawnProjectileTrail(kind, x, z, vx, vz) {
+    if (activeSpecialFx.length > 90) return;
+    trailPhase += 0.55;
+    const sp = Math.hypot(vx, vz) || 1;
+    const nx = vx / sp, nz = vz / sp;
+    const px = -nz, pz = nx;
+    const yaw = Math.atan2(nx, nz);
+
+    if (kind === 'rocket_launcher') {
+      // Thick fiery orange-red exhaust plume + rising dark smoke + hot ember spark
+      const grp = new THREE.Group();
+      grp.position.set(x - nx * 0.45, 0.70, z - nz * 0.45);
+      const flameMat = new THREE.MeshBasicMaterial({
+        color: Math.random() < 0.5 ? 0xFF5D3D : 0xFB923C,
+        transparent: true,
+        opacity: 0.92,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false
+      });
+      const flame = new THREE.Mesh(sparkGeo, flameMat);
+      flame.scale.set(2.4, 2.2, 2.2);
+      const smokeMat = new THREE.MeshBasicMaterial({
+        color: 0x334155,
+        transparent: true,
+        opacity: 0.62,
+        depthWrite: false
+      });
+      const smoke = new THREE.Mesh(debrisGeo, smokeMat);
+      smoke.scale.set(1.6, 1.5, 1.6);
+      smoke.position.set((Math.random() - 0.5) * 0.22, 0.06, (Math.random() - 0.5) * 0.22);
+      grp.add(flame, smoke);
+      spawnSparks(x - nx * 0.4, 0.70, z - nz * 0.4, 0xFDE047, 1, 1.2, 1.8, { themed: false });
+      pushSpecialFx(grp, 0.36, (p) => {
+        flame.scale.setScalar(2.2 * Math.max(0.1, 1 - p * 2.2));
+        flameMat.opacity = Math.max(0, 0.92 * (1 - p * 2.4));
+        smoke.position.y += 0.025;
+        smoke.scale.setScalar(1.5 + p * 2.6);
+        smoke.rotation.y += 0.08;
+        smokeMat.opacity = Math.max(0, 0.62 * (1 - p));
+      });
+      return;
+    }
+
+    if (kind === 'knockback_pistol') {
+      // Crisp, thin high-speed gold/white-hot kinetic tracer streak (NO fire or smoke)
+      const grp = new THREE.Group();
+      grp.position.set(x - nx * 0.35, 0.72, z - nz * 0.35);
+      grp.rotation.y = yaw;
+      const mat = new THREE.MeshBasicMaterial({
+        color: Math.random() < 0.45 ? 0xFFFFFF : 0xFEF08A,
+        transparent: true,
+        opacity: 0.95,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false
+      });
+      const streak = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 1.15), mat);
+      grp.add(streak);
+      pushSpecialFx(grp, 0.14, (p) => {
+        streak.scale.set(Math.max(0.15, 1 - p * 0.85), Math.max(0.15, 1 - p * 0.85), 1.0 + p * 0.35);
+        mat.opacity = Math.max(0, 0.95 * (1 - p));
+      });
+      return;
+    }
+
+    if (kind === 'lasso_swap') {
+      // Glowing neon-pink/magenta twisting helical plasma tether + phase sparks
+      const grp = new THREE.Group();
+      const sway = Math.sin(trailPhase * 2.3) * 0.28;
+      const vert = Math.cos(trailPhase * 2.3) * 0.14;
+      grp.position.set(x - nx * 0.25 + px * sway, 0.72 + vert, z - nz * 0.25 + pz * sway);
+      grp.rotation.y = yaw;
+      const m1 = new THREE.MeshBasicMaterial({
+        color: 0xF472B6,
+        transparent: true,
+        opacity: 0.92,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false
+      });
+      const orb1 = new THREE.Mesh(sparkGeo, m1);
+      orb1.scale.set(1.5, 1.5, 2.4);
+      const m2 = new THREE.MeshBasicMaterial({
+        color: 0xE879F9,
+        transparent: true,
+        opacity: 0.85,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false
+      });
+      const orb2 = new THREE.Mesh(sparkGeo, m2);
+      orb2.scale.set(1.1, 1.1, 1.8);
+      orb2.position.set(-sway * 2.0, -vert * 1.8, 0);
+      grp.add(orb1, orb2);
+      pushSpecialFx(grp, 0.24, (p) => {
+        const sc = Math.max(0.1, 1 - p);
+        orb1.scale.set(1.5 * sc, 1.5 * sc, 2.4 * sc);
+        orb2.scale.set(1.1 * sc, 1.1 * sc, 1.8 * sc);
+        m1.opacity = Math.max(0, 0.92 * (1 - p));
+        m2.opacity = Math.max(0, 0.85 * (1 - p));
+      });
+    }
+  }
+
   return {
     setTheme,
     getThemePalette,
@@ -2396,6 +2588,7 @@ export function createStylizedVfx(THREE, scene) {
     spawnGroundCrack,
     spawnDustPlume,
     spawnImpactEffect,
+    spawnProjectileTrail,
     createFresnelHalo,
     createEnergyFieldMesh,
     disposeObject,

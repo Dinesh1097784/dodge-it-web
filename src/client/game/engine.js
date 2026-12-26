@@ -2,6 +2,7 @@
 import {
   buildBrawlProjectileModel,
   buildBrawlWeaponModel,
+  buildFloorPickupModel,
   createAnchorWeightsVisual,
   createBumperDroneVisual,
   createFrostSkatesVisual,
@@ -603,6 +604,33 @@ export function bootGame(hooks = {}) {
           gain.connect(this.ctx.destination);
           osc.start(t);
           osc.stop(t + d.dur + 0.02);
+        });
+      }
+
+      playOutOfRange() {
+        if (this.muted || !this.ctx) return;
+        const now = this.ctx.currentTime;
+        [
+          { start: 0.0,  freq: 360, dur: 0.075 },
+          { start: 0.085, freq: 220, dur: 0.12 }
+        ].forEach((b) => {
+          const t = now + b.start;
+          const osc = this.ctx.createOscillator();
+          const flt = this.ctx.createBiquadFilter();
+          const gain = this.ctx.createGain();
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(b.freq, t);
+          osc.frequency.exponentialRampToValueAtTime(b.freq * 0.88, t + b.dur);
+          flt.type = 'lowpass';
+          flt.frequency.setValueAtTime(1150, t);
+          gain.gain.setValueAtTime(0.001, t);
+          gain.gain.linearRampToValueAtTime(0.14, t + 0.008);
+          gain.gain.exponentialRampToValueAtTime(0.001, t + b.dur);
+          osc.connect(flt);
+          flt.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(t);
+          osc.stop(t + b.dur + 0.02);
         });
       }
 
@@ -2026,6 +2054,15 @@ export function bootGame(hooks = {}) {
     let envOfficeLamps = [];
     let envOfficeFans = [];
     let envCityNeons = [];
+    let envSlateWaves = [];
+    let envSlateDrones = [];
+    let envForestLeaves = [];
+    let envForestBirds = [];
+    let envForestRipples = [];
+    let envSunsetPlumes = [];
+    let envOfficePapers = [];
+    let envCitySpotlights = [];
+    let envCityDrones = [];
 
     function clearEnvGroup() {
       disposeObjectTree(envGroup, SHARED_OUTLINE_MATS);
@@ -2057,6 +2094,15 @@ export function bootGame(hooks = {}) {
       envOfficeLamps = [];
       envOfficeFans = [];
       envCityNeons = [];
+      envSlateWaves = [];
+      envSlateDrones = [];
+      envForestLeaves = [];
+      envForestBirds = [];
+      envForestRipples = [];
+      envSunsetPlumes = [];
+      envOfficePapers = [];
+      envCitySpotlights = [];
+      envCityDrones = [];
     }
 
     function getEnvPush() {
@@ -2279,6 +2325,46 @@ export function bootGame(hooks = {}) {
         envGroup.add(shard);
         envSlateOrbs.push({ mesh: shard, spd: 0, baseY: 0.35, phase: (i + 8) * 0.85 });
       });
+
+      // 3 Expanding Circuit-Wave Sweep Rings across the deep pit floor
+      for (let i = 0; i < 3; i++) {
+        const wMat = new THREE.MeshBasicMaterial({
+          color: i % 2 === 0 ? 0x22D3EE : 0xFF5733,
+          transparent: true,
+          opacity: 0.55,
+          side: THREE.DoubleSide
+        });
+        const wRing = new THREE.Mesh(new THREE.RingGeometry(0.92, 1.0, 8), wMat);
+        wRing.rotation.x = -Math.PI / 2;
+        wRing.rotation.z = Math.PI / 8;
+        wRing.position.y = -7.85;
+        envGroup.add(wRing);
+        envSlateWaves.push({ mesh: wRing, mat: wMat, phase: i / 3 });
+      }
+
+      // 4 Orbiting Voxel Data Drones circling above the perimeter
+      for (let i = 0; i < 4; i++) {
+        const dg = new THREE.Group();
+        const core = addOutline(new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.45, 0.9), new THREE.MeshBasicMaterial({ color: i % 2 === 0 ? 0x38BDF8 : 0xFF7043 })), true);
+        const wingL = new THREE.Mesh(new THREE.BoxGeometry(1.65, 0.14, 0.32), new THREE.MeshBasicMaterial({ color: 0x0EA5E9 }));
+        const beacon = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.24, 0.24), new THREE.MeshBasicMaterial({ color: 0xFEF08A }));
+        beacon.position.y = 0.36;
+        dg.add(core, wingL, beacon);
+        envGroup.add(dg);
+        envSlateDrones.push({ mesh: dg, rad: 16.5 + envPush + (i % 2) * 3.8, baseY: 2.8 + (i % 2) * 1.4, spd: (i % 2 === 0 ? 0.38 : -0.32), ang: (i / 4) * Math.PI * 2, phase: i * 1.5 });
+      }
+
+      // Extra vertical rising energy sparks around server deck
+      const spGeo = new THREE.BoxGeometry(0.20, 0.55, 0.20);
+      for (let i = 0; i < 16; i++) {
+        const a = (i / 16) * Math.PI * 2;
+        const sr = 15.2 + envPush + (i % 3) * 2.4;
+        const sm = new THREE.MeshBasicMaterial({ color: i % 2 === 0 ? 0x67E8F9 : 0xFF7043, transparent: true, opacity: 0.75 });
+        const mesh = new THREE.Mesh(spGeo, sm);
+        mesh.position.set(Math.cos(a) * sr, -2.2, Math.sin(a) * sr);
+        envGroup.add(mesh);
+        envSlateSparks.push({ mesh, mat: sm, baseY: -2.2, spd: 0.75 + (i % 4) * 0.25, phase: i * 0.7 });
+      }
     }
 
     function buildEnvForest() {
@@ -2519,20 +2605,54 @@ export function bootGame(hooks = {}) {
         envGroup.add(stPier, stSlab);
       });
 
-      // Warm Forest Fireflies
+      // Warm Forest Fireflies (dense swaying swarm around pines & water)
       const ffRng = createPRNG(92);
       const ffGeo = new THREE.BoxGeometry(0.24, 0.24, 0.24);
-      for (let i = 0; i < 14; i++) {
-        const ang = (i / 14) * Math.PI * 2;
-        const rad = 16.5 + envPush + ffRng() * 5.0;
+      for (let i = 0; i < 36; i++) {
+        const ang = (i / 36) * Math.PI * 2 + ffRng() * 0.25;
+        const rad = 14.5 + envPush + ffRng() * 8.5;
         const fx = Math.cos(ang) * rad;
         const fz = Math.sin(ang) * rad;
-        const fy = 0.6 + ffRng() * 2.4;
-        const fMat = new THREE.MeshBasicMaterial({ color: 0xFEF08A, transparent: true, opacity: 0.85 });
+        const fy = 0.4 + ffRng() * 3.8;
+        const fMat = new THREE.MeshBasicMaterial({ color: i % 3 === 0 ? 0xBEF264 : 0xFEF08A, transparent: true, opacity: 0.88 });
         const fm = new THREE.Mesh(ffGeo, fMat);
         fm.position.set(fx, fy, fz);
         envGroup.add(fm);
         envFireflies.push({ mesh: fm, mat: fMat, baseX: fx, baseY: fy, baseZ: fz, phase: ffRng() * Math.PI * 2 });
+      }
+
+      // Waterfall Base Expanding Splash Ripples
+      for (let i = 0; i < 3; i++) {
+        const rMat = new THREE.MeshBasicMaterial({ color: 0xE0F2FE, transparent: true, opacity: 0.65, side: THREE.DoubleSide });
+        const rm = new THREE.Mesh(new THREE.RingGeometry(0.7, 1.05, 12), rMat);
+        rm.rotation.x = -Math.PI / 2;
+        rm.position.set(wwx + 1.2, -3.55, wwz + 2.8);
+        envGroup.add(rm);
+        envForestRipples.push({ mesh: rm, mat: rMat, phase: i / 3 });
+      }
+
+      // Drifting Forest Leaves
+      const leafGeo = new THREE.BoxGeometry(0.32, 0.08, 0.22);
+      const leafCols = [0x84CC16, 0x4ADE80, 0xFACC15];
+      for (let i = 0; i < 18; i++) {
+        const lm = new THREE.Mesh(leafGeo, new THREE.MeshBasicMaterial({ color: leafCols[i % 3] }));
+        const la = (i / 18) * Math.PI * 2;
+        const lr = 14.0 + envPush + (i % 4) * 2.5;
+        envGroup.add(lm);
+        envForestLeaves.push({ mesh: lm, baseX: Math.cos(la) * lr, baseZ: Math.sin(la) * lr, baseY: 5.5 + (i % 3) * 1.4, phase: i * 0.9, spd: 0.35 + (i % 4) * 0.08 });
+      }
+
+      // 4 Gliding Low-Poly Forest Birds
+      const birdWingMat = new THREE.MeshBasicMaterial({ color: 0xF8FAFC });
+      for (let i = 0; i < 4; i++) {
+        const bg = new THREE.Group();
+        const wingL = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.09, 0.32), birdWingMat);
+        wingL.position.x = -0.44;
+        const wingR = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.09, 0.32), birdWingMat);
+        wingR.position.x = 0.44;
+        bg.add(wingL, wingR);
+        envGroup.add(bg);
+        envForestBirds.push({ mesh: bg, wingL, wingR, rad: 17.5 + envPush + (i % 2) * 4.5, baseY: 6.2 + (i % 2) * 1.6, spd: 0.28 + i * 0.04, ang: (i / 4) * Math.PI * 2, phase: i * 1.3 });
       }
     }
 
@@ -2756,10 +2876,12 @@ export function bootGame(hooks = {}) {
         envSunsetPalms.push({ mesh: pGrp, phase: i * 1.1 });
       });
 
-      // 2 Small Colorful Voxel Hot-Air Balloons Drifting in Upper-Right Sky
+      // 4 Colorful Voxel Hot-Air Balloons Drifting in Warm Horizon Sky
       [
-        { x: 13.2, y: 3.8, z: -16.5, c1: 0xEF4444, c2: 0x3B82F6 },
-        { x: 18.8, y: 5.2, z: -17.2, c1: 0xF97316, c2: 0xEAB308 }
+        { x: 13.2, y: 3.8, z: -16.5 - envPush * 0.5, c1: 0xEF4444, c2: 0x3B82F6 },
+        { x: 18.8, y: 5.2, z: -17.2 - envPush * 0.5, c1: 0xF97316, c2: 0xEAB308 },
+        { x: -16.2, y: 4.9, z: -18.5 - envPush * 0.5, c1: 0xEC4899, c2: 0xFACC15 },
+        { x: -22.4, y: 3.6, z: -12.0 - envPush * 0.5, c1: 0x22C55E, c2: 0xFDE047 }
       ].forEach((b, i) => {
         const bg = new THREE.Group();
         bg.position.set(b.x, b.y, b.z);
@@ -2771,8 +2893,33 @@ export function bootGame(hooks = {}) {
         basket.position.y = -1.45;
         bg.add(envTop, envBot, basket);
         envGroup.add(bg);
-        envSunsetBalloons.push({ mesh: bg, baseX: b.x, baseY: b.y, phase: i * 2.2 });
+        envSunsetBalloons.push({ mesh: bg, baseX: b.x, baseY: b.y, phase: i * 1.7 });
       });
+
+      // Billowing Rising Volcano Ash/Smoke Plumes above the cones
+      const plumeGeo = new THREE.BoxGeometry(1.35, 1.35, 1.35);
+      [[6.5, -20.8], [24.8, -14.2]].forEach(([vx0, vz0], vi) => {
+        const [vx, vz] = pushXZ(vx0, vz0);
+        for (let k = 0; k < 5; k++) {
+          const pm = new THREE.MeshBasicMaterial({ color: k % 2 === 0 ? 0x451A03 : 0x7C2D12, transparent: true, opacity: 0.45 });
+          const mesh = new THREE.Mesh(plumeGeo, pm);
+          mesh.position.set(vx, 3.8, vz);
+          envGroup.add(mesh);
+          envSunsetPlumes.push({ mesh, mat: pm, baseX: vx, baseY: 3.8, baseZ: vz, phase: vi * 1.9 + k * 0.8, spd: 0.65 + k * 0.08 });
+        }
+      });
+
+      // Denser Rising Lava Ember Streams
+      const embGeo = new THREE.BoxGeometry(0.24, 0.24, 0.24);
+      for (let i = 0; i < 20; i++) {
+        const a = (i / 20) * Math.PI * 2;
+        const er = 14.8 + envPush + (i % 4) * 2.5;
+        const em = new THREE.MeshBasicMaterial({ color: i % 2 === 0 ? 0xFDE047 : 0xFB923C, transparent: true, opacity: 0.9 });
+        const mesh = new THREE.Mesh(embGeo, em);
+        mesh.position.set(Math.cos(a) * er, -5.8, Math.sin(a) * er);
+        envGroup.add(mesh);
+        envSunsetEmbers.push({ mesh, mat: em, baseY: -5.8, spd: 0.85 + (i % 4) * 0.22, phase: i * 0.45 });
+      }
     }
 
     function buildEnvOffice() {
@@ -3029,19 +3176,31 @@ export function bootGame(hooks = {}) {
         envOfficePlants.push({ mesh: pg, phase: i * 1.9 });
       });
 
-      // 3 Crisp White Origami Paper Planes Gliding Smoothly in Loops
+      // 4 Crisp White Origami Paper Planes Gliding Smoothly in Loops
       const planeGeo = new THREE.ConeGeometry(0.65, 1.6, 3);
       planeGeo.rotateX(Math.PI / 2);
       const planeMat = new THREE.MeshBasicMaterial({ color: 0xFFFFFF });
       [
-        { rad: 15.2, baseY: 3.4, spd: 0.46, ang: 0.4, phase: 0 },
-        { rad: 14.5, baseY: 4.5, spd: -0.40, ang: 2.5, phase: 2.1 },
-        { rad: 16.0, baseY: 2.9, spd: 0.50, ang: 4.6, phase: 4.0 }
+        { rad: 15.2 + envPush * 0.6, baseY: 3.4, spd: 0.52, ang: 0.4, phase: 0 },
+        { rad: 14.5 + envPush * 0.6, baseY: 4.5, spd: -0.46, ang: 2.5, phase: 2.1 },
+        { rad: 16.0 + envPush * 0.6, baseY: 2.9, spd: 0.56, ang: 4.6, phase: 4.0 },
+        { rad: 17.2 + envPush * 0.6, baseY: 5.2, spd: -0.42, ang: 1.4, phase: 1.1 }
       ].forEach((p) => {
         const pm = addOutline(new THREE.Mesh(planeGeo, planeMat), true);
         envGroup.add(pm);
         envOfficePlanes.push({ mesh: pm, ...p });
       });
+
+      // Drifting Loose Memo Paper Sheets in the Atrium Breeze
+      const sheetGeo = new THREE.BoxGeometry(0.55, 0.04, 0.72);
+      const sheetCols = [0xFFFFFF, 0xFEF08A, 0xBAE6FD];
+      for (let i = 0; i < 12; i++) {
+        const sm = new THREE.Mesh(sheetGeo, new THREE.MeshBasicMaterial({ color: sheetCols[i % 3] }));
+        const sa = (i / 12) * Math.PI * 2;
+        const sr = 14.8 + envPush + (i % 3) * 2.6;
+        envGroup.add(sm);
+        envOfficePapers.push({ mesh: sm, baseX: Math.cos(sa) * sr, baseZ: Math.sin(sa) * sr, baseY: 4.8 + (i % 3) * 1.2, phase: i * 1.1, spd: 0.28 + (i % 3) * 0.07 });
+      }
     }
 
     function buildEnvCity() {
@@ -3266,6 +3425,30 @@ export function bootGame(hooks = {}) {
         envGroup.add(cg);
         envCityCars.push({ mesh: cg, ...spec });
       });
+
+      // 2 Sweeping Rooftop Spotlight Cones
+      [[-20.0, -16.5, 0x22D3EE], [20.0, -16.5, 0xF472B6]].forEach(([sx0, sz0, col], i) => {
+        const pivot = new THREE.Group();
+        pivot.position.set(sx0 - (sx0 > 0 ? -envPush * 0.6 : envPush * 0.6), 4.0, sz0 - envPush * 0.5);
+        const beamMat = new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.14, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending });
+        const beam = new THREE.Mesh(new THREE.ConeGeometry(2.8, 16.0, 8, 1, true), beamMat);
+        beam.position.y = 8.0;
+        beam.rotation.z = Math.PI;
+        pivot.add(beam);
+        envGroup.add(pivot);
+        envCitySpotlights.push({ mesh: pivot, phase: i * 2.1 });
+      });
+
+      // 4 Distant Circling Neon Sky-Drones
+      for (let i = 0; i < 4; i++) {
+        const dg = new THREE.Group();
+        const body = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.34, 0.55), new THREE.MeshBasicMaterial({ color: i % 2 === 0 ? 0x22D3EE : 0xF472B6 }));
+        const glow = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.28, 0.28), new THREE.MeshBasicMaterial({ color: 0xFEF08A }));
+        glow.position.z = 0.36;
+        dg.add(body, glow);
+        envGroup.add(dg);
+        envCityDrones.push({ mesh: dg, rad: 18.0 + envPush + (i % 2) * 3.5, baseY: 5.5 + (i % 2) * 1.9, spd: i % 2 === 0 ? 0.36 : -0.30, ang: (i / 4) * Math.PI * 2, phase: i * 1.6 });
+      }
     }
 
     // =========================================================================
@@ -4763,6 +4946,7 @@ export function bootGame(hooks = {}) {
       x: 0, y: 0, z: 7.6,
       vx: 0, vy: 0, vz: 0,
       coyoteTimer: 0.12,
+      jumpAirGrace: 0,
       ledgeGraceTimer: LEDGE_GRACE_SEC,
       ledgeSaveUsed: false,
       brawlDamageDealt: 0,
@@ -5090,6 +5274,10 @@ export function bootGame(hooks = {}) {
       );
     }
 
+    function isPlayerJumpAirborne() {
+      return player.y > 0.08 || player.vy > 0.4 || (player.jumpAirGrace || 0) > 0;
+    }
+
     function triggerJump() {
       if (coopSession) {
         const lh = getLocalHuman();
@@ -5100,6 +5288,7 @@ export function bootGame(hooks = {}) {
         player.vy = 9.4;
         player.y = Math.max(player.y, 0.03);
         player.coyoteTimer = 0;
+        player.jumpAirGrace = 0.28;
         playerSquash.x = 0.88; playerSquash.y = 1.18; playerSquash.z = 0.88;
         vfx.spawnDustPlume(player.x, player.z, 1.1, 0xE2E8F0, false);
         spawnParticles(player.x, 0.15, player.z, 0xE2E8F0, 6, 2.4);
@@ -5109,8 +5298,8 @@ export function bootGame(hooks = {}) {
     function triggerGraze(hazardObj, viaDash = false) {
       if (coopSession && coopSession.isBrawl) return;
       if (coopSession && !getLocalHuman()?.alive) return;
-      if (player.y >= 0.65) return;
-      if (!hazardObj || hazardObj.grazed || hazardObj.hitPlayer || player.invulnTimer > 0 || gameState !== 'PLAYING') return;
+      if (isPlayerJumpAirborne()) return;
+      if (!hazardObj || hazardObj.grazed || hazardObj.hitPlayer || hazardObj.jumpedOver || player.invulnTimer > 0 || gameState !== 'PLAYING') return;
       hazardObj.grazed = true;
       if (viaDash) hazardObj.dashGrazed = true;
       hazardObj.nearMiss = false;
@@ -5934,6 +6123,7 @@ export function bootGame(hooks = {}) {
       const spawnZ = 7.6 * (spawnSpecP.outerR / 13.4);
       player.x = 0; player.y = 0; player.z = spawnZ;
       player.vx = 0; player.vy = 0; player.vz = 0;
+      player.jumpAirGrace = 0;
       player.targetX = 0; player.targetZ = spawnZ;
       povYaw = Math.atan2(-player.x, -player.z);
       povPitch = -0.14;
@@ -5961,6 +6151,7 @@ export function bootGame(hooks = {}) {
       player.comboTimer = 0;
       player.score = 0;
       player.coyoteTimer = 0.12;
+      player.jumpAirGrace = 0;
       player.ledgeGraceTimer = LEDGE_GRACE_SEC;
       player.ledgeSaveUsed = false;
       player.brawlDamageDealt = 0;
@@ -6030,6 +6221,7 @@ export function bootGame(hooks = {}) {
       player.falling = false;
       player.fallTimer = 0;
       player.coyoteTimer = 0.12;
+      player.jumpAirGrace = 0;
       player.ledgeGraceTimer = LEDGE_GRACE_SEC;
       player.ledgeSaveUsed = false;
       player.brawlDamageDealt = 0;
@@ -6328,6 +6520,7 @@ export function bootGame(hooks = {}) {
           player.comboTimer = 0;
           player.score = 0;
           player.coyoteTimer = 0.12;
+          player.jumpAirGrace = 0;
           player.ledgeGraceTimer = LEDGE_GRACE_SEC;
           player.ledgeSaveUsed = false;
           player.brawlDamageDealt = 0;
@@ -10099,6 +10292,14 @@ export function bootGame(hooks = {}) {
         }
       }
 
+      if (localAlive) {
+        if (player.y > 0.08 || player.vy > 0.4) {
+          player.jumpAirGrace = Math.max(player.jumpAirGrace || 0, 0.24);
+        } else if ((player.jumpAirGrace || 0) > 0) {
+          player.jumpAirGrace = Math.max(0, player.jumpAirGrace - dt);
+        }
+      }
+
       const inLedgeSlip = localAlive && !overSafeFloor && player.y <= 0.02 && (player.ledgeGraceTimer || 0) > 0;
       const dangerElSlip = document.getElementById('danger-vignette');
       if (dangerElSlip) {
@@ -10315,10 +10516,14 @@ export function bootGame(hooks = {}) {
           s.fillMat.opacity = 0.92;
           if (localCanInteract) {
             const d = Math.hypot(player.x - s.x, player.z - s.z);
-            if (d < s.radius + PLAYER_RADIUS * 0.45) {
+            const airborne = isPlayerJumpAirborne();
+            if (airborne && d < s.radius + GRAZE_EXTRA) {
+              s.jumpedOver = true;
+              s.nearMiss = false;
+            } else if (d < s.radius + PLAYER_RADIUS * 0.45) {
               if (player.dashTimer > 0) triggerGraze(s, true); else damagePlayer(s);
               if (gameState !== 'PLAYING') return;
-            } else if (d < s.radius + GRAZE_EXTRA && !s.hitPlayer && player.invulnTimer <= 0) {
+            } else if (!airborne && !s.jumpedOver && d < s.radius + GRAZE_EXTRA && !s.hitPlayer && player.invulnTimer <= 0) {
               s.nearMiss = true;
             }
           }
@@ -10326,7 +10531,7 @@ export function bootGame(hooks = {}) {
             if (b.alive && !b.falling && Math.hypot(b.x - s.x, b.z - s.z) < s.radius + BOT_RADIUS * 0.45) damageBot(b);
           });
         } else {
-          if (localCanInteract && s.nearMiss && !s.hitPlayer && !s.grazed) {
+          if (localCanInteract && s.nearMiss && !s.jumpedOver && !isPlayerJumpAirborne() && !s.hitPlayer && !s.grazed) {
             triggerGraze(s, false);
             if (gameState !== 'PLAYING') return;
           }
@@ -10365,16 +10570,21 @@ export function bootGame(hooks = {}) {
           if (localCanInteract) {
             const d = distPointToRay(player.x, player.z, bm.angle, bm.len);
             const dSweep = distSegmentToRay(prevPlayerX, prevPlayerZ, player.x, player.z, bm.angle, bm.len);
-            if (Math.min(d, dSweep) < 0.36 + PLAYER_RADIUS * 0.5) {
+            const airborne = isPlayerJumpAirborne();
+            if (airborne && Math.min(d, dSweep) < 0.36 + GRAZE_EXTRA) {
+              bm.jumpedOver = true;
+              bm.nearMiss = false;
+            } else if (Math.min(d, dSweep) < 0.36 + PLAYER_RADIUS * 0.5) {
               bm.nearMiss = false;
               if (damagePlayer(bm, true)) bm.grazeReset = 0.65;
               if (gameState !== 'PLAYING') return;
-            } else if (d < 0.36 + GRAZE_EXTRA && !bm.hitPlayer && player.invulnTimer <= 0) {
+            } else if (!airborne && !bm.jumpedOver && d < 0.36 + GRAZE_EXTRA && !bm.hitPlayer && player.invulnTimer <= 0) {
               bm.nearMiss = true;
-            } else if (bm.nearMiss && !bm.hitPlayer && !bm.grazed) {
+            } else if (bm.nearMiss && !bm.jumpedOver && !airborne && !bm.hitPlayer && !bm.grazed) {
               triggerGraze(bm, false); bm.grazeReset = 0.45;
               if (gameState !== 'PLAYING') return;
             }
+            if (!airborne && d > 0.36 + GRAZE_EXTRA + 0.8) bm.jumpedOver = false;
           }
           bots.forEach((b) => {
             if (!b.alive || b.falling) return;
@@ -10404,10 +10614,14 @@ export function bootGame(hooks = {}) {
           if (sn.fx) { updateSecondaryBeamStream(sn.fx, sn.age * 2.5); }
           if (localCanInteract) {
             const d = distPointToRay(player.x, player.z, sn.ang, sn.len);
-            if (d < 0.38 + PLAYER_RADIUS * 0.5) {
+            const airborne = isPlayerJumpAirborne();
+            if (airborne && d < 0.38 + GRAZE_EXTRA) {
+              sn.jumpedOver = true;
+              sn.nearMiss = false;
+            } else if (d < 0.38 + PLAYER_RADIUS * 0.5) {
               if (player.dashTimer > 0) triggerGraze(sn, true); else damagePlayer(sn);
               if (gameState !== 'PLAYING') return;
-            } else if (d < 0.38 + GRAZE_EXTRA && !sn.hitPlayer && player.invulnTimer <= 0) {
+            } else if (!airborne && !sn.jumpedOver && d < 0.38 + GRAZE_EXTRA && !sn.hitPlayer && player.invulnTimer <= 0) {
               sn.nearMiss = true;
             }
           }
@@ -10415,7 +10629,7 @@ export function bootGame(hooks = {}) {
             if (b.alive && !b.falling && distPointToRay(b.x, b.z, sn.ang, sn.len) < 0.38 + BOT_RADIUS * 0.5) damageBot(b);
           });
         } else {
-          if (localCanInteract && sn.nearMiss && !sn.hitPlayer && !sn.grazed) {
+          if (localCanInteract && sn.nearMiss && !sn.jumpedOver && !isPlayerJumpAirborne() && !sn.hitPlayer && !sn.grazed) {
             triggerGraze(sn, false);
             if (gameState !== 'PLAYING') return;
           }
@@ -10444,12 +10658,16 @@ export function bootGame(hooks = {}) {
         if (localCanInteract) {
           const d = Math.hypot(player.x - pr.x, player.z - pr.z);
           const hitRad = (pr.hitR || 0.40) + PLAYER_RADIUS * 0.55;
-          if (d < hitRad) {
+          const airborne = isPlayerJumpAirborne();
+          if (airborne && d < (pr.hitR || 0.40) + GRAZE_EXTRA) {
+            pr.jumpedOver = true;
+            pr.nearMiss = false;
+          } else if (d < hitRad) {
             if (player.dashTimer > 0) triggerGraze(pr, true); else damagePlayer(pr);
             if (gameState !== 'PLAYING') return;
-          } else if (d < (pr.hitR || 0.40) + GRAZE_EXTRA && !pr.hitPlayer && player.invulnTimer <= 0) {
+          } else if (!airborne && !pr.jumpedOver && d < (pr.hitR || 0.40) + GRAZE_EXTRA && !pr.hitPlayer && player.invulnTimer <= 0) {
             pr.nearMiss = true;
-          } else if (pr.nearMiss && !pr.hitPlayer && !pr.grazed) {
+          } else if (pr.nearMiss && !pr.jumpedOver && !airborne && !pr.hitPlayer && !pr.grazed) {
             triggerGraze(pr, false);
             if (gameState !== 'PLAYING') return;
           }
@@ -10462,7 +10680,7 @@ export function bootGame(hooks = {}) {
         if (Math.hypot(pr.x, pr.z) > projDespawnR) {
           hazardGroup.remove(pr.mesh);
           projectiles.splice(i, 1);
-          if (localCanInteract && pr.nearMiss && !pr.hitPlayer && !pr.grazed) {
+          if (localCanInteract && pr.nearMiss && !pr.jumpedOver && !isPlayerJumpAirborne() && !pr.hitPlayer && !pr.grazed) {
             triggerGraze(pr, false);
             if (gameState !== 'PLAYING') return;
           }
@@ -10510,13 +10728,17 @@ export function bootGame(hooks = {}) {
         if (armed) {
           if (localCanInteract) {
             const d = Math.hypot(player.x - zn.x, player.z - zn.z);
-            if (d < zn.radius + PLAYER_RADIUS * 0.25) {
+            const airborne = isPlayerJumpAirborne();
+            if (airborne && d < zn.radius + GRAZE_EXTRA) {
+              zn.jumpedOver = true;
+              zn.nearMiss = false;
+            } else if (d < zn.radius + PLAYER_RADIUS * 0.25) {
               if (player.dashTimer > 0) triggerGraze(zn, true);
               else damagePlayer(zn);
               if (gameState !== 'PLAYING') return;
-            } else if (d < zn.radius + GRAZE_EXTRA && !zn.hitPlayer && player.invulnTimer <= 0) {
+            } else if (!airborne && !zn.jumpedOver && d < zn.radius + GRAZE_EXTRA && !zn.hitPlayer && player.invulnTimer <= 0) {
               zn.nearMiss = true;
-            } else if (zn.nearMiss && !zn.hitPlayer && !zn.grazed) {
+            } else if (zn.nearMiss && !zn.jumpedOver && !airborne && !zn.hitPlayer && !zn.grazed) {
               triggerGraze(zn, false);
               if (gameState !== 'PLAYING') return;
             }
@@ -10707,6 +10929,9 @@ export function bootGame(hooks = {}) {
 
       const t = now * 0.001;
       const { pace } = (gameState === 'PLAYING' || gameState === 'FALLING') ? getPaceAndPhase(elapsed) : { pace: 1.0 };
+      const bossReactive = (gameState === 'PLAYING' || gameState === 'FALLING')
+        ? (0.65 + Math.min(1.4, (pace - 1) * 1.1) + (boss.flash > 0 ? 0.95 : 0) + (shakeIntensity > 0.15 ? 0.55 : 0))
+        : 0.72;
 
       // Ambient Preset Animations (all 5 arenas non-static & alive)
       if (envWaterMesh) {
@@ -10757,8 +10982,35 @@ export function bootGame(hooks = {}) {
         r.mat.opacity = 0.35 + shimmer * 0.45;
       });
       envSunsetMagmas.forEach((m) => {
-        const pulse = 0.5 + 0.5 * Math.sin(t * 3.4 + m.phase);
-        m.mesh.scale.set(0.88 + pulse * 0.18, 1, 0.88 + pulse * 0.18);
+        const pulse = 0.5 + 0.5 * Math.sin(t * (3.4 + bossReactive * 1.4) + m.phase);
+        const surge = 1.0 + Math.min(0.28, (bossReactive - 0.65) * 0.18);
+        m.mesh.scale.set((0.88 + pulse * 0.22) * surge, 1, (0.88 + pulse * 0.22) * surge);
+      });
+      envSunsetPlumes.forEach((pl) => {
+        const cyc = (t * pl.spd + pl.phase) % 4.0;
+        const p = cyc / 4.0;
+        pl.mesh.position.set(pl.baseX + Math.sin(t * 0.7 + pl.phase) * 0.9, pl.baseY + p * 6.5, pl.baseZ + Math.cos(t * 0.5 + pl.phase) * 0.6);
+        pl.mesh.scale.setScalar(0.85 + p * 1.45);
+        pl.mat.opacity = Math.sin(p * Math.PI) * 0.42;
+      });
+      envForestRipples.forEach((rp) => {
+        const p = (t * 0.68 + rp.phase) % 1.0;
+        rp.mesh.scale.setScalar(0.75 + p * 4.2);
+        rp.mat.opacity = Math.max(0, (1 - p) * 0.68);
+      });
+      envForestLeaves.forEach((lf) => {
+        const cyc = (t * lf.spd + lf.phase) % 3.6;
+        const p = cyc / 3.6;
+        lf.mesh.position.set(lf.baseX + Math.sin(t * 1.8 + lf.phase) * 1.4, lf.baseY - p * 6.2, lf.baseZ + Math.cos(t * 1.5 + lf.phase) * 1.1);
+        lf.mesh.rotation.set(t * 2.1 + lf.phase, t * 1.4, t * 2.5 + lf.phase);
+      });
+      envForestBirds.forEach((bd) => {
+        const a = bd.ang + t * bd.spd;
+        bd.mesh.position.set(Math.cos(a) * bd.rad, bd.baseY + Math.sin(t * 1.4 + bd.phase) * 0.55, Math.sin(a) * bd.rad);
+        bd.mesh.rotation.y = -a;
+        const flap = Math.sin(t * 9.0 + bd.phase) * 0.42;
+        bd.wingL.rotation.z = flap;
+        bd.wingR.rotation.z = -flap;
       });
       envSunsetEmbers.forEach((e) => {
         const cyc = (t * e.spd + e.phase) % 4.5;
@@ -10774,13 +11026,25 @@ export function bootGame(hooks = {}) {
         else if (r.mesh) r.mesh.rotation.y += r.spd * rawDt;
       });
       envSlatePillars.forEach((p) => {
-        p.mesh.position.y = p.baseY + Math.sin(t * 1.25 + p.phase) * 0.22;
+        p.mesh.position.y = p.baseY + Math.sin(t * (1.25 + bossReactive * 0.45) + p.phase) * (0.22 + Math.min(0.28, (bossReactive - 0.65) * 0.14));
         if (p.leds) {
           p.leds.forEach((lm, idx) => {
-            const wave = 0.5 + 0.5 * Math.sin(t * 4.8 + p.phase - idx * 0.85);
-            lm.opacity = 0.25 + 0.75 * wave;
+            const wave = 0.5 + 0.5 * Math.sin(t * (4.8 + bossReactive * 2.6) + p.phase - idx * 0.85);
+            lm.opacity = 0.28 + 0.72 * wave;
           });
         }
+      });
+      envSlateWaves.forEach((w) => {
+        const p = (t * (0.26 + bossReactive * 0.08) + w.phase) % 1.0;
+        const rScale = 4.0 + p * 36.0;
+        w.mesh.scale.set(rScale, rScale, 1);
+        w.mat.opacity = Math.sin(p * Math.PI) * 0.52;
+      });
+      envSlateDrones.forEach((d) => {
+        const a = d.ang + t * d.spd * (0.85 + bossReactive * 0.25);
+        d.mesh.position.set(Math.cos(a) * d.rad, d.baseY + Math.sin(t * 2.3 + d.phase) * 0.55, Math.sin(a) * d.rad);
+        d.mesh.rotation.y = -a;
+        d.mesh.rotation.z = Math.sin(t * 1.8 + d.phase) * 0.14;
       });
       envSlateOrbs.forEach((o) => {
         if (o.spd) {
@@ -10816,10 +11080,25 @@ export function bootGame(hooks = {}) {
         lp.mesh.rotation.z = Math.sin(t * 1.15 + lp.phase) * 0.04;
       });
       envOfficeFans.forEach((fn) => {
-        fn.mesh.rotation.z += fn.spd * rawDt;
+        fn.mesh.rotation.z += fn.spd * (1.0 + bossReactive * 0.35) * rawDt;
+      });
+      envOfficePapers.forEach((pp) => {
+        const cyc = (t * pp.spd + pp.phase) % 3.8;
+        const p = cyc / 3.8;
+        pp.mesh.position.set(pp.baseX + Math.sin(t * 1.3 + pp.phase) * 1.6, pp.baseY - p * 5.8, pp.baseZ + Math.cos(t * 1.1 + pp.phase) * 1.2);
+        pp.mesh.rotation.set(Math.sin(t * 2.0 + pp.phase) * 0.5, t * 1.2 + pp.phase, Math.cos(t * 1.7 + pp.phase) * 0.4);
       });
       envCityNeons.forEach((n) => {
-        n.mat.opacity = 0.58 + 0.40 * Math.sin(t * 3.1 + n.phase);
+        n.mat.opacity = 0.52 + 0.46 * (0.5 + 0.5 * Math.sin(t * (3.1 + bossReactive * 1.6) + n.phase));
+      });
+      envCitySpotlights.forEach((sl) => {
+        sl.mesh.rotation.z = Math.sin(t * 0.65 + sl.phase) * 0.48;
+        sl.mesh.rotation.x = 0.22 + Math.cos(t * 0.45 + sl.phase) * 0.22;
+      });
+      envCityDrones.forEach((cd) => {
+        const a = cd.ang + t * cd.spd;
+        cd.mesh.position.set(Math.cos(a) * cd.rad, cd.baseY + Math.sin(t * 1.9 + cd.phase) * 0.65, Math.sin(a) * cd.rad);
+        cd.mesh.rotation.y = -a + Math.PI / 2;
       });
       envCitySpinners.forEach((sp) => {
         sp.mesh.rotation.y += sp.spd * rawDt;
@@ -10852,12 +11131,13 @@ export function bootGame(hooks = {}) {
       const carBoundZ = 25 + envPushCar;
       const carBoundX = 27 + envPushCar;
       envCityCars.forEach((c) => {
+        const cSpd = c.spd * (0.95 + bossReactive * 0.28);
         if (c.lane[0] === 'L' || c.lane[0] === 'R') {
-          c.mesh.position.z += c.dir * c.spd * rawDt;
+          c.mesh.position.z += c.dir * cSpd * rawDt;
           if (c.mesh.position.z > carBoundZ) c.mesh.position.z = -carBoundZ;
           if (c.mesh.position.z < -carBoundZ) c.mesh.position.z = carBoundZ;
         } else {
-          c.mesh.position.x += c.dir * c.spd * rawDt;
+          c.mesh.position.x += c.dir * cSpd * rawDt;
           if (c.mesh.position.x > carBoundX) c.mesh.position.x = -carBoundX;
           if (c.mesh.position.x < -carBoundX) c.mesh.position.x = carBoundX;
         }
@@ -11159,6 +11439,28 @@ export function bootGame(hooks = {}) {
       squads: { teamCount: 2, teamSize: 4, totalSlots: 8 }
     };
 
+    const LASSO_SWAP_MAX_RANGE = 15.0;
+    let brawlRangeAlertTimer = null;
+    function showTopBrawlAlert(msg, durationSec = 1.7) {
+      const el = document.getElementById('brawl-range-alert');
+      if (!el) return;
+      el.textContent = msg;
+      el.classList.add('show');
+      if (brawlRangeAlertTimer) clearTimeout(brawlRangeAlertTimer);
+      brawlRangeAlertTimer = setTimeout(() => {
+        el.classList.remove('show');
+        brawlRangeAlertTimer = null;
+      }, Math.round(durationSec * 1000));
+    }
+    function hideTopBrawlAlert() {
+      if (brawlRangeAlertTimer) {
+        clearTimeout(brawlRangeAlertTimer);
+        brawlRangeAlertTimer = null;
+      }
+      const el = document.getElementById('brawl-range-alert');
+      if (el) el.classList.remove('show');
+    }
+
     const BRAWL_WEAPON_POOL = [
       { id: 'rocket_launcher', ammo: 1, color: 0xFF5D3D, label: 'ROCKET!' },
       { id: 'knockback_pistol', ammo: 4, color: 0xFACC15, label: 'PISTOL ×4!' },
@@ -11193,6 +11495,7 @@ export function bootGame(hooks = {}) {
       playerMat.opacity = 1.0;
       playerMat.emissiveIntensity = 0.38;
       mountedWeaponId = '__clear__';
+      hideTopBrawlAlert();
       syncEquippedWeaponVisual();
       mountedWeaponId = null;
       fpWeaponAnchor.visible = false;
@@ -11466,11 +11769,15 @@ export function bootGame(hooks = {}) {
           kind: wId,
           x: mx,
           z: mz,
+          originX: mx,
+          originZ: mz,
+          maxRange: isSwap ? LASSO_SWAP_MAX_RANGE : 0,
           vx: dir.x * spd,
           vz: dir.z * spd,
           rad,
           age: 0,
-          maxAge: 1.6,
+          trailAcc: 0,
+          maxAge: isSwap ? 1.0 : 1.6,
           color: col,
           mesh
         });
@@ -11748,28 +12055,29 @@ export function bootGame(hooks = {}) {
       emitBrawlLoadoutHud();
     }
 
-    function spawnFloorWeaponPickup(activeR) {
-      if (!brawlSession || brawlSession.pickups.length >= 4) return;
-      const wSpec = BRAWL_WEAPON_POOL[Math.floor(rng() * BRAWL_WEAPON_POOL.length)];
-      const ang = rng() * Math.PI * 2;
-      const maxR = Math.max(3.2, activeR * Math.cos(Math.PI / 8) - 2.0);
-      const rad = 2.6 + rng() * Math.max(1.0, maxR - 2.6);
-      const x = Math.cos(ang) * rad;
-      const z = Math.sin(ang) * rad;
+    function spawnFloorWeaponPickup(activeR, forcedWeaponId = null, forcedPos = null) {
+      if (!brawlSession || (!forcedWeaponId && brawlSession.pickups.length >= 4)) return;
+      const wSpec = forcedWeaponId
+        ? (BRAWL_WEAPON_POOL.find((w) => w.id === forcedWeaponId) || BRAWL_WEAPON_POOL[0])
+        : BRAWL_WEAPON_POOL[Math.floor(rng() * BRAWL_WEAPON_POOL.length)];
+      let x = 0, z = 0;
+      if (forcedPos) {
+        x = forcedPos.x;
+        z = forcedPos.z;
+      } else {
+        const ang = rng() * Math.PI * 2;
+        const maxR = Math.max(3.2, activeR * Math.cos(Math.PI / 8) - 2.0);
+        const rad = 2.6 + rng() * Math.max(1.0, maxR - 2.6);
+        x = Math.cos(ang) * rad;
+        z = Math.sin(ang) * rad;
+      }
 
       const grpP = new THREE.Group();
-      const gem = new THREE.Mesh(
-        new THREE.OctahedronGeometry(0.52, 0),
-        new THREE.MeshStandardMaterial({
-          color: wSpec.color,
-          emissive: wSpec.color,
-          emissiveIntensity: 0.45,
-          flatShading: true
-        })
-      );
-      const ring = vfx.createFresnelHalo(0.72, wSpec.color);
-      ring.position.y = -0.58;
-      grpP.add(gem, ring);
+      const model = buildFloorPickupModel(THREE, wSpec.id);
+      model.position.y = 0.14;
+      const ring = vfx.createFresnelHalo(0.76, wSpec.color);
+      ring.position.y = -0.62;
+      grpP.add(model, ring);
       grpP.position.set(x, 0.72, z);
       brawlGroup.add(grpP);
 
@@ -11782,7 +12090,7 @@ export function bootGame(hooks = {}) {
         x,
         z,
         grp: grpP,
-        gem
+        model
       });
     }
 
@@ -11801,14 +12109,24 @@ export function bootGame(hooks = {}) {
       // Animate & collect floor weapon pickups
       for (let i = brawlSession.pickups.length - 1; i >= 0; i--) {
         const p = brawlSession.pickups[i];
-        p.gem.rotation.y += dt * 2.4;
+        if (p.model) {
+          p.model.rotation.y += dt * 1.9;
+          if (p.model.userData.rotors) {
+            p.model.userData.rotors.forEach((rt, rIdx) => { rt.rotation.y += (rIdx % 2 === 0 ? 1 : -1) * dt * 14.0; });
+          }
+          if (p.model.userData.spinRings) {
+            p.model.userData.spinRings[0].rotation.z += dt * 2.8;
+            p.model.userData.spinRings[1].rotation.x -= dt * 3.1;
+          }
+        }
         if (p.grp.children[1]?.material?.uniforms?.uTime) {
           p.grp.children[1].material.uniforms.uTime.value = elapsed;
         }
-        p.grp.position.y = 0.72 + Math.sin(elapsed * 4.5 + p.id) * 0.14;
+        p.grp.position.y = 0.72 + Math.sin(elapsed * 4.2 + p.id) * 0.14;
         const maxSafe = getOctagonEdgeRadius(p.x, p.z, activeR) - 0.3;
         if (Math.hypot(p.x, p.z) > maxSafe) {
           brawlGroup.remove(p.grp);
+          vfx.disposeObject(p.grp);
           brawlSession.pickups.splice(i, 1);
           continue;
         }
@@ -11820,6 +12138,7 @@ export function bootGame(hooks = {}) {
           spawnFloatPopup(p.x, p.z, p.label, 'graze');
           sound.playUpvote();
           brawlGroup.remove(p.grp);
+          vfx.disposeObject(p.grp);
           brawlSession.pickups.splice(i, 1);
           emitBrawlLoadoutHud();
         }
@@ -12134,10 +12453,12 @@ export function bootGame(hooks = {}) {
         sh.z += sh.vz * dt;
         sh.mesh.position.set(sh.x, 0.72, sh.z);
         sh.mesh.rotation.y = Math.atan2(sh.vx, sh.vz);
-        if (sh.kind === 'rocket_launcher') {
-          vfx.spawnSparks(sh.x, 0.72, sh.z, 0xF97316, 1, 0.5, 1.8);
+        sh.trailAcc = (sh.trailAcc || 0) + dt;
+        const trailStep = sh.kind === 'knockback_pistol' ? 0.024 : 0.030;
+        if (sh.trailAcc >= trailStep) {
+          sh.trailAcc = 0;
+          vfx.spawnProjectileTrail(sh.kind, sh.x, sh.z, sh.vx, sh.vz);
         }
-        fxTrail(sh.x, sh.z, sh.vx, sh.vz);
 
         let hitEnt = null;
         let hitIsBot = true;
@@ -12162,7 +12483,9 @@ export function bootGame(hooks = {}) {
           }
         }
 
-        if (hitEnt || sh.age >= sh.maxAge) {
+        const distTraveled = sh.originX !== undefined ? Math.hypot(sh.x - sh.originX, sh.z - sh.originZ) : 0;
+        const outOfRange = Boolean(sh.maxRange && distTraveled >= sh.maxRange);
+        if (hitEnt || outOfRange || sh.age >= sh.maxAge) {
           if (sh.kind === 'rocket_launcher') {
             radialBrawlBlast(sh.x, sh.z, 3.8, 27.5, 0xFF5D3D, 'BOOM!', 'rocket_launcher');
           } else if (sh.kind === 'knockback_pistol' && hitEnt) {
@@ -12170,25 +12493,34 @@ export function bootGame(hooks = {}) {
             vfx.spawnImpactEffect('knockback_pistol', hitEnt.x, hitEnt.z, 1.8, 0xFACC15, { dirX: sh.vx / sp, dirZ: sh.vz / sp });
             knockbackEnemyTarget(hitEnt, hitIsBot, sh.vx / sp, sh.vz / sp, 19.5, 0.42, 'BANG!');
             sound.playBump(false);
-          } else if (sh.kind === 'lasso_swap' && hitEnt && localAlive) {
-            const ox = player.x, oz = player.z;
-            const tx = hitEnt.x, tz = hitEnt.z;
-            player.x = tx; player.z = tz;
-            playerGroup.position.set(player.x, Math.max(0, player.y), player.z);
-            if (hitIsBot) {
-              hitEnt.x = ox; hitEnt.z = oz;
-              hitEnt.grp.position.set(ox, hitEnt.y || 0, oz);
-              hitEnt.lastBumpedByPlayer = elapsed;
-              hitEnt.lastBumpedByUsername = coopSession.localUsername;
-              hitEnt.lastBumpedByHumanAt = elapsed;
-            } else if (typeof hooks.onBrawlRelaySend === 'function') {
-              hooks.onBrawlRelaySend('brawl_swap', { target: hitEnt.username, x: ox, z: oz });
+          } else if (sh.kind === 'lasso_swap') {
+            if (hitEnt && localAlive) {
+              const ox = player.x, oz = player.z;
+              const tx = hitEnt.x, tz = hitEnt.z;
+              player.x = tx; player.z = tz;
+              playerGroup.position.set(player.x, Math.max(0, player.y), player.z);
+              if (hitIsBot) {
+                hitEnt.x = ox; hitEnt.z = oz;
+                hitEnt.grp.position.set(ox, hitEnt.y || 0, oz);
+                hitEnt.lastBumpedByPlayer = elapsed;
+                hitEnt.lastBumpedByUsername = coopSession.localUsername;
+                hitEnt.lastBumpedByHumanAt = elapsed;
+              } else if (typeof hooks.onBrawlRelaySend === 'function') {
+                hooks.onBrawlRelaySend('brawl_swap', { target: hitEnt.username, x: ox, z: oz });
+              }
+              vfx.spawnImpactEffect('lasso_swap', ox, oz, 2.2, 0xF472B6, { x2: tx, z2: tz });
+              spawnFloatPopup(tx, tz, 'SWAP!', 'bump');
+              sound.playUpvote();
+            } else {
+              // Exceeded max range without hitting any enemy -> fizzle + top alert + error sound
+              vfx.spawnSparks(sh.x, 0.72, sh.z, 0xF472B6, 10, 2.6, 4.0, { themed: false });
+              showTopBrawlAlert('OUT OF RANGE', 1.7);
+              sound.playOutOfRange();
+              spawnFloatPopup(sh.x, sh.z, 'OUT OF RANGE', 'hit');
             }
-            vfx.spawnImpactEffect('lasso_swap', ox, oz, 2.2, 0xF472B6, { x2: tx, z2: tz });
-            spawnFloatPopup(tx, tz, 'SWAP!', 'bump');
-            sound.playUpvote();
           }
           brawlGroup.remove(sh.mesh);
+          vfx.disposeObject(sh.mesh);
           brawlSession.shots.splice(i, 1);
         }
       }
@@ -12759,6 +13091,20 @@ export function bootGame(hooks = {}) {
       addBtn('FIRE:SKATES', () => fireW('frost_skates', 3));
       addBtn('FIRE:ROCKET', () => fireW('rocket_launcher', 4));
       addBtn('FIRE:PISTOL', () => fireW('knockback_pistol', 6));
+      addBtn('FIRE:LASSO', () => fireW('lasso_swap', 4));
+      addBtn('SPAWN:PICKUPS', () => {
+        if (!brawlSession) return;
+        const rNow = getActiveArenaRadius();
+        const specs = [
+          ['rocket_launcher', 2.4, 0],
+          ['knockback_pistol', -2.4, 0],
+          ['bumper_drone', 0, 2.4],
+          ['pinball_pad', 0, -2.4]
+        ];
+        specs.forEach(([wid, dx, dz]) => {
+          spawnFloorWeaponPickup(rNow, wid, { x: player.x + dx, z: player.z + dz });
+        });
+      });
       document.body.appendChild(bar);
       window.__dodgeTest = {
         equipWeapon(id, ammo = 3) {

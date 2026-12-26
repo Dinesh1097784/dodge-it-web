@@ -1291,7 +1291,7 @@
       bottom: 84px;
       left: 50%;
       transform: translate(-50%, 16px);
-      z-index: 40;
+      z-index: 95;
       background: var(--cyan);
       color: #0F172A;
       font-family: 'IBM Plex Mono', monospace;

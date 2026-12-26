@@ -164,6 +164,10 @@ function bootstrap(): void {
       brawlLobby.notifySkillsChanged();
     },
     requireUsername: () => brawlLobby.requireUsername(),
+    ensureSignedIn: async () => {
+      if (brawlLobby.requireUsername()) return true;
+      return brawlLobby.openAuth();
+    },
   });
 
   const applyUsernameEverywhere = async (username: string | null) => {
