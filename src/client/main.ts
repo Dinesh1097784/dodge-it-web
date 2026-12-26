@@ -193,7 +193,13 @@ function bootstrap(): void {
       void applyUsernameEverywhere(username);
     },
     onStartBrawlMatch: (opts) => {
-      gameRef?.startBrawlMatch(opts);
+      const localSkills = skillTree.getSkills().equippedSkills;
+      const patchedPlayers = opts.players.map((p) =>
+        p.username.toLowerCase() === opts.localPlayerId.toLowerCase() && localSkills.length > 0
+          ? { ...p, equippedSkills: localSkills }
+          : p,
+      );
+      gameRef?.startBrawlMatch({ ...opts, players: patchedPlayers });
     },
     onBrawlRelay: (from, kind, payload) => {
       gameRef?.applyBrawlRelay(from, kind, payload);
@@ -212,6 +218,9 @@ function bootstrap(): void {
     },
     onSkipSpectate: () => {
       gameRef?.finishBrawlSpectateEarly();
+    },
+    onTriggerSkillSlot: (slotIdx) => {
+      gameRef?.triggerBrawlSkillSlot(slotIdx);
     },
   });
 

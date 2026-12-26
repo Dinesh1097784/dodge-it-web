@@ -2033,6 +2033,7 @@ export function bootGame(hooks = {}) {
     let envForestBirds = [];
     let envWaterShaderMats = [];
     let envWaterwheelSpray = [];
+    let envWaterwheelSpills = [];
     let envSunsetPlumes = [];
     let envOfficePapers = [];
     let envCitySpotlights = [];
@@ -2074,6 +2075,7 @@ export function bootGame(hooks = {}) {
       envForestBirds = [];
       envWaterShaderMats = [];
       envWaterwheelSpray = [];
+      envWaterwheelSpills = [];
       envSunsetPlumes = [];
       envOfficePapers = [];
       envCitySpotlights = [];
@@ -2601,16 +2603,16 @@ export function bootGame(hooks = {}) {
       }
       wwMount.add(pierBase, axle, wwGrp);
 
-      // 1) Continuous Curved Pouring Water Curtain (parabolic spill sheet with FBM scrolling filaments + alpha dissolve)
+      // 1) Continuous Curved Pouring Water Curtain on the outer visible spill face + 8 Paddle-Anchored Spilling Sheets
       const curtainGeo = new THREE.PlaneGeometry(1.42, 3.6, 12, 24);
       const cPos = curtainGeo.attributes.position;
       for (let vi = 0; vi < cPos.count; vi++) {
         const vx = cPos.getX(vi);
         const vy = cPos.getY(vi);
         const vNorm = 1.0 - (vy + 1.8) / 3.6; // 0 = top detachment, 1 = river entry
-        const curveY = 2.15 - vNorm * 4.23; // local y=2.15 down to local y=-2.08 (world y=-3.76)
-        const curveZ = -1.62 - vNorm * 1.15 - vNorm * vNorm * 0.42;
-        const archX = vx * (0.94 + vNorm * 0.24);
+        const curveY = 2.05 - vNorm * 4.13; // local y=2.05 down to local y=-2.08 (world y=-3.76)
+        const curveZ = 2.38 + vNorm * 0.72 + vNorm * vNorm * 0.28; // visible outer spilling face!
+        const archX = vx * (0.94 + vNorm * 0.20);
         cPos.setXYZ(vi, archX, curveY, curveZ + (vx * vx) * 0.08);
       }
       curtainGeo.computeVertexNormals();
@@ -2673,7 +2675,7 @@ export function bootGame(hooks = {}) {
             vec3 foam = vec3(0.95, 0.99, 1.0);
             vec3 col = mix(deepAqua, brightAqua, streaks * 0.85 + fresnel * 0.3);
             col = mix(col, foam, smoothstep(0.58, 0.90, streaks + (v * 0.32) + fresnel * 0.25));
-            float alpha = (0.38 + streaks * 0.46 + fresnel * 0.2) * edgeFade * topFade * botDissolve;
+            float alpha = (0.36 + streaks * 0.44 + fresnel * 0.18) * edgeFade * topFade * botDissolve;
             if (alpha < 0.02) discard;
             gl_FragColor = vec4(col, alpha);
           }
@@ -2683,19 +2685,69 @@ export function bootGame(hooks = {}) {
       wwMount.add(curtainMesh);
       envWaterShaderMats.push(waterCurtainMat);
 
-      // Subtle ascending wet-film arc clinging along the rising paddles
-      const filmGeo = new THREE.PlaneGeometry(1.32, 2.8, 10, 16);
-      const fPos = filmGeo.attributes.position;
-      for (let vi = 0; vi < fPos.count; vi++) {
-        const vx = fPos.getX(vi);
-        const vy = fPos.getY(vi);
-        const vn = (vy + 1.4) / 2.8;
-        const ang = -0.35 + vn * 1.95;
-        fPos.setXYZ(vi, vx, Math.sin(ang) * 2.98, Math.cos(ang) * 2.98);
+      // 8 Dynamic Paddle-Anchored Spilling Water Sheets (hang vertically off each wooden paddle blade under gravity!)
+      const spillSheetGeo = new THREE.PlaneGeometry(1.36, 1.95, 6, 10);
+      spillSheetGeo.translate(0, -0.975, 0); // pivot at top edge so it hangs straight down from each paddle
+      for (let p = 0; p < 8; p++) {
+        const ang = (p / 8) * Math.PI * 2;
+        const sMat = new THREE.ShaderMaterial({
+          transparent: true,
+          depthWrite: false,
+          side: THREE.DoubleSide,
+          uniforms: {
+            uTime: { value: 0 },
+            uFlow: { value: 0 },
+            uSeed: { value: p * 1.73 }
+          },
+          vertexShader: `
+            varying vec2 vUv;
+            void main() {
+              vUv = uv;
+              gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+            }
+          `,
+          fragmentShader: `
+            uniform float uTime;
+            uniform float uFlow;
+            uniform float uSeed;
+            varying vec2 vUv;
+            float hash21(vec2 p) {
+              p = fract(p * vec2(127.1, 311.7));
+              p += dot(p, p + 41.3);
+              return fract(p.x * p.y);
+            }
+            float noise(vec2 p) {
+              vec2 i = floor(p);
+              vec2 f = fract(p);
+              f = f * f * (3.0 - 2.0 * f);
+              return mix(
+                mix(hash21(i), hash21(i + vec2(1.0, 0.0)), f.x),
+                mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), f.x),
+                f.y
+              );
+            }
+            void main() {
+              if (uFlow < 0.04) discard;
+              float u = vUv.x;
+              float v = 1.0 - vUv.y;
+              float n1 = noise(vec2(u * 6.0 + uSeed, v * 5.0 - uTime * 4.5));
+              float n2 = noise(vec2(u * 10.0 - uSeed, v * 8.0 - uTime * 6.2));
+              float s = smoothstep(0.28, 0.82, n1 * 0.6 + n2 * 0.45);
+              float edge = smoothstep(0.0, 0.18, u) * smoothstep(1.0, 0.82, u);
+              float lenFade = smoothstep(1.0, 0.25, v + (n2 - 0.5) * 0.25) * smoothstep(0.0, 0.14, v);
+              vec3 col = mix(vec3(0.24, 0.78, 0.90), vec3(0.95, 0.99, 1.0), smoothstep(0.55, 0.90, s));
+              float a = (0.35 + s * 0.55) * edge * lenFade * uFlow;
+              if (a < 0.02) discard;
+              gl_FragColor = vec4(col, a);
+            }
+          `
+        });
+        const sheet = new THREE.Mesh(spillSheetGeo, sMat);
+        sheet.position.set(0, Math.sin(ang) * 2.95, Math.cos(ang) * 2.95);
+        wwMount.add(sheet);
+        envWaterwheelSpills.push({ mesh: sheet, mat: sMat, paddleAngle: ang });
+        envWaterShaderMats.push(sMat);
       }
-      filmGeo.computeVertexNormals();
-      const wetFilmMesh = new THREE.Mesh(filmGeo, waterCurtainMat);
-      wwMount.add(wetFilmMesh);
 
       // 2) Fine Soft-Alpha Spray Droplets & Rising Mist (THREE.Points with radial Gaussian shader)
       const sprayCount = 56;
@@ -3674,7 +3726,7 @@ export function bootGame(hooks = {}) {
         envCitySpotlights.push({ mesh: pivot, phase: i * 2.1 });
       });
 
-      // 6 Tiny Stylized Voxel Flying Cars routed strictly through open avenue airspace BELOW monorails (y=-4.5 & -3.45) and BETWEEN skyscrapers!
+      // 6 Tiny Stylized Voxel Flying Cars circling smoothly around the arena rim strictly ABOVE monorail trains (y=2.65 & 3.75) and INSIDE skyscrapers!
       const flyingPalette = [
         { body: 0x22D3EE, trail: 0x38BDF8 },
         { body: 0xF472B6, trail: 0xE879F9 },
@@ -3720,33 +3772,28 @@ export function bootGame(hooks = {}) {
           blending: THREE.AdditiveBlending,
           depthWrite: false
         });
-        const ribL = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.06, 1.15), ribbonMat);
-        ribL.position.set(-0.20, 0.0, -1.26);
-        const ribR = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.06, 1.15), ribbonMat);
-        ribR.position.set(0.20, 0.0, -1.26);
+        const ribL = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.06, 1.25), ribbonMat);
+        ribL.position.set(-0.20, 0.0, -1.30);
+        const ribR = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.06, 1.25), ribbonMat);
+        ribR.position.set(0.20, 0.0, -1.30);
         fc.add(chassis, nose, canopy, podL, podR, hL, hR, tL, tR, ribL, ribR);
         return fc;
       }
-      // Obstacle-free open-avenue corridors: above street cars (y=-7.45), strictly below monorail underside (y=-2.09)
-      [
-        { axis: 'x', fixed: -sideRoadX + 1.25, y: -4.5,  dir:  1, spd: 8.8,  start: -16 },
-        { axis: 'x', fixed: -sideRoadX - 1.25, y: -3.45, dir: -1, spd: 10.2, start:   6 },
-        { axis: 'x', fixed:  sideRoadX - 1.25, y: -3.45, dir:  1, spd: 9.6,  start:  -8 },
-        { axis: 'x', fixed:  sideRoadX + 1.25, y: -4.5,  dir: -1, spd: 11.0, start:  14 },
-        { axis: 'z', fixed:  frontRoadZ - 1.25, y: -4.5, dir:  1, spd: 9.2,  start: -14 },
-        { axis: 'z', fixed:  frontRoadZ + 1.25, y: -3.45, dir: -1, spd: 10.6, start:  12 }
-      ].forEach((lane, li) => {
-        const fc = buildTinyFlyingCar(flyingPalette[li]);
+      // 3 inner CW + 3 outer CCW orbits strictly above monorails (railY=-1.8) & inside skyscrapers (r>=19.2)
+      for (let i = 0; i < 6; i++) {
+        const isInner = i < 3;
+        const idx = i % 3;
+        const fc = buildTinyFlyingCar(flyingPalette[i]);
         envGroup.add(fc);
         envCityFlyingCars.push({
-          mode: 'lane',
           mesh: fc,
-          pos: lane.start,
-          bound: 26 + envPush,
-          ...lane,
-          phase: li * 1.1
+          rad: (isInner ? 15.4 : 16.8) + envPush,
+          baseY: isInner ? 2.65 : 3.75,
+          spd: isInner ? 0.48 : -0.40,
+          ang: (idx / 3) * Math.PI * 2 + (isInner ? 0.25 : 1.3),
+          phase: i * 1.15
         });
-      });
+      }
     }
 
     // =========================================================================
@@ -4558,11 +4605,16 @@ export function bootGame(hooks = {}) {
     const cooldownRingMat = new THREE.MeshBasicMaterial({
       color: 0x38BDF8,
       transparent: true,
-      opacity: 0.8,
-      side: THREE.DoubleSide
+      opacity: 0.85,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -4,
+      polygonOffsetUnits: -4
     });
     const cooldownRingMesh = new THREE.Mesh(cooldownRingGeo, cooldownRingMat);
-    cooldownRingMesh.position.y = 0.04;
+    cooldownRingMesh.position.y = 0.095;
+    cooldownRingMesh.renderOrder = 4;
     playerGroup.add(cooldownRingMesh);
 
     function updateCooldownRing(ratio) {
@@ -4626,6 +4678,22 @@ export function bootGame(hooks = {}) {
         fpWeaponAnchor.add(fpWeaponMesh);
       }
       fpWeaponAnchor.visible = Boolean(fpWeaponMesh && povMode === 'first' && gameState === 'PLAYING');
+    }
+
+    function clearEquippedWeaponVisual() {
+      const handMount = playerMesh.userData.r && playerMesh.userData.r.handMount;
+      if (handMount && mountedWeaponMesh) {
+        handMount.remove(mountedWeaponMesh);
+        vfx.disposeObject(mountedWeaponMesh);
+        mountedWeaponMesh = null;
+      }
+      if (fpWeaponMesh) {
+        fpWeaponAnchor.remove(fpWeaponMesh);
+        vfx.disposeObject(fpWeaponMesh);
+        fpWeaponMesh = null;
+      }
+      mountedWeaponId = null;
+      fpWeaponAnchor.visible = false;
     }
 
     const TRAIL_LEN = 20;
@@ -5381,14 +5449,17 @@ export function bootGame(hooks = {}) {
         if (e.code === 'KeyE') {
           e.preventDefault();
           fireBrawlWeapon();
-        } else if (e.code === 'Digit1') {
+        } else if (e.code === 'Digit1' || e.code === 'Numpad1' || e.key === '1') {
           e.preventDefault();
+          if (document.activeElement && typeof document.activeElement.blur === 'function') document.activeElement.blur();
           triggerBrawlSkillSlot(0);
-        } else if (e.code === 'Digit2') {
+        } else if (e.code === 'Digit2' || e.code === 'Numpad2' || e.key === '2') {
           e.preventDefault();
+          if (document.activeElement && typeof document.activeElement.blur === 'function') document.activeElement.blur();
           triggerBrawlSkillSlot(1);
-        } else if (e.code === 'Digit3') {
+        } else if (e.code === 'Digit3' || e.code === 'Numpad3' || e.key === '3') {
           e.preventDefault();
+          if (document.activeElement && typeof document.activeElement.blur === 'function') document.activeElement.blur();
           triggerBrawlSkillSlot(2);
         }
       }
@@ -6368,7 +6439,10 @@ export function bootGame(hooks = {}) {
     function startRun() {
       runId++;
       disposeCoopRunners();
+      brawlSession = null;
       coopSession = null;
+      disposeBrawlVisuals();
+      clearEquippedWeaponVisual();
       if (labelsLayer) labelsLayer.querySelectorAll('.bot-tag').forEach((el) => el.remove());
       const thisRunId = runId;
       const runTheme = currentThemeKey;
@@ -6516,6 +6590,7 @@ export function bootGame(hooks = {}) {
       document.getElementById('danger-vignette').classList.remove('active');
       trailLine.visible = true;
       playerRim.visible = false;
+      clearEquippedWeaponVisual();
       player.falling = false;
       player.fallTimer = 0;
       player.coyoteTimer = 0.12;
@@ -11266,6 +11341,25 @@ export function bootGame(hooks = {}) {
       });
       envWaterwheels.forEach((ww) => {
         ww.mesh.rotation.x += ww.spd * rawDt;
+        const rotX = ww.mesh.rotation.x;
+        // Position each paddle-anchored spilling water sheet vertically off its rising wooden blade!
+        envWaterwheelSpills.forEach((sp) => {
+          const eff = rotX + sp.paddleAngle;
+          const sy = Math.sin(eff);
+          const sz = Math.cos(eff);
+          // Active on ascending/outer side (emerge from river up past apex, then taper off)
+          const rY = sy * 2.95;
+          const rZ = sz * 2.95;
+          sp.mesh.position.set(0, rY, rZ);
+          const onSpillArc = sy > -0.22 && sz > -0.35;
+          const flow = onSpillArc
+            ? Math.max(0, Math.min(1, ((sy + 0.22) / 0.95) * (sz > -0.1 ? 1.0 : (sz + 0.35) / 0.25)))
+            : 0;
+          sp.mesh.visible = flow > 0.04;
+          sp.mat.uniforms.uFlow.value = flow;
+          const maxLen = Math.max(0.25, Math.min(1.0, (rY + 2.08) / 1.95));
+          sp.mesh.scale.set(1.0, maxLen, 1.0);
+        });
       });
       envWaterShaderMats.forEach((m) => {
         if (m.uniforms && m.uniforms.uTime) m.uniforms.uTime.value = t;
@@ -11411,19 +11505,14 @@ export function bootGame(hooks = {}) {
         sl.mesh.rotation.x = 0.34 + Math.cos(t * 0.52 + sl.phase) * 0.26;
       });
       envCityFlyingCars.forEach((fc) => {
-        fc.pos += fc.dir * fc.spd * rawDt;
-        if (fc.pos > fc.bound) fc.pos = -fc.bound;
-        if (fc.pos < -fc.bound) fc.pos = fc.bound;
-        const bob = fc.y + Math.sin(t * 2.4 + fc.phase) * 0.16;
-        if (fc.axis === 'z') {
-          fc.mesh.position.set(fc.pos, bob, fc.fixed);
-          fc.mesh.rotation.y = fc.dir > 0 ? Math.PI / 2 : -Math.PI / 2;
-        } else {
-          fc.mesh.position.set(fc.fixed, bob, fc.pos);
-          fc.mesh.rotation.y = fc.dir > 0 ? 0 : Math.PI;
-        }
-        fc.mesh.rotation.z = Math.sin(t * 1.9 + fc.phase) * 0.08;
-        fc.mesh.rotation.x = 0.02;
+        const a = fc.ang + t * fc.spd;
+        const nextA = a + (fc.spd >= 0 ? 0.08 : -0.08);
+        const x = Math.cos(a) * fc.rad, z = Math.sin(a) * fc.rad;
+        const nx = Math.cos(nextA) * fc.rad, nz = Math.sin(nextA) * fc.rad;
+        fc.mesh.position.set(x, fc.baseY + Math.sin(t * 2.1 + fc.phase) * 0.22, z);
+        fc.mesh.rotation.y = Math.atan2(nx - x, nz - z);
+        fc.mesh.rotation.z = fc.spd >= 0 ? -0.26 : 0.26;
+        fc.mesh.rotation.x = Math.sin(t * 1.7 + fc.phase) * 0.05;
       });
       envCitySpinners.forEach((sp) => {
         sp.mesh.rotation.y += sp.spd * rawDt;
@@ -11797,10 +11886,7 @@ export function bootGame(hooks = {}) {
       playerMat.transparent = false;
       playerMat.opacity = 1.0;
       playerMat.emissiveIntensity = 0.38;
-      mountedWeaponId = '__clear__';
-      syncEquippedWeaponVisual();
-      mountedWeaponId = null;
-      fpWeaponAnchor.visible = false;
+      clearEquippedWeaponVisual();
     }
 
     let lastMouseClientX = window.innerWidth * 0.5;
@@ -12238,6 +12324,12 @@ export function bootGame(hooks = {}) {
         executeSkillStage2(slotIdx);
         return;
       }
+      if (brawlSession.primedSlot !== null) {
+        const curPrimed = brawlSession.skills[brawlSession.primedSlot];
+        if (!curPrimed || curPrimed.state !== 'primed') {
+          brawlSession.primedSlot = null;
+        }
+      }
       if (slot.state === 'cooldown' || brawlSession.primedSlot !== null) return;
 
       const spec = BRAWL_SKILL_SPECS[slot.id] || { primeSec: 2.5, cdSec: 10.0, color: 0xFACC15 };
@@ -12458,7 +12550,7 @@ export function bootGame(hooks = {}) {
           continue;
         }
         p.grp.position.y = 0.72 + Math.sin(elapsed * 4.2 + p.id) * 0.14;
-        if (localAlive && !alreadyHoldingWeapon && Math.hypot(player.x - p.x, player.z - p.z) < 1.25) {
+        if (localAlive && !alreadyHoldingWeapon && player.y < 0.72 && Math.hypot(player.x - p.x, player.z - p.z) < 1.25) {
           brawlSession.weapon = p.weaponId;
           brawlSession.weaponAmmo = p.ammo;
           syncEquippedWeaponVisual();
@@ -12476,8 +12568,16 @@ export function bootGame(hooks = {}) {
       if (brawlSession.weaponRecoil > 0) {
         brawlSession.weaponRecoil = Math.max(0, brawlSession.weaponRecoil - dt * 5.8);
       }
-      if (!localAlive && mountedWeaponId) {
-        syncEquippedWeaponVisual();
+      if (!localAlive) {
+        if (brawlSession.primedSlot !== null) {
+          const ps = brawlSession.skills[brawlSession.primedSlot];
+          if (ps && ps.state === 'primed') {
+            ps.state = 'ready';
+            ps.timer = 0;
+          }
+          brawlSession.primedSlot = null;
+        }
+        if (mountedWeaponId) clearEquippedWeaponVisual();
       }
 
       // Per-skill physical voxel attachments & phantom decoy tint
@@ -13267,7 +13367,7 @@ export function bootGame(hooks = {}) {
       const humanPlayers = Array.isArray(players) && players.length > 0
         ? players
         : [{ username: localPlayerId, teamId: 0, colorIdx: 0, equippedSkills: ['hulk_leap', 'grapple_slingshot'] }];
-      const meInfo = humanPlayers.find((p) => p.username === localPlayerId) || humanPlayers[0];
+      const meInfo = humanPlayers.find((p) => String(p.username || '').toLowerCase() === String(localPlayerId || '').toLowerCase()) || humanPlayers[0];
       const localTeamId = typeof meInfo.teamId === 'number' ? meInfo.teamId : 0;
 
       // Fill remaining team slots evenly with Solo's smart bots!
@@ -13432,8 +13532,9 @@ export function bootGame(hooks = {}) {
 
     function exitBrawlMatch() {
       restoreSpectateMesh();
-      disposeBrawlVisuals();
       brawlSession = null;
+      disposeBrawlVisuals();
+      clearEquippedWeaponVisual();
       if (coopSession) {
         exitCoopMatch();
       }
@@ -13499,6 +13600,9 @@ export function bootGame(hooks = {}) {
           sound.playRingDrop();
         }
       });
+      addBtn('SKILL:1', () => triggerBrawlSkillSlot(0));
+      addBtn('SKILL:2', () => triggerBrawlSkillSlot(1));
+      addBtn('SKILL:3', () => triggerBrawlSkillSlot(2));
       document.body.appendChild(bar);
       window.__dodgeTest = {
         equipWeapon(id, ammo = 3) {
@@ -13532,6 +13636,7 @@ export function bootGame(hooks = {}) {
       getPovMode: () => povMode,
       cycleBrawlSpectate,
       finishBrawlSpectateEarly,
+      triggerBrawlSkillSlot,
       startBrawlMatch,
       applyBrawlRelay,
       syncBrawlPlayers,

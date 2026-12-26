@@ -812,8 +812,7 @@ body.skills-screen-active #live-board {
   background: var(--rc-btn-bg);
   color: var(--rc-ink);
   font-family: 'IBM Plex Mono', monospace;
-  cursor: pointer;
-  transition: transform 0.1s ease, background 0.14s ease, color 0.14s ease;
+  cursor: default;
 }
 .ygg-loadout-pill.empty {
   border-style: dashed;
@@ -822,12 +821,6 @@ body.skills-screen-active #live-board {
 .ygg-loadout-pill.active {
   background: var(--rc-score-bg);
   color: var(--rc-score-ink);
-}
-.ygg-loadout-pill.targeted {
-  outline: 2px solid #f59e0b;
-  outline-offset: 1px;
-  transform: translate(-1px, -1px);
-  box-shadow: 3px 3px 0 var(--rc-shadow);
 }
 .ygg-lp-num {
   font-size: 9px;
@@ -842,49 +835,6 @@ body.skills-screen-active #live-board {
   overflow: hidden;
   text-overflow: ellipsis;
   max-width: 100%;
-}
-
-.ygg-slot-btn {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 1px;
-  min-height: 46px;
-  padding: 4px 2px;
-  border: 2px solid var(--rc-border);
-  border-radius: 0;
-  background: var(--rc-btn-bg);
-  color: var(--rc-ink);
-  font-family: 'IBM Plex Mono', monospace;
-  font-size: 11px;
-  font-weight: 800;
-  letter-spacing: 0.03em;
-  cursor: pointer;
-  transition: transform 0.1s ease, background 0.14s ease, color 0.14s ease;
-}
-.ygg-slot-num {
-  font-size: 11px;
-  font-weight: 800;
-}
-.ygg-slot-cur {
-  font-size: 9px;
-  font-weight: 700;
-  opacity: 0.75;
-  text-transform: uppercase;
-}
-.ygg-slot-btn:hover {
-  transform: translate(-1px, -1px);
-  box-shadow: 3px 3px 0 var(--rc-shadow);
-}
-.ygg-slot-btn.targeted {
-  outline: 2px solid #f59e0b;
-  outline-offset: 1px;
-}
-.ygg-slot-btn.active {
-  background: var(--rc-score-bg);
-  color: var(--rc-score-ink);
-  box-shadow: 3px 3px 0 var(--rc-shadow);
 }
 
 .ygg-unequip-btn {
@@ -1061,6 +1011,8 @@ body.brawl-active #live-board {
   margin: 0 auto;
 }
 .brawl-slot {
+  cursor: pointer;
+  pointer-events: auto;
   min-width: 78px;
   background: rgba(11, 17, 32, 0.9);
   border: 2px solid rgba(148, 163, 184, 0.42);

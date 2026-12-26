@@ -41,6 +41,7 @@ export interface BrawlLobbyCallbacks {
   onSkillPointsUpdated: (sp: number) => void;
   onCycleSpectate?: () => void;
   onSkipSpectate?: () => void;
+  onTriggerSkillSlot?: (slotIdx: number) => void;
 }
 
 export class BrawlLobbyController {
@@ -311,6 +312,12 @@ export class BrawlLobbyController {
       if (this.activeMatchId && this.activeMatchId === incomingMatchId) return;
       this.closeLobby();
       this.hideMapVote();
+      this.closePersonalModal();
+      this.endModal?.classList.remove('open');
+      this.endModal?.setAttribute('inert', '');
+      if (document.activeElement instanceof HTMLElement) {
+        document.activeElement.blur();
+      }
       this.activeMatchId = incomingMatchId;
       this.localPlayerId = String(msg.localPlayerId || this.username || '');
       document.body.classList.add('brawl-active');
@@ -675,15 +682,23 @@ export class BrawlLobbyController {
             ? `${s.remainingSec.toFixed(1)}s`
             : sDef.shortName;
       html += `
-        <div class="brawl-slot ${s.state}">
+        <button type="button" class="brawl-slot ${s.state}" data-skill-slot="${idx}">
           <div class="brawl-slot-key">[${idx + 1}]</div>
           <div class="brawl-slot-ico">${sDef.icon}</div>
           <div class="brawl-slot-lbl">${lbl}</div>
           ${s.state === 'primed' ? `<div class="brawl-slot-fill" style="width:${pct}%"></div>` : ''}
-        </div>
+        </button>
       `;
     });
     bar.innerHTML = html;
+    bar.querySelectorAll<HTMLButtonElement>('[data-skill-slot]').forEach((btn) => {
+      btn.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        const slotIdx = Number(btn.getAttribute('data-skill-slot'));
+        this.callbacks.onTriggerSkillSlot?.(slotIdx);
+        btn.blur();
+      });
+    });
   }
 
   renderSpectateHud(hud: { active: boolean; targetName: string; anyHumanAlive: boolean }): void {

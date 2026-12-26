@@ -113,6 +113,7 @@ export interface GameEngineHandle {
   getPovMode: () => PovMode;
   cycleBrawlSpectate: () => void;
   finishBrawlSpectateEarly: () => void;
+  triggerBrawlSkillSlot: (slotIdx: number) => void;
   startBrawlMatch: (opts: BrawlStartMatchOptions) => void;
   applyBrawlRelay: (from: string, kind: string, payload: unknown) => void;
   syncBrawlPlayers: (
