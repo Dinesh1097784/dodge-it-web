@@ -784,22 +784,59 @@ export function createAnchorWeightsVisual(THREE, parent) {
 export function createMeteorBoardVisual(THREE, parent) {
   const g = new THREE.Group();
   g.visible = false;
-  const board = new THREE.Mesh(
-    new THREE.BoxGeometry(0.86, 0.12, 1.85),
-    new THREE.MeshStandardMaterial({ color: 0xF97316, emissive: 0xEA580C, emissiveIntensity: 0.65, flatShading: true })
-  );
-  board.position.set(0, 0.08, 0);
-  const stripe = new THREE.Mesh(
-    new THREE.BoxGeometry(0.32, 0.14, 1.72),
-    new THREE.MeshBasicMaterial({ color: 0xFEF08A })
-  );
-  stripe.position.set(0, 0.09, 0);
-  const nose = new THREE.Mesh(
-    new THREE.BoxGeometry(0.56, 0.12, 0.36),
-    new THREE.MeshBasicMaterial({ color: 0xFACC15 })
-  );
-  nose.position.set(0, 0.11, 1.02);
-  g.add(board, stripe, nose);
+  // Obsidian charred outer hull / raised side rails
+  const hullMat = new THREE.MeshStandardMaterial({ color: 0x1F1A1A, roughness: 0.72, metalness: 0.18, flatShading: true });
+  const magmaMat = new THREE.MeshStandardMaterial({ color: 0xF97316, emissive: 0xEA580C, emissiveIntensity: 0.95, roughness: 0.35, flatShading: true });
+  const coreMat = new THREE.MeshBasicMaterial({ color: 0xFEF08A });
+
+  const hull = new THREE.Mesh(new THREE.BoxGeometry(1.12, 0.11, 2.05), hullMat);
+  hull.position.set(0, -0.02, 0);
+  const deck = new THREE.Mesh(new THREE.BoxGeometry(0.88, 0.13, 1.88), magmaMat);
+  deck.position.set(0, -0.01, 0);
+  const spine = new THREE.Mesh(new THREE.BoxGeometry(0.30, 0.16, 1.72), coreMat);
+  spine.position.set(0, 0.0, 0.02);
+
+  // Raised obsidian side bumpers
+  const railL = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.16, 1.70), hullMat);
+  railL.position.set(-0.56, 0.03, -0.02);
+  const railR = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.16, 1.70), hullMat);
+  railR.position.set(0.56, 0.03, -0.02);
+
+  // Angled glowing magma nose prow (+Z forward)
+  const nose = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.12, 0.42), magmaMat);
+  nose.position.set(0, 0.04, 1.12);
+  nose.rotation.x = -0.18;
+  const noseTip = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.10, 0.24), coreMat);
+  noseTip.position.set(0, 0.08, 1.32);
+  noseTip.rotation.x = -0.22;
+
+  // Twin rear thruster nozzles + animated flame cones (-Z back)
+  const flameMatL = new THREE.MeshBasicMaterial({ color: 0xFB923C, transparent: true, opacity: 0.92, blending: THREE.AdditiveBlending, depthWrite: false });
+  const flameMatR = new THREE.MeshBasicMaterial({ color: 0xFEF08A, transparent: true, opacity: 0.90, blending: THREE.AdditiveBlending, depthWrite: false });
+  const thrusterL = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.78, 6), flameMatL);
+  thrusterL.rotation.x = -Math.PI / 2;
+  thrusterL.position.set(-0.28, -0.02, -1.36);
+  const thrusterR = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.78, 6), flameMatR);
+  thrusterR.rotation.x = -Math.PI / 2;
+  thrusterR.position.set(0.28, -0.02, -1.36);
+
+  // Under-glow hover halo (gives immediate visual separation off the arena floor)
+  const glowMat = new THREE.MeshBasicMaterial({
+    color: 0xF97316,
+    transparent: true,
+    opacity: 0.45,
+    side: THREE.DoubleSide,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false
+  });
+  const glowRing = new THREE.Mesh(new THREE.RingGeometry(0.55, 1.18, 16), glowMat);
+  glowRing.rotation.x = -Math.PI / 2;
+  glowRing.position.set(0, -0.14, 0);
+
+  g.add(hull, deck, spine, railL, railR, nose, noseTip, thrusterL, thrusterR, glowRing);
+  g.userData.thrusters = [thrusterL, thrusterR];
+  g.userData.glowRing = glowRing;
+  g.userData.glowMat = glowMat;
   parent.add(g);
   return g;
 }
@@ -1503,20 +1540,70 @@ export function createStylizedVfx(THREE, scene) {
     }
 
     if (style === 'meteor_surf') {
-      // Sweeping molten ground wave + theme scorch crack + crisp ember flare + coal debris
-      spawnShockwave(x, z, 0xF97316, radius * 1.05, { heavy: false, themed: false });
-      spawnGroundCrack(x, z, radius * 0.98, 0xFB923C, { clampRadius: clampR });
-      spawnDebris(x, 0.3, z, 0x1F1A1A, 14, 7.6, 6.8, { themed: false });
-      spawnSparks(x, 0.45, z, 0xFACC15, 18, 8.2, 10.2, { themed: false });
+      // Distinct METEOR CRASH!: directional molten crescent wave + charred scorch crack + coal/magma debris + rising fiery collars + dark ash plume
+      const aimYaw = Math.atan2(opts.dirX ?? 0, opts.dirZ ?? 1);
+      spawnGroundCrack(x, z, radius * 1.08, 0xEA580C, { clampRadius: clampR });
+      spawnDebris(x, 0.35, z, 0x1C1917, 16, 8.8, 7.6, { themed: false });
+      spawnDebris(x, 0.45, z, 0xEA580C, 8, 7.2, 6.2, { themed: false });
+      spawnSparks(x, 0.55, z, 0xFDE047, 22, 9.5, 11.4, { themed: false });
+      spawnDustPlume(x, z, Math.max(2.2, radius * 0.65), 0x292524, true);
+
       const grp = new THREE.Group();
-      grp.position.set(x, 0.22, z);
-      const waveMat = new THREE.MeshBasicMaterial({ color: 0xFB923C, transparent: true, opacity: 0.9, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false });
-      const wave = new THREE.Mesh(new THREE.RingGeometry(0.85, 1.42, 16), waveMat);
-      wave.rotation.x = -Math.PI / 2;
-      grp.add(wave);
-      pushSpecialFx(grp, 0.42, (p) => {
-        wave.scale.setScalar(0.55 + p * (radius * 0.92));
-        waveMat.opacity = Math.max(0, 0.9 * (1 - p));
+      grp.position.set(x, 0.18, z);
+      grp.rotation.y = aimYaw;
+
+      // Forward-sweeping molten flame crescent arc (distinct from hulk_leap sphere & anchor_slam iron plate)
+      const arcMat = new THREE.MeshBasicMaterial({
+        color: 0xFB923C,
+        transparent: true,
+        opacity: 0.94,
+        side: THREE.DoubleSide,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false
+      });
+      const arc = new THREE.Mesh(new THREE.RingGeometry(radius * 0.24, radius * 0.56, 20, 1, -Math.PI * 0.62, Math.PI * 1.24), arcMat);
+      arc.rotation.x = -Math.PI / 2;
+      arc.rotation.z = Math.PI / 2;
+      arc.position.z = 0.25;
+      grp.add(arc);
+
+      const rimMat = new THREE.MeshBasicMaterial({
+        color: 0xFEF08A,
+        transparent: true,
+        opacity: 0.95,
+        side: THREE.DoubleSide,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false
+      });
+      const rim = new THREE.Mesh(new THREE.RingGeometry(radius * 0.42, radius * 0.52, 20, 1, -Math.PI * 0.52, Math.PI * 1.04), rimMat);
+      rim.rotation.x = -Math.PI / 2;
+      rim.rotation.z = Math.PI / 2;
+      rim.position.set(0, 0.12, 0.35);
+      grp.add(rim);
+
+      // Twin rising ember collars
+      const collarMatA = new THREE.MeshBasicMaterial({ color: 0xF97316, transparent: true, opacity: 0.85, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false });
+      const collarA = new THREE.Mesh(new THREE.TorusGeometry(radius * 0.36, 0.11, 6, 18), collarMatA);
+      collarA.rotation.x = Math.PI / 2;
+      const collarMatB = new THREE.MeshBasicMaterial({ color: 0xFACC15, transparent: true, opacity: 0.82, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false });
+      const collarB = new THREE.Mesh(new THREE.TorusGeometry(radius * 0.24, 0.08, 6, 18), collarMatB);
+      collarB.rotation.x = Math.PI / 2;
+      grp.add(collarA, collarB);
+
+      pushSpecialFx(grp, 0.52, (p) => {
+        const ease = 1 - Math.pow(1 - p, 2.6);
+        arc.scale.setScalar(0.65 + ease * 1.55);
+        arc.position.z = 0.25 + ease * 1.15;
+        arcMat.opacity = Math.max(0, 0.94 * (1 - p));
+        rim.scale.setScalar(0.7 + ease * 1.65);
+        rim.position.z = 0.35 + ease * 1.35;
+        rimMat.opacity = Math.max(0, 0.95 * (1 - p * 1.18));
+        collarA.position.y = 0.15 + ease * 2.2;
+        collarA.scale.setScalar(0.85 + ease * 1.35);
+        collarMatA.opacity = Math.max(0, 0.85 * (1 - p));
+        collarB.position.y = 0.35 + ease * 3.1;
+        collarB.scale.setScalar(0.75 + ease * 1.15);
+        collarMatB.opacity = Math.max(0, 0.82 * (1 - p * 1.1));
       });
       return;
     }

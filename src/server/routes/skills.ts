@@ -36,12 +36,6 @@ export async function getPlayerSkills(
         )
       : [];
     equipped = Array.from(new Set(equipped)).slice(0, 3);
-    if (equipped.length < 2) {
-      for (const fallback of unlocked) {
-        if (!equipped.includes(fallback)) equipped.push(fallback);
-        if (equipped.length >= 2) break;
-      }
-    }
 
     const skillPoints =
       typeof parsed.skillPoints === 'number' && Number.isFinite(parsed.skillPoints)
@@ -146,8 +140,8 @@ export function createSkillsRoutes(deps: ServerDeps): Hono {
     const deduped = Array.from(
       new Set(body.equippedSkills.filter((id): id is BrawlSkillId => typeof id === 'string' && BRAWL_SKILL_IDS.includes(id as BrawlSkillId))),
     );
-    if (deduped.length < 2 || deduped.length > 3) {
-      return c.json({ ok: false, error: 'Equip between 2 and 3 skills.' }, 400);
+    if (deduped.length > 3) {
+      return c.json({ ok: false, error: 'Equip up to 3 skills.' }, 400);
     }
     for (const id of deduped) {
       if (!state.unlockedSkills.includes(id)) {

@@ -1060,8 +1060,8 @@ export class YggdrasilSkillTreeController {
   }
 
   private async unequipSkill(skillId: BrawlSkillId): Promise<void> {
-    if (this.state.equippedSkills.length <= 2) {
-      this.setFeedback('Minimum 2 skills equipped.', 'err');
+    if (!this.state.equippedSkills.includes(skillId)) {
+      this.setFeedback(`${BRAWL_SKILLS[skillId].shortName} is not equipped.`, 'ok');
       return;
     }
     const next = this.state.equippedSkills.filter((id) => id !== skillId);

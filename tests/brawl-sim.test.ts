@@ -365,11 +365,32 @@ describe('DODGE IT Standalone Brawl Simulation & Systems', () => {
     });
     expect(equipRes.status).toBe(200);
 
-    // Reject < 2 equipped skills
-    const badEquip = await app.request('/api/skills/equip', {
+    // Allow equipping 1 skill or 0 skills freely
+    const oneEquip = await app.request('/api/skills/equip', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ equippedSkills: ['hulk_leap'] }),
+    });
+    expect(oneEquip.status).toBe(200);
+    const oneData = (await oneEquip.json()) as { equippedSkills: string[] };
+    expect(oneData.equippedSkills).toEqual(['hulk_leap']);
+
+    const zeroEquip = await app.request('/api/skills/equip', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ equippedSkills: [] }),
+    });
+    expect(zeroEquip.status).toBe(200);
+    const zeroData = (await zeroEquip.json()) as { equippedSkills: string[] };
+    expect(zeroData.equippedSkills).toEqual([]);
+
+    // Reject > 3 equipped skills
+    const badEquip = await app.request('/api/skills/equip', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        equippedSkills: ['hulk_leap', 'anchor_slam', 'grapple_slingshot', 'meteor_surf'],
+      }),
     });
     expect(badEquip.status).toBe(400);
 

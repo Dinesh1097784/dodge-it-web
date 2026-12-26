@@ -195,7 +195,7 @@ function bootstrap(): void {
     onStartBrawlMatch: (opts) => {
       const localSkills = skillTree.getSkills().equippedSkills;
       const patchedPlayers = opts.players.map((p) =>
-        p.username.toLowerCase() === opts.localPlayerId.toLowerCase() && localSkills.length > 0
+        p.username.toLowerCase() === opts.localPlayerId.toLowerCase()
           ? { ...p, equippedSkills: localSkills }
           : p,
       );

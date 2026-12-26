@@ -744,21 +744,31 @@ export class BrawlLobbyController {
       [58, 2, 30],
     ];
 
-    const wedgesSvg = hud.skills
-      .slice(0, 3)
-      .map((s, idx) => {
-        const sDef = BRAWL_SKILLS[s.id];
-        if (!sDef) return '';
+    const wedgesSvg = [0, 1, 2]
+      .map((idx) => {
+        const s = hud.skills[idx];
         const [aStart, aEnd, aMid] = wedges[idx] ?? wedges[0];
         const sectorD = arcSectorPath(cx, cy, 74, 142, aStart, aEnd);
         const rimTrackD = arcRimPath(cx, cy, 151, aStart, aEnd);
+        const [mx, my] = arcPolar(cx, cy, 108, aMid);
+
+        if (!s || !BRAWL_SKILLS[s.id]) {
+          return `
+            <g class="brawl-arc-wedge empty" aria-label="${idx + 1} Empty">
+              <path d="${rimTrackD}" fill="none" stroke="rgba(148, 163, 184, 0.22)" stroke-width="4" stroke-linecap="round" stroke-dasharray="6 5" />
+              <path d="${sectorD}" fill="rgba(15, 23, 42, 0.56)" stroke="rgba(148, 163, 184, 0.42)" stroke-width="1.8" stroke-dasharray="6 5" />
+              <text x="${mx.toFixed(1)}" y="${(my + 3).toFixed(1)}" text-anchor="middle" fill="rgba(148, 163, 184, 0.65)" font-family="'IBM Plex Mono', monospace" font-size="9" font-weight="700" letter-spacing="0.5">${idx + 1} EMPTY</text>
+            </g>
+          `;
+        }
+
+        const sDef = BRAWL_SKILLS[s.id];
         const ratio = s.maxSec > 0 ? Math.max(0, Math.min(1, s.remainingSec / s.maxSec)) : 0;
         const rimFrac =
           s.state === 'primed' ? ratio : s.state === 'cooldown' ? Math.max(0, 1 - ratio) : 1;
         const rimEnd = aStart - (aStart - aEnd) * rimFrac;
         const rimProgD = rimFrac > 0.01 ? arcRimPath(cx, cy, 151, aStart, rimEnd) : '';
 
-        const [mx, my] = arcPolar(cx, cy, 108, aMid);
         const isPrimed = s.state === 'primed';
         const isCd = s.state === 'cooldown';
         const fill = isPrimed ? '#facc15' : 'rgba(20, 31, 52, 0.94)';

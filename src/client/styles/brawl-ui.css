@@ -1100,6 +1100,16 @@ body.brawl-active #live-board {
   margin: 0 auto;
   padding-bottom: 4px;
   pointer-events: none;
+  transform-origin: bottom center;
+  transition: transform 0.14s ease;
+}
+body[data-pov='top'] #brawl-loadout-bar {
+  transform: scale(0.72);
+  transform-origin: bottom center;
+}
+body[data-pov='third'] #brawl-loadout-bar,
+body[data-pov='first'] #brawl-loadout-bar {
+  transform: none;
 }
 .brawl-arc-wrap {
   width: 312px;
@@ -1119,6 +1129,13 @@ body.brawl-active #live-board {
 }
 .brawl-arc-wedge:hover {
   filter: brightness(1.12);
+}
+.brawl-arc-wedge.empty {
+  cursor: default;
+  pointer-events: none;
+}
+.brawl-arc-wedge.empty:hover {
+  filter: none;
 }
 .brawl-arc-weapon {
   cursor: pointer;

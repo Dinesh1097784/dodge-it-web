@@ -6206,7 +6206,7 @@ export function bootGame(hooks = {}) {
       }
     }
 
-    function spawnZone(x, z, radius, dur, kind) {
+    function spawnZone(x, z, radius, dur, kind, ignoreLocal = false) {
       const grp = new THREE.Group();
       grp.position.set(x, 0.09, z);
       const fillCol = kind === 'tax' ? 0xFACC15 : 0xDC2626;
@@ -6234,7 +6234,7 @@ export function bootGame(hooks = {}) {
       }
 
       hazardGroup.add(grp);
-      zones.push({ id: nextHazardId++, x, z, radius, age: 0, dur, kind, grp, fillMat, rimMat, marker, grazed: false, hitPlayer: false, nearMiss: false });
+      zones.push({ id: nextHazardId++, x, z, radius, age: 0, dur, kind, ignoreLocal: Boolean(ignoreLocal), grp, fillMat, rimMat, marker, grazed: false, hitPlayer: false, nearMiss: false });
     }
 
     function distPointToRay(px, pz, ang, len) {
@@ -10263,7 +10263,9 @@ export function bootGame(hooks = {}) {
           const dist = Math.hypot(dx, dz) || 0.001;
           if (dist < BOT_RADIUS * 2) {
             const nx = dx / dist, nz = dz / dist;
-            const ov = (BOT_RADIUS * 2 - dist) * 0.5;
+            const bothInWell = (a.wellPullTimer || 0) > 0 && (b.wellPullTimer || 0) > 0;
+            const sepScale = bothInWell ? 0.30 : 1.0;
+            const ov = (BOT_RADIUS * 2 - dist) * 0.5 * sepScale;
             a.x -= nx * ov; a.z -= nz * ov;
             b.x += nx * ov; b.z += nz * ov;
             const relApproach = (a.vx - b.vx) * nx + (a.vz - b.vz) * nz;
@@ -10274,7 +10276,7 @@ export function bootGame(hooks = {}) {
               b.dashTimer = 0;
               a.vx = -nx * 21; a.vz = -nz * 21; a.stunTimer = 0.45; b.bonusScore += 40;
             } else if (relApproach > 0) {
-              const jImp = Math.min(7.5, relApproach * 0.5 + 3.0);
+              const jImp = Math.min(7.5, relApproach * 0.5 + 3.0) * sepScale;
               a.vx -= nx * jImp; a.vz -= nz * jImp;
               b.vx += nx * jImp; b.vz += nz * jImp;
             }
@@ -10427,7 +10429,7 @@ export function bootGame(hooks = {}) {
           }
         }
         if (coopSession && coopSession.isBrawl && brawlSession) {
-          if (brawlSession.meteorTimer > 0) moveMult *= 1.38;
+          if (brawlSession.meteorTimer > 0) moveMult *= 1.52;
           else if (brawlSession.frostTimer > 0) moveMult *= 1.30;
           else if (brawlSession.cloakTimer > 0) moveMult *= 1.24;
         }
@@ -11017,7 +11019,7 @@ export function bootGame(hooks = {}) {
         }
 
         if (armed) {
-          if (localCanInteract) {
+          if (localCanInteract && !zn.ignoreLocal) {
             const d = Math.hypot(player.x - zn.x, player.z - zn.z);
             const airborne = isPlayerJumpAirborne();
             if (airborne && d < zn.radius + GRAZE_EXTRA) {
@@ -11035,6 +11037,7 @@ export function bootGame(hooks = {}) {
             }
           }
           bots.forEach((b) => {
+            if (zn.ignoreLocal && !isEnemyContender(b.teamId)) return;
             if (b.alive && !b.falling && Math.hypot(b.x - zn.x, b.z - zn.z) < zn.radius + BOT_RADIUS * 0.2) damageBot(b);
           });
         }
@@ -12092,7 +12095,7 @@ export function bootGame(hooks = {}) {
         const wx = player.x + dir.x * 3.8;
         const wz = player.z + dir.z * 3.8;
         vfx.spawnMuzzleFlash(mx, my, mz, dir.x, dir.z, 0x818CF8);
-        spawnBrawlGadget('gravity_well', wx, wz, 2.8, 4.2, 0x818CF8, coopSession.localTeamId);
+        spawnBrawlGadget('gravity_well', wx, wz, 3.2, 6.2, 0x818CF8, coopSession.localTeamId);
         spawnFloatPopup(wx, wz, 'GRAVITY WELL!', 'graze');
         sound.playRingLock();
       } else if (wId === 'pinball_pad') {
@@ -12180,11 +12183,50 @@ export function bootGame(hooks = {}) {
         }
         return;
       } else if (slot.id === 'meteor_surf') {
+        const surfDist = Math.max(0, brawlSession.meteorDist || 0);
+        const surfCharge = Math.min(1.5, 1.0 + surfDist * 0.035);
+        const crashDir = getBrawlAimDir(false);
+        const activeRNow = getActiveArenaRadius();
+        const lungeDist = 2.6;
+        const candX = player.x + crashDir.x * lungeDist;
+        const candZ = player.z + crashDir.z * lungeDist;
+        const candEdge = getOctagonEdgeRadius(candX, candZ, activeRNow) - 0.85;
+        const candR = Math.hypot(candX, candZ);
+        if (candEdge > 1.0 && candR <= candEdge) {
+          player.x = candX;
+          player.z = candZ;
+        } else if (candEdge > 1.0 && candR > 0.01) {
+          player.x = (candX / candR) * candEdge;
+          player.z = (candZ / candR) * candEdge;
+        }
+        player.y = 0;
+        player.vy = 0;
+        player.vx = crashDir.x * 12.0;
+        player.vz = crashDir.z * 12.0;
+        playerGroup.position.set(player.x, 0, player.z);
+        playerMesh.rotation.x = 0;
+        playerMesh.rotation.z = 0;
+        surfVisual.visible = false;
+        surfVisual.rotation.set(0, 0, 0);
         brawlSession.meteorTimer = 0;
-        hitstopTimer = Math.max(hitstopTimer, 0.036);
-        playerSquash.x = 1.28; playerSquash.y = 0.72; playerSquash.z = 1.28;
-        camFollow.recoilVel = -2.8;
-        radialBrawlBlast(player.x, player.z, 4.0, 25.0, 0xFACC15, 'METEOR BLAST!', 'meteor_surf');
+        brawlSession.meteorDist = 0;
+        hitstopTimer = Math.max(hitstopTimer, 0.044);
+        playerSquash.x = 1.34; playerSquash.y = 0.66; playerSquash.z = 1.34;
+        camFollow.recoilVel = -3.6;
+        const blastR = 4.6 * Math.sqrt(surfCharge);
+        let clearedProj = 0;
+        for (let pi = projectiles.length - 1; pi >= 0; pi--) {
+          const pr = projectiles[pi];
+          if (Math.hypot(pr.x - player.x, pr.z - player.z) <= blastR) {
+            vfx.spawnSparks(pr.x, 0.62, pr.z, 0xFDE047, 4, 3.2, 5.2, { themed: false });
+            hazardGroup.remove(pr.mesh);
+            projectiles.splice(pi, 1);
+            clearedProj++;
+          }
+        }
+        spawnZone(player.x, player.z, 2.5, 3.6, 'ember', true);
+        const crashLabel = clearedProj > 0 ? `METEOR CRASH! ×${clearedProj}` : 'METEOR CRASH!';
+        radialBrawlBlast(player.x, player.z, blastR, 28.0 * Math.sqrt(surfCharge), 0xF97316, crashLabel, 'meteor_surf', { dirX: crashDir.x, dirZ: crashDir.z });
       } else if (slot.id === 'kinetic_reflector') {
         for (let pi = projectiles.length - 1; pi >= 0; pi--) {
           const pr = projectiles[pi];
@@ -12399,6 +12441,9 @@ export function bootGame(hooks = {}) {
       } else if (slot.id === 'meteor_surf') {
         brawlSession.meteorTimer = spec.primeSec;
         brawlSession.meteorTrailTick = 0;
+        brawlSession.meteorDist = 0;
+        brawlSession.meteorLastX = player.x;
+        brawlSession.meteorLastZ = player.z;
         vfx.spawnDustPlume(player.x, player.z, 1.6, 0xFACC15, false);
         vfx.spawnSparks(player.x, 0.45, player.z, 0xF97316, 10, 4.2, 5.0);
         spawnFloatPopup(player.x, player.z, 'METEOR SURF!', 'graze');
@@ -12558,9 +12603,57 @@ export function bootGame(hooks = {}) {
 
       // Per-skill physical voxel attachments & phantom decoy tint
       anchorVisual.visible = Boolean(localAlive && brawlSession.anchorTimer > 0);
-      surfVisual.visible = Boolean(localAlive && brawlSession.meteorTimer > 0);
-      if (surfVisual.visible && Math.random() < 0.45) {
-        vfx.spawnSparks(player.x, 0.14, player.z, 0xF97316, 1, 2.2, 3.0);
+      const surfingNow = Boolean(
+        localAlive &&
+        brawlSession.meteorTimer > 0 &&
+        !brawlSession.leapState &&
+        !(brawlSession.grappleState && brawlSession.grappleState.phase === 'reeling')
+      );
+      surfVisual.visible = surfingNow;
+      if (surfingNow) {
+        const mdx = player.x - (brawlSession.meteorLastX ?? player.x);
+        const mdz = player.z - (brawlSession.meteorLastZ ?? player.z);
+        brawlSession.meteorDist = (brawlSession.meteorDist || 0) + Math.hypot(mdx, mdz);
+        brawlSession.meteorLastX = player.x;
+        brawlSession.meteorLastZ = player.z;
+        const hoverY = 0.62 + Math.sin(elapsed * 9.5) * 0.09;
+        const drawY = Math.max(player.y, hoverY);
+        const pEdgeNow = getOctagonEdgeRadius(player.x, player.z, activeR);
+        const pOnFloor = activeR > 0.12 && Math.hypot(player.x, player.z) <= pEdgeNow + 0.12;
+        if (pOnFloor) {
+          playerGroup.position.y = drawY;
+          vfx.updateContactAO(player.x, drawY, player.z, povMode !== 'first');
+        }
+        const mSpd = Math.hypot(player.vx, player.vz);
+        const pitchTilt = Math.min(0.18, mSpd * 0.011);
+        const yawCur = playerMesh.rotation.y || 0;
+        const rightX = Math.cos(yawCur), rightZ = -Math.sin(yawCur);
+        const latVel = player.vx * rightX + player.vz * rightZ;
+        const rollTilt = Math.max(-0.22, Math.min(0.22, -latVel * 0.016));
+        playerMesh.rotation.x = pitchTilt;
+        playerMesh.rotation.z = rollTilt;
+        surfVisual.position.set(0, -0.02, 0);
+        surfVisual.rotation.set(pitchTilt, yawCur, rollTilt);
+        const ths = surfVisual.userData && surfVisual.userData.thrusters;
+        if (ths) {
+          const fl = 0.85 + Math.sin(elapsed * 42) * 0.28 + Math.min(0.65, mSpd * 0.032);
+          ths[0].scale.set(1, fl, 1);
+          ths[1].scale.set(1, fl * 0.92, 1);
+        }
+        if (surfVisual.userData && surfVisual.userData.glowRing) {
+          const gPulse = 0.92 + Math.sin(elapsed * 14) * 0.12;
+          surfVisual.userData.glowRing.scale.setScalar(gPulse);
+          if (surfVisual.userData.glowMat) surfVisual.userData.glowMat.opacity = 0.38 + Math.sin(elapsed * 14) * 0.1;
+        }
+        if (Math.random() < (mSpd > 1.2 ? 0.72 : 0.42)) {
+          vfx.spawnSparks(player.x - Math.sin(yawCur) * 0.65, drawY + 0.05, player.z - Math.cos(yawCur) * 0.65, Math.random() < 0.5 ? 0xF97316 : 0xFEF08A, 1, 2.6, 3.6, { themed: false });
+        }
+      } else if (surfVisual.rotation.x !== 0 || surfVisual.rotation.z !== 0) {
+        surfVisual.rotation.set(0, 0, 0);
+        if (localAlive && player.dashTimer <= 0) {
+          playerMesh.rotation.x = 0;
+          playerMesh.rotation.z = 0;
+        }
       }
       reflectVisual.update(elapsed, brawlSession.reflectStacks || 0, Boolean(localAlive && brawlSession.reflectTimer > 0));
       frostSkatesVisual.setVisible(Boolean(localAlive && brawlSession.frostTimer > 0));
@@ -12685,7 +12778,7 @@ export function bootGame(hooks = {}) {
         brawlSession.meteorTrailTick -= dt;
         if (localAlive && brawlSession.meteorTrailTick <= 0) {
           brawlSession.meteorTrailTick = 0.42;
-          spawnZone(player.x, player.z, 1.15, 2.2, 'ember');
+          spawnZone(player.x, player.z, 1.15, 2.2, 'ember', true);
         }
       }
 
@@ -13120,7 +13213,7 @@ export function bootGame(hooks = {}) {
           // Pooled energy tether beams linking every pulled target straight to the vortex core
           if (!ud.tethers) {
             ud.tethers = [];
-            for (let ti = 0; ti < 6; ti++) {
+            for (let ti = 0; ti < 10; ti++) {
               const tMat = new THREE.MeshBasicMaterial({
                 color: ti % 2 === 0 ? 0xC084FC : 0x67E8F9,
                 transparent: true,
@@ -13150,18 +13243,22 @@ export function bootGame(hooks = {}) {
             if (!b.alive || b.falling || !isEnemyContender(b.teamId)) return;
             const dx = g.x - b.x, dz = g.z - b.z;
             const d = Math.hypot(dx, dz);
-            if (d < g.radius && d > 0.30) {
-              const nx = dx / d, nz = dz / d;
-              const closeness = 1 - d / g.radius;
-              b.wellPullTimer = 0.25;
-              // Direct radial displacement so AI steering can never cancel the vortex pull
-              const pullSpd = 4.8 + 3.4 * closeness;
-              b.x += nx * pullSpd * dt;
-              b.z += nz * pullSpd * dt;
-              b.vx = Math.max(-12, Math.min(12, b.vx * 0.86 + nx * 8.2 * dt * 10));
-              b.vz = Math.max(-12, Math.min(12, b.vz * 0.86 + nz * 8.2 * dt * 10));
-              b.grp.position.set(b.x, b.y || 0, b.z);
-              showTether(b.x, b.z);
+            if (d < g.radius) {
+              if (d > 0.12) {
+                const nx = dx / d, nz = dz / d;
+                const closeness = 1 - d / g.radius;
+                b.wellPullTimer = 0.30;
+                // Direct radial displacement so AI steering can never cancel the vortex pull
+                const pullSpd = 5.4 + 3.8 * closeness;
+                b.x += nx * pullSpd * dt;
+                b.z += nz * pullSpd * dt;
+                b.vx = Math.max(-13, Math.min(13, b.vx * 0.82 + nx * 9.2 * dt * 10));
+                b.vz = Math.max(-13, Math.min(13, b.vz * 0.82 + nz * 9.2 * dt * 10));
+                b.grp.position.set(b.x, b.y || 0, b.z);
+              } else {
+                b.wellPullTimer = 0.30;
+              }
+              if (d > 0.08) showTether(b.x, b.z);
               if (Math.random() < 0.22) {
                 vfx.spawnSparks(b.x, 0.68, b.z, 0xA855F7, 1, 1.6, 2.6, { themed: false });
               }
@@ -13173,10 +13270,10 @@ export function bootGame(hooks = {}) {
               if (h.isLocal || !h.alive || h.falling || !isEnemyContender(h.teamId)) return;
               const dx = g.x - h.x, dz = g.z - h.z;
               const d = Math.hypot(dx, dz);
-              if (d < g.radius && d > 0.35) {
+              if (d < g.radius && d > 0.12) {
                 showTether(h.x, h.z);
                 if (g.hitCooldown <= 0 && typeof hooks.onBrawlRelaySend === 'function') {
-                  hooks.onBrawlRelaySend('brawl_pull', { target: h.username, nx: dx / d, nz: dz / d, force: 5.8 });
+                  hooks.onBrawlRelaySend('brawl_pull', { target: h.username, nx: dx / d, nz: dz / d, force: 7.2 });
                   sentPull = true;
                 }
               }
@@ -13255,7 +13352,7 @@ export function bootGame(hooks = {}) {
         }
         if (ringDropped || g.age >= g.dur) {
           if (!ringDropped && g.kind === 'gravity_well') {
-            radialBrawlBlast(g.x, g.z, g.radius + 0.6, 24.5, 0x818CF8, 'VORTEX POP!', 'gravity_well');
+            radialBrawlBlast(g.x, g.z, g.radius + 0.6, 25.5, 0x818CF8, 'VORTEX POP!', 'gravity_well');
           }
           brawlGroup.remove(g.mesh);
           vfx.disposeObject(g.mesh);
@@ -13383,7 +13480,7 @@ export function bootGame(hooks = {}) {
         botTeams.push(chosenTeam);
       }
 
-      const equippedIds = Array.isArray(meInfo.equippedSkills) && meInfo.equippedSkills.length > 0
+      const equippedIds = Array.isArray(meInfo.equippedSkills)
         ? meInfo.equippedSkills.slice(0, 3)
         : ['hulk_leap', 'grapple_slingshot'];
 
@@ -13415,6 +13512,9 @@ export function bootGame(hooks = {}) {
         frostTrailTick: 0,
         meteorTimer: 0,
         meteorTrailTick: 0,
+        meteorDist: 0,
+        meteorLastX: 0,
+        meteorLastZ: 0,
         cloakTimer: 0,
         grappleX: 0,
         grappleZ: 0
