@@ -11895,7 +11895,23 @@ export function bootGame(hooks = {}) {
       return { x: Math.sin(playerMesh.rotation.y), z: Math.cos(playerMesh.rotation.y) };
     }
 
-    function knockbackEnemyTarget(ent, isBot, nx, nz, power, stunDur = 0.48, popText = 'SMASH!') {
+    function recordAbsorbedBrawlShot(fxX, fxZ, shotId = null) {
+      if (!brawlSession) return false;
+      if (shotId && brawlSession.absorbedShotIds) {
+        if (brawlSession.absorbedShotIds.has(shotId)) return false;
+        if (brawlSession.absorbedShotIds.size > 64) brawlSession.absorbedShotIds.clear();
+        brawlSession.absorbedShotIds.add(shotId);
+      }
+      brawlSession.reflectStacks = Math.min(6, (brawlSession.reflectStacks || 0) + 1);
+      vfx.spawnShockwave(player.x, player.z, 0xA78BFA, 2.0, { heavy: false, themed: false });
+      vfx.spawnSparks(fxX, 0.68, fxZ, 0xC4B5FD, 10, 2.4, 4.4, { themed: false });
+      spawnFloatPopup(player.x, player.z, `ABSORBED ×${brawlSession.reflectStacks}!`, 'graze');
+      sound.playUpvote();
+      emitBrawlLoadoutHud();
+      return true;
+    }
+
+    function knockbackEnemyTarget(ent, isBot, nx, nz, power, stunDur = 0.48, popText = 'SMASH!', meta = null) {
       if (isBot) {
         ent.vx = nx * power;
         ent.vz = nz * power;
@@ -11931,7 +11947,9 @@ export function bootGame(hooks = {}) {
             power,
             stunDur,
             attacker: coopSession ? coopSession.localUsername : 'Player',
-            popText
+            popText,
+            sourceKind: meta && meta.sourceKind ? meta.sourceKind : null,
+            shotId: meta && meta.shotId ? meta.shotId : null
           });
         }
       }
@@ -11970,7 +11988,10 @@ export function bootGame(hooks = {}) {
           if (d <= radius) {
             const len = d > 0.05 ? d : 1;
             const falloff = 0.72 + 0.28 * (1 - d / radius);
-            knockbackEnemyTarget(h, false, dx / len, dz / len, power * falloff, 0.52, popText);
+            knockbackEnemyTarget(h, false, dx / len, dz / len, power * falloff, 0.52, popText, {
+              sourceKind: vfxStyle,
+              shotId: extraOpts && extraOpts.shotId ? extraOpts.shotId : null
+            });
           }
         });
       }
@@ -12055,7 +12076,12 @@ export function bootGame(hooks = {}) {
         mesh.rotation.y = Math.atan2(dir.x, dir.z);
         brawlGroup.add(mesh);
         vfx.spawnMuzzleFlash(mx, my, mz, dir.x, dir.z, col);
+        const shotId = `${coopSession.localUsername}:${++brawlSession.seq}`;
         brawlSession.shots.push({
+          shotId,
+          isLocal: true,
+          ownerUsername: coopSession.localUsername,
+          ownerTeam: coopSession.localTeamId,
           kind: wId,
           x: mx,
           z: mz,
@@ -12068,6 +12094,20 @@ export function bootGame(hooks = {}) {
           color: col,
           mesh
         });
+        if (typeof hooks.onBrawlRelaySend === 'function') {
+          hooks.onBrawlRelaySend('brawl_shot', {
+            shotId,
+            kind: wId,
+            x: mx,
+            z: mz,
+            vx: dir.x * spd,
+            vz: dir.z * spd,
+            rad,
+            maxAge: 1.6,
+            color: col,
+            teamId: coopSession.localTeamId
+          });
+        }
         sound.playDash();
         if (isRocket) shakeIntensity = Math.max(shakeIntensity, 0.22);
       } else if (wId === 'tile_breaker') {
@@ -12234,6 +12274,24 @@ export function bootGame(hooks = {}) {
             brawlSession.reflectStacks = Math.min(6, (brawlSession.reflectStacks || 0) + 1);
             hazardGroup.remove(pr.mesh);
             projectiles.splice(pi, 1);
+          }
+        }
+        for (let si = brawlSession.shots.length - 1; si >= 0; si--) {
+          const sh = brawlSession.shots[si];
+          const isAbsorbable = sh.kind === 'knockback_pistol' || sh.kind === 'rocket_launcher';
+          if (sh.isLocal === false && !sh.absorbed && isEnemyContender(sh.ownerTeam) && isAbsorbable && Math.hypot(sh.x - player.x, sh.z - player.z) < 3.8) {
+            if (sh.shotId && brawlSession.absorbedShotIds) {
+              if (!brawlSession.absorbedShotIds.has(sh.shotId)) {
+                if (brawlSession.absorbedShotIds.size > 64) brawlSession.absorbedShotIds.clear();
+                brawlSession.absorbedShotIds.add(sh.shotId);
+                brawlSession.reflectStacks = Math.min(6, (brawlSession.reflectStacks || 0) + 1);
+              }
+            } else {
+              brawlSession.reflectStacks = Math.min(6, (brawlSession.reflectStacks || 0) + 1);
+            }
+            brawlGroup.remove(sh.mesh);
+            vfx.disposeObject(sh.mesh);
+            brawlSession.shots.splice(si, 1);
           }
         }
         const stacks = Math.max(0, brawlSession.reflectStacks || 0);
@@ -12947,6 +13005,21 @@ export function bootGame(hooks = {}) {
       // Step weapon projectiles (Rocket, Pistol, Lasso Swap)
       for (let i = brawlSession.shots.length - 1; i >= 0; i--) {
         const sh = brawlSession.shots[i];
+        if (sh.absorbed) {
+          sh.absorbT += dt * 7.5;
+          if (sh.absorbT >= 1.0) {
+            brawlGroup.remove(sh.mesh);
+            vfx.disposeObject(sh.mesh);
+            brawlSession.shots.splice(i, 1);
+            continue;
+          }
+          const ease = sh.absorbT * sh.absorbT;
+          sh.x = sh.absorbStartX + (player.x - sh.absorbStartX) * ease;
+          sh.z = sh.absorbStartZ + (player.z - sh.absorbStartZ) * ease;
+          sh.mesh.position.set(sh.x, 0.72, sh.z);
+          sh.mesh.scale.setScalar(Math.max(0.05, 1 - sh.absorbT));
+          continue;
+        }
         sh.age += dt;
         sh.x += sh.vx * dt;
         sh.z += sh.vz * dt;
@@ -12957,6 +13030,67 @@ export function bootGame(hooks = {}) {
         if (sh.trailAcc >= trailStep) {
           sh.trailAcc = 0;
           vfx.spawnProjectileTrail(sh.kind, sh.x, sh.z, sh.vx, sh.vz);
+        }
+
+        // Incoming remote/enemy Brawl projectile handling
+        if (sh.isLocal === false) {
+          const dPlayer = Math.hypot(player.x - sh.x, player.z - sh.z);
+          const isAbsorbable = sh.kind === 'knockback_pistol' || sh.kind === 'rocket_launcher';
+          // Absorb ONLY enemy gun (knockback_pistol) and rocket (rocket_launcher) — NEVER lasso_swap!
+          if (
+            localAlive &&
+            brawlSession.reflectTimer > 0 &&
+            isEnemyContender(sh.ownerTeam) &&
+            isAbsorbable &&
+            dPlayer < (sh.rad || 0.35) + 3.25
+          ) {
+            sh.absorbed = true;
+            sh.absorbT = 0;
+            sh.absorbStartX = sh.x;
+            sh.absorbStartZ = sh.z;
+            recordAbsorbedBrawlShot(sh.x, sh.z, sh.shotId || null);
+            continue;
+          }
+          if (localAlive && dPlayer < (sh.rad || 0.35) + PLAYER_RADIUS + 0.25) {
+            if (sh.devSim) {
+              const attackerName = sh.ownerUsername || 'u/test_enemy';
+              if (sh.kind === 'lasso_swap') {
+                applyBrawlRelay(attackerName, 'brawl_swap', {
+                  target: coopSession.localUsername,
+                  x: sh.originX,
+                  z: sh.originZ
+                });
+              } else if (isAbsorbable) {
+                const sp = Math.hypot(sh.vx, sh.vz) || 1;
+                if (sh.kind === 'rocket_launcher') {
+                  vfx.spawnImpactEffect('rocket_launcher', sh.x, sh.z, 3.8, 0xFF5D3D);
+                } else {
+                  vfx.spawnImpactEffect('knockback_pistol', player.x, player.z, 1.8, 0xFACC15, { dirX: sh.vx / sp, dirZ: sh.vz / sp });
+                }
+                applyBrawlRelay(attackerName, 'brawl_push', {
+                  target: coopSession.localUsername,
+                  nx: sh.vx / sp,
+                  nz: sh.vz / sp,
+                  power: sh.kind === 'rocket_launcher' ? 24.0 : 19.5,
+                  stunDur: 0.45,
+                  attacker: attackerName,
+                  popText: sh.kind === 'rocket_launcher' ? 'BOOM!' : 'BANG!',
+                  sourceKind: sh.kind,
+                  shotId: sh.shotId || null
+                });
+              }
+            }
+            brawlGroup.remove(sh.mesh);
+            vfx.disposeObject(sh.mesh);
+            brawlSession.shots.splice(i, 1);
+            continue;
+          }
+          if (sh.age >= sh.maxAge || Math.hypot(sh.x, sh.z) > activeR + 6.0) {
+            brawlGroup.remove(sh.mesh);
+            vfx.disposeObject(sh.mesh);
+            brawlSession.shots.splice(i, 1);
+          }
+          continue;
         }
 
         let hitEnt = null;
@@ -12986,7 +13120,7 @@ export function bootGame(hooks = {}) {
         const outOfBoundsReflect = sh.kind === 'reflect_bolt' && Math.hypot(sh.x, sh.z) > activeR + 3.0;
         if (hitEnt || hitBossReflect || outOfBoundsReflect || sh.age >= sh.maxAge) {
           if (sh.kind === 'rocket_launcher') {
-            radialBrawlBlast(sh.x, sh.z, 3.8, 27.5, 0xFF5D3D, 'BOOM!', 'rocket_launcher');
+            radialBrawlBlast(sh.x, sh.z, 3.8, 27.5, 0xFF5D3D, 'BOOM!', 'rocket_launcher', { shotId: sh.shotId || null });
           } else if (sh.kind === 'reflect_bolt') {
             if (hitEnt) {
               const sp = Math.hypot(sh.vx, sh.vz) || 1;
@@ -13003,7 +13137,7 @@ export function bootGame(hooks = {}) {
           } else if (sh.kind === 'knockback_pistol' && hitEnt) {
             const sp = Math.hypot(sh.vx, sh.vz) || 1;
             vfx.spawnImpactEffect('knockback_pistol', hitEnt.x, hitEnt.z, 1.8, 0xFACC15, { dirX: sh.vx / sp, dirZ: sh.vz / sp });
-            knockbackEnemyTarget(hitEnt, hitIsBot, sh.vx / sp, sh.vz / sp, 19.5, 0.42, 'BANG!');
+            knockbackEnemyTarget(hitEnt, hitIsBot, sh.vx / sp, sh.vz / sp, 19.5, 0.42, 'BANG!', { sourceKind: 'knockback_pistol', shotId: sh.shotId || null });
             sound.playBump(false);
           } else if (sh.kind === 'lasso_swap') {
             if (hitEnt && localAlive) {
@@ -13508,6 +13642,7 @@ export function bootGame(hooks = {}) {
         anchorTimer: 0,
         reflectTimer: 0,
         reflectStacks: 0,
+        absorbedShotIds: new Set(),
         frostTimer: 0,
         frostTrailTick: 0,
         meteorTimer: 0,
@@ -13568,9 +13703,51 @@ export function bootGame(hooks = {}) {
         applyCoopInput(from, payload);
       } else if (kind === 'coop_smash') {
         applyCoopSmash({ ...payload, attacker: from });
+      } else if (kind === 'brawl_shot' && brawlSession) {
+        const validKinds = payload.kind === 'rocket_launcher' || payload.kind === 'knockback_pistol' || payload.kind === 'lasso_swap';
+        if (!validKinds) return;
+        const sx = Number(payload.x), sz = Number(payload.z);
+        const svx = Number(payload.vx), svz = Number(payload.vz);
+        if (!Number.isFinite(sx) || !Number.isFinite(sz) || !Number.isFinite(svx) || !Number.isFinite(svz)) return;
+        const col = typeof payload.color === 'number'
+          ? payload.color
+          : payload.kind === 'rocket_launcher' ? 0xFF5D3D : payload.kind === 'lasso_swap' ? 0xF472B6 : 0xFACC15;
+        const mesh = buildBrawlProjectileModel(THREE, payload.kind, col);
+        mesh.position.set(sx, 0.72, sz);
+        mesh.rotation.y = Math.atan2(svx, svz);
+        brawlGroup.add(mesh);
+        brawlSession.shots.push({
+          shotId: typeof payload.shotId === 'string' ? payload.shotId : null,
+          isLocal: false,
+          ownerUsername: from,
+          ownerTeam: typeof payload.teamId === 'number' ? payload.teamId : -1,
+          kind: payload.kind,
+          x: sx,
+          z: sz,
+          originX: sx,
+          originZ: sz,
+          vx: svx,
+          vz: svz,
+          rad: typeof payload.rad === 'number' ? payload.rad : (payload.kind === 'rocket_launcher' ? 0.46 : 0.30),
+          age: 0,
+          trailAcc: 0,
+          maxAge: typeof payload.maxAge === 'number' ? Math.min(2.5, payload.maxAge) : 1.6,
+          color: col,
+          mesh
+        });
       } else if (kind === 'brawl_push' && payload.target === coopSession.localUsername) {
         const lh = getLocalHuman();
         if (!lh || !lh.alive || lh.falling) return;
+        const isAbsorbableWeapon = payload.sourceKind === 'knockback_pistol' || payload.sourceKind === 'rocket_launcher';
+        if (isAbsorbableWeapon && brawlSession) {
+          if (payload.shotId && brawlSession.absorbedShotIds && brawlSession.absorbedShotIds.has(payload.shotId)) {
+            return;
+          }
+          if (brawlSession.reflectTimer > 0) {
+            recordAbsorbedBrawlShot(player.x, player.z, payload.shotId || null);
+            return;
+          }
+        }
         if (brawlSession && brawlSession.anchorTimer > 0) return;
         lh.lastBumpedBy = payload.attacker || from;
         lh.lastBumpedAt = elapsed;
@@ -13696,6 +13873,54 @@ export function bootGame(hooks = {}) {
       addBtn('SKILL:1', () => triggerBrawlSkillSlot(0));
       addBtn('SKILL:2', () => triggerBrawlSkillSlot(1));
       addBtn('SKILL:3', () => triggerBrawlSkillSlot(2));
+      const spawnEnemyShot = (kind) => {
+        if (!brawlSession || !coopSession) return;
+        const activeRNow = getActiveArenaRadius();
+        const dirToCenter = Math.hypot(player.x, player.z) > 0.5
+          ? { x: -player.x / Math.hypot(player.x, player.z), z: -player.z / Math.hypot(player.x, player.z) }
+          : { x: 0, z: -1 };
+        let sx = player.x + dirToCenter.x * 6.5;
+        let sz = player.z + dirToCenter.z * 6.5;
+        const maxR = Math.max(2.0, getOctagonEdgeRadius(sx, sz, activeRNow) - 0.8);
+        const sd = Math.hypot(sx, sz);
+        if (sd > maxR && sd > 0.01) {
+          sx = (sx / sd) * maxR;
+          sz = (sz / sd) * maxR;
+        }
+        const dx = player.x - sx, dz = player.z - sz;
+        const dl = Math.hypot(dx, dz) || 1;
+        const spd = 12.0;
+        const col = kind === 'rocket_launcher' ? 0xFF5D3D : kind === 'lasso_swap' ? 0xF472B6 : 0xFACC15;
+        const rad = kind === 'rocket_launcher' ? 0.46 : 0.30;
+        const shotId = `dev_enemy:${++brawlSession.seq}`;
+        const mesh = buildBrawlProjectileModel(THREE, kind, col);
+        mesh.position.set(sx, 0.72, sz);
+        mesh.rotation.y = Math.atan2(dx / dl, dz / dl);
+        brawlGroup.add(mesh);
+        brawlSession.shots.push({
+          shotId,
+          isLocal: false,
+          devSim: true,
+          ownerUsername: 'u/test_enemy',
+          ownerTeam: 99,
+          kind,
+          x: sx,
+          z: sz,
+          originX: sx,
+          originZ: sz,
+          vx: (dx / dl) * spd,
+          vz: (dz / dl) * spd,
+          rad,
+          age: 0,
+          trailAcc: 0,
+          maxAge: 2.2,
+          color: col,
+          mesh
+        });
+      };
+      addBtn('ENEMY:PISTOL', () => spawnEnemyShot('knockback_pistol'));
+      addBtn('ENEMY:ROCKET', () => spawnEnemyShot('rocket_launcher'));
+      addBtn('ENEMY:LASSO', () => spawnEnemyShot('lasso_swap'));
       addBtn('SPAWN:BOSSPROJ', () => {
         const baseAng = Math.atan2(player.z, player.x);
         [-0.16, 0, 0.16].forEach((da) => {
