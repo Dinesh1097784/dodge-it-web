@@ -1256,28 +1256,141 @@ export function createStylizedVfx(THREE, scene) {
     }
 
     if (style === 'anchor_slam') {
-      // Heavy seismic tremor waves + deep radial fissure + slow arcing iron/stone chunks + dense dust
-      spawnGroundCrack(x, z, radius * 1.15, 0xF97316, { clampRadius: clampR });
-      spawnDustPlume(x, z, radius * 1.05, 0x64748B, false, { themed: false });
-      spawnDebris(x, 0.35, z, 0x334155, 18, 9.2, 4.4, { themed: false });
-      spawnDebris(x, 0.35, z, 0xF97316, 8, 7.0, 5.2, { themed: false });
+      // Heavyweight forged iron anchor plunge + 3 staggered octagonal seismic tremors + 8 erupting stone/iron spikes
+      spawnGroundCrack(x, z, radius * 1.08, 0xF59E0B, { clampRadius: clampR });
+      spawnDustPlume(x, z, radius * 0.92, 0x475569, false, { themed: false });
+      spawnSparks(x, 0.35, z, 0xF59E0B, 14, 5.2, 6.4, { themed: false });
+      spawnSparks(x, 0.35, z, 0x94A3B8, 12, 4.4, 5.6, { themed: false });
+
       const grp = new THREE.Group();
-      grp.position.set(x, 0.14, z);
+      grp.position.set(x, 0, z);
+
+      // 1) Forged 3D Voxel Iron Anchor plunging straight down onto the impact point
+      const anchorGrp = new THREE.Group();
+      const ironDark = new THREE.MeshStandardMaterial({ color: 0x1E293B, roughness: 0.42, metalness: 0.65, flatShading: true });
+      const ironSteel = new THREE.MeshStandardMaterial({ color: 0x64748B, roughness: 0.32, metalness: 0.72, flatShading: true });
+      const runeAmber = new THREE.MeshBasicMaterial({ color: 0xF59E0B });
+      const shank = new THREE.Mesh(new THREE.BoxGeometry(0.30, 2.35, 0.30), ironDark);
+      shank.position.y = 1.25;
+      const stock = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.24, 0.24), ironSteel);
+      stock.position.y = 1.98;
+      const shackle = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.08, 6, 8), ironSteel);
+      shackle.position.y = 2.58;
+      const crown = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.26, 0.36), ironDark);
+      crown.position.y = 0.22;
+      const rune = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.48, 0.34), runeAmber);
+      rune.position.y = 1.15;
+      const armL = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.96, 0.26), ironDark);
+      armL.position.set(-0.56, 0.56, 0);
+      armL.rotation.z = -0.68;
+      const armR = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.96, 0.26), ironDark);
+      armR.position.set(0.56, 0.56, 0);
+      armR.rotation.z = 0.68;
+      const flukeL = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.50, 4), ironSteel);
+      flukeL.position.set(-0.88, 0.92, 0);
+      flukeL.rotation.z = -0.35;
+      const flukeR = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.50, 4), ironSteel);
+      flukeR.position.set(0.88, 0.92, 0);
+      flukeR.rotation.z = 0.35;
+      const chains = [];
+      for (let c = 0; c < 3; c++) {
+        const ch = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.34, 0.14), ironSteel);
+        ch.position.y = 2.98 + c * 0.42;
+        ch.rotation.y = (c % 2) * (Math.PI / 2);
+        chains.push(ch);
+        anchorGrp.add(ch);
+      }
+      anchorGrp.add(shank, stock, shackle, crown, rune, armL, armR, flukeL, flukeR);
+      anchorGrp.position.y = 5.4;
+      anchorGrp.rotation.y = 0.35;
+      grp.add(anchorGrp);
+
+      // 2) 3 Staggered Heavy Concentric Octagonal Seismic Tremor Waves
       const tremors = [];
-      for (let k = 0; k < 2; k++) {
-        const tm = new THREE.MeshBasicMaterial({ color: k === 0 ? 0xF97316 : 0x475569, transparent: true, opacity: 0.92, side: THREE.DoubleSide, depthWrite: false });
-        const tr = new THREE.Mesh(new THREE.RingGeometry(0.80, 1.10, 8), tm);
+      for (let k = 0; k < 3; k++) {
+        const tm = new THREE.MeshBasicMaterial({
+          color: k === 1 ? 0x334155 : 0xF59E0B,
+          transparent: true,
+          opacity: 0,
+          side: THREE.DoubleSide,
+          depthWrite: false
+        });
+        const tr = new THREE.Mesh(new THREE.RingGeometry(0.76, 1.12, 8), tm);
         tr.rotation.x = -Math.PI / 2;
         tr.rotation.z = Math.PI / 8;
-        tr.position.y = k * 0.03;
+        tr.position.y = 0.11 + k * 0.025;
         grp.add(tr);
-        tremors.push({ tr, tm, delay: k * 0.12 });
+        tremors.push({ tr, tm, delay: 0.14 + k * 0.14 });
       }
-      pushSpecialFx(grp, 0.62, (p) => {
+
+      // 3) Ring of 8 Erupting Low-Poly Stone/Iron Spikes with Contact AO Discs
+      const spikeGeo = new THREE.ConeGeometry(0.36, 1.55, 4);
+      const aoGeo = new THREE.CircleGeometry(0.46, 10);
+      const spikeR = Math.max(1.3, Math.min(clampR - 0.35, radius * 0.70));
+      const spikes = [];
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2 + 0.18;
+        const sx = Math.cos(a) * spikeR;
+        const sz = Math.sin(a) * spikeR;
+        const sMat = i % 2 === 0 ? ironDark : ironSteel;
+        const sp = new THREE.Mesh(spikeGeo, sMat);
+        sp.position.set(sx, -0.95, sz);
+        sp.rotation.set(Math.sin(a) * 0.24, -a, -Math.cos(a) * 0.24);
+        const aoMat = new THREE.MeshBasicMaterial({ color: 0x090D16, transparent: true, opacity: 0, depthWrite: false });
+        const ao = new THREE.Mesh(aoGeo, aoMat);
+        ao.rotation.x = -Math.PI / 2;
+        ao.position.set(sx, 0.085, sz);
+        grp.add(ao, sp);
+        spikes.push({ sp, ao, aoMat, off: (i % 2) * 0.04, baseH: 0.56 + (i % 3) * 0.12 });
+      }
+
+      pushSpecialFx(grp, 0.92, (p) => {
+        // Plunge -> weighty bounce -> hold embedded -> sink back down
+        if (p < 0.15) {
+          const t = p / 0.15;
+          anchorGrp.position.y = 5.4 * (1 - t * t);
+        } else if (p < 0.24) {
+          const t = (p - 0.15) / 0.09;
+          anchorGrp.position.y = Math.sin(t * Math.PI) * 0.28;
+        } else if (p < 0.65) {
+          anchorGrp.position.y = 0;
+        } else {
+          const t = (p - 0.65) / 0.35;
+          anchorGrp.position.y = -2.85 * t * t;
+        }
+        anchorGrp.scale.setScalar(p > 0.85 ? Math.max(0.1, 1 - (p - 0.85) / 0.15) : 1);
+
+        // Staggered seismic tremor waves
         tremors.forEach(({ tr, tm, delay }) => {
-          const u = Math.max(0, Math.min(1, (p - delay) / (1 - delay)));
-          tr.scale.setScalar(0.5 + u * (radius * 1.25));
-          tm.opacity = Math.max(0, 0.92 * (1 - u));
+          if (p < delay) {
+            tm.opacity = 0;
+            return;
+          }
+          const u = Math.min(1, (p - delay) / (1 - delay));
+          const ease = 1 - Math.pow(1 - u, 2.0);
+          tr.scale.setScalar(0.55 + ease * (radius * 1.32));
+          tm.opacity = Math.max(0, 0.90 * (1 - u));
+        });
+
+        // Erupting stone/iron spikes rising up & sinking cleanly back beneath the floor
+        spikes.forEach(({ sp, aoMat, off, baseH }) => {
+          const sp0 = 0.14 + off;
+          if (p < sp0) {
+            sp.position.y = -0.95;
+            aoMat.opacity = 0;
+          } else if (p < sp0 + 0.16) {
+            const t = (p - sp0) / 0.16;
+            const ease = 1 - Math.pow(1 - t, 3);
+            sp.position.y = -0.95 + ease * (0.95 + baseH);
+            aoMat.opacity = 0.42 * ease;
+          } else if (p < 0.60) {
+            sp.position.y = baseH;
+            aoMat.opacity = 0.42;
+          } else {
+            const t = (p - 0.60) / 0.40;
+            sp.position.y = baseH - t * t * (0.95 + baseH);
+            aoMat.opacity = Math.max(0, 0.42 * (1 - t));
+          }
         });
       });
       return;
@@ -2622,6 +2735,31 @@ export function createStylizedVfx(THREE, scene) {
         orb2.scale.set(1.1 * sc, 1.1 * sc, 1.8 * sc);
         m1.opacity = Math.max(0, 0.92 * (1 - p));
         m2.opacity = Math.max(0, 0.85 * (1 - p));
+      });
+      return;
+    }
+
+    if (kind === 'reflect_bolt') {
+      // Sleek violet-white absorbed kinetic discharge streak
+      const grp = new THREE.Group();
+      grp.position.set(x - nx * 0.30, 0.72, z - nz * 0.30);
+      grp.rotation.y = yaw;
+      const mat = new THREE.MeshBasicMaterial({
+        color: Math.random() < 0.4 ? 0xF5F3FF : 0xA78BFA,
+        transparent: true,
+        opacity: 0.94,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false
+      });
+      const streak = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 1.25), mat);
+      grp.add(streak);
+      if (Math.random() < 0.45) {
+        spawnSparks(x - nx * 0.25, 0.72, z - nz * 0.25, 0xC4B5FD, 1, 1.0, 1.8, { themed: false });
+      }
+      pushSpecialFx(grp, 0.16, (p) => {
+        const sc = Math.max(0.15, 1 - p * 0.8);
+        streak.scale.set(sc, sc, 1.0 + p * 0.4);
+        mat.opacity = Math.max(0, 0.94 * (1 - p));
       });
     }
   }
