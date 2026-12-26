@@ -2031,12 +2031,9 @@ export function bootGame(hooks = {}) {
     let envSlateDrones = [];
     let envForestLeaves = [];
     let envForestBirds = [];
-    let envForestRipples = [];
-    let envWaterwheelScoops = [];
-    let envWaterwheelDrops = [];
-    let envWaterwheelSplash = [];
+    let envWaterShaderMats = [];
+    let envWaterwheelSpray = [];
     let envSunsetPlumes = [];
-    let envSunsetWaves = [];
     let envOfficePapers = [];
     let envCitySpotlights = [];
     let envCityFlyingCars = [];
@@ -2075,12 +2072,9 @@ export function bootGame(hooks = {}) {
       envSlateDrones = [];
       envForestLeaves = [];
       envForestBirds = [];
-      envForestRipples = [];
-      envWaterwheelScoops = [];
-      envWaterwheelDrops = [];
-      envWaterwheelSplash = [];
+      envWaterShaderMats = [];
+      envWaterwheelSpray = [];
       envSunsetPlumes = [];
-      envSunsetWaves = [];
       envOfficePapers = [];
       envCitySpotlights = [];
       envCityFlyingCars = [];
@@ -2307,21 +2301,65 @@ export function bootGame(hooks = {}) {
         envSlateOrbs.push({ mesh: shard, spd: 0, baseY: 0.35, phase: (i + 8) * 0.85 });
       });
 
-      // 3 Expanding Circuit-Wave Sweep Rings RIGHT on the visible outer server deck around the arena rim
-      for (let i = 0; i < 3; i++) {
-        const wMat = new THREE.MeshBasicMaterial({
-          color: i % 2 === 0 ? 0x22D3EE : 0xFF5733,
-          transparent: true,
-          opacity: 0.72,
-          side: THREE.DoubleSide
-        });
-        const wRing = new THREE.Mesh(new THREE.RingGeometry(0.90, 1.0, 8), wMat);
-        wRing.rotation.x = -Math.PI / 2;
-        wRing.rotation.z = Math.PI / 8;
-        wRing.position.y = -2.26;
-        envGroup.add(wRing);
-        envSlateWaves.push({ mesh: wRing, mat: wMat, phase: i / 3 });
-      }
+      // Bounded Cyan/Coral Octagonal Circuit Pulses clipped STRICTLY inside the rotated square pit cutout!
+      const pitSpan = R * 2.0 - 0.35;
+      const slateWaveMat = new THREE.ShaderMaterial({
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        uniforms: {
+          uTime: { value: 0 },
+          uPulse: { value: 0.72 }
+        },
+        vertexShader: `
+          varying vec2 vUv;
+          void main() {
+            vUv = uv;
+            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          }
+        `,
+        fragmentShader: `
+          uniform float uTime;
+          uniform float uPulse;
+          varying vec2 vUv;
+          float octDist(vec2 p) {
+            vec2 a = abs(p);
+            return max(max(a.x, a.y), (a.x + a.y) * 0.70710678);
+          }
+          void main() {
+            vec2 p = (vUv - 0.5) * 2.0;
+            // Strict square-pit clip mask so waves NEVER bleed past the pit wall
+            float boxMask = smoothstep(0.99, 0.85, max(abs(p.x), abs(p.y)));
+            // Unrotate 45 deg so octagonal pulses align with the floating arena octagon
+            float c = 0.70710678;
+            vec2 q = vec2(p.x * c - p.y * c, p.x * c + p.y * c);
+            float d = octDist(q);
+            // Keep strictly outside the central arena core shadow too
+            float innerFade = smoothstep(0.32, 0.48, d);
+            float t1 = fract(uTime * (0.28 + uPulse * 0.12));
+            float t2 = fract(t1 + 0.333);
+            float t3 = fract(t1 + 0.666);
+            float w1 = exp(-pow((d - (0.36 + t1 * 0.78)) / 0.048, 2.0)) * sin(t1 * 3.14159);
+            float w2 = exp(-pow((d - (0.36 + t2 * 0.78)) / 0.048, 2.0)) * sin(t2 * 3.14159);
+            float w3 = exp(-pow((d - (0.36 + t3 * 0.78)) / 0.048, 2.0)) * sin(t3 * 3.14159);
+            vec3 cyan = vec3(0.133, 0.827, 0.933);
+            vec3 coral = vec3(1.0, 0.341, 0.200);
+            vec3 col = cyan * (w1 + w3 * 0.85) + coral * (w2 * 1.15);
+            // Subtle recessed pit grid shimmer
+            vec2 g = abs(fract(p * 7.0 - 0.5) - 0.5) / 0.08;
+            float grid = clamp(1.0 - min(g.x, g.y), 0.0, 1.0) * 0.14;
+            col += cyan * grid * (0.5 + 0.5 * sin(uTime * 1.8 - d * 6.0));
+            float alpha = clamp((w1 + w2 + w3) * (0.72 + min(0.25, (uPulse - 0.65) * 0.2)) + grid * 0.45, 0.0, 0.92) * boxMask * innerFade;
+            if (alpha < 0.01) discard;
+            gl_FragColor = vec4(col, alpha);
+          }
+        `
+      });
+      const slateWavePlane = new THREE.Mesh(new THREE.PlaneGeometry(pitSpan, pitSpan), slateWaveMat);
+      slateWavePlane.rotation.x = -Math.PI / 2;
+      slateWavePlane.position.y = -7.95;
+      pitGrp.add(slateWavePlane);
+      envSlateWaves.push({ mat: slateWaveMat });
 
       // 4 Larger Orbiting Energy Arc Pylons/Drones circling visibly above the server deck
       for (let i = 0; i < 4; i++) {
@@ -2535,12 +2573,12 @@ export function bootGame(hooks = {}) {
       }
       envGroup.add(wfGrp);
 
-      // Spoked Wooden Waterwheel PHYSICALLY SUBMERGED in the y=-3.8 river, carrying & pouring water voxels!
+      // Spoked Wooden Waterwheel seated cleanly in open water with REALISTIC SHADER-DRIVEN flowing water!
       const wwMount = new THREE.Group();
-      wwMount.position.set(wwx, -1.78, wwz);
-      const pierBase = addOutline(new THREE.Mesh(new THREE.BoxGeometry(2.6, 4.0, 2.8), rockMat));
-      pierBase.position.set(-2.7, -1.1, 0);
-      const axle = addOutline(new THREE.Mesh(new THREE.BoxGeometry(3.5, 0.75, 0.75), woodBeamMat));
+      wwMount.position.set(wwx + 0.55, -1.68, wwz);
+      const pierBase = addOutline(new THREE.Mesh(new THREE.BoxGeometry(2.4, 4.0, 2.7), rockMat));
+      pierBase.position.set(-2.55, -1.1, 0);
+      const axle = addOutline(new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.72, 0.72), woodBeamMat));
       const wwGrp = new THREE.Group();
       [-0.65, 0.65].forEach((ox) => {
         const ring = addOutline(new THREE.Mesh(new THREE.TorusGeometry(2.7, 0.24, 6, 8), woodBeamMat), true);
@@ -2554,59 +2592,239 @@ export function bootGame(hooks = {}) {
         spoke.rotation.x = ang;
         wwGrp.add(spoke);
       }
-      const scoopWaterMat = new THREE.MeshStandardMaterial({
-        color: 0x7DD3FC,
-        emissive: 0x38BDF8,
-        emissiveIntensity: 0.28,
-        roughness: 0.18,
-        transparent: true,
-        opacity: 0.90,
-        flatShading: true
-      });
       for (let p = 0; p < 8; p++) {
         const ang = (p / 8) * Math.PI * 2;
         const pad = addOutline(new THREE.Mesh(new THREE.BoxGeometry(1.65, 0.26, 0.85), woodBeamMat), true);
         pad.position.set(0, Math.sin(ang) * 2.95, Math.cos(ang) * 2.95);
         pad.rotation.x = ang;
         wwGrp.add(pad);
-
-        // Carried water scoop sitting directly on each paddle blade (scales up on ascent, pours off past apex)
-        const scoop = new THREE.Mesh(new THREE.BoxGeometry(1.38, 0.42, 0.62), scoopWaterMat);
-        scoop.position.set(0, 0.28, 0.12);
-        pad.add(scoop);
-        envWaterwheelScoops.push({ mesh: scoop, paddleAngle: ang });
-      }
-      // 14 animated pouring water-drop voxels detaching past the top/back apex and falling under gravity into the river
-      const wwDropMat = new THREE.MeshBasicMaterial({ color: 0xBAE6FD, transparent: true, opacity: 0.92 });
-      const wwFoamMat = new THREE.MeshBasicMaterial({ color: 0xFFFFFF, transparent: true, opacity: 0.88 });
-      for (let d = 0; d < 14; d++) {
-        const dm = new THREE.Mesh(
-          new THREE.BoxGeometry(0.38 + (d % 3) * 0.10, 0.48 + (d % 2) * 0.16, 0.34),
-          d % 3 === 0 ? wwFoamMat : wwDropMat
-        );
-        wwMount.add(dm);
-        envWaterwheelDrops.push({
-          mesh: dm,
-          xOff: ((d % 3) - 1) * 0.44,
-          phase: d / 14,
-          spd: 0.88 + (d % 4) * 0.14
-        });
-      }
-      // 8 bobbing splash & mist cubes right where the paddles churn the river surface (local y ≈ -2.02 -> world y ≈ -3.80)
-      for (let sp = 0; sp < 8; sp++) {
-        const sm = new THREE.Mesh(
-          new THREE.BoxGeometry(0.55 + (sp % 2) * 0.25, 0.36 + (sp % 3) * 0.14, 0.52),
-          sp % 2 === 0 ? wwFoamMat : wwDropMat
-        );
-        const sideZ = sp < 4 ? -2.25 : 2.25;
-        sm.position.set(((sp % 4) - 1.5) * 0.52, -1.96, sideZ);
-        wwMount.add(sm);
-        envWaterwheelSplash.push({ mesh: sm, baseX: sm.position.x, baseZ: sideZ, phase: sp * 0.78 });
       }
       wwMount.add(pierBase, axle, wwGrp);
+
+      // 1) Continuous Curved Pouring Water Curtain (parabolic spill sheet with FBM scrolling filaments + alpha dissolve)
+      const curtainGeo = new THREE.PlaneGeometry(1.42, 3.6, 12, 24);
+      const cPos = curtainGeo.attributes.position;
+      for (let vi = 0; vi < cPos.count; vi++) {
+        const vx = cPos.getX(vi);
+        const vy = cPos.getY(vi);
+        const vNorm = 1.0 - (vy + 1.8) / 3.6; // 0 = top detachment, 1 = river entry
+        const curveY = 2.15 - vNorm * 4.23; // local y=2.15 down to local y=-2.08 (world y=-3.76)
+        const curveZ = -1.62 - vNorm * 1.15 - vNorm * vNorm * 0.42;
+        const archX = vx * (0.94 + vNorm * 0.24);
+        cPos.setXYZ(vi, archX, curveY, curveZ + (vx * vx) * 0.08);
+      }
+      curtainGeo.computeVertexNormals();
+      const waterCurtainMat = new THREE.ShaderMaterial({
+        transparent: true,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+        uniforms: { uTime: { value: 0 } },
+        vertexShader: `
+          varying vec2 vUv;
+          varying vec3 vNorm;
+          varying vec3 vViewPos;
+          void main() {
+            vUv = uv;
+            vNorm = normalize(normalMatrix * normal);
+            vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+            vViewPos = -mvPos.xyz;
+            gl_Position = projectionMatrix * mvPos;
+          }
+        `,
+        fragmentShader: `
+          uniform float uTime;
+          varying vec2 vUv;
+          varying vec3 vNorm;
+          varying vec3 vViewPos;
+          float hash21(vec2 p) {
+            p = fract(p * vec2(123.34, 456.21));
+            p += dot(p, p + 45.32);
+            return fract(p.x * p.y);
+          }
+          float noise(vec2 p) {
+            vec2 i = floor(p);
+            vec2 f = fract(p);
+            f = f * f * (3.0 - 2.0 * f);
+            return mix(
+              mix(hash21(i), hash21(i + vec2(1.0, 0.0)), f.x),
+              mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), f.x),
+              f.y
+            );
+          }
+          float fbm(vec2 p) {
+            float v = 0.0;
+            v += 0.52 * noise(p);
+            v += 0.30 * noise(p * 2.1 + vec2(1.7, 3.1));
+            v += 0.18 * noise(p * 4.3 + vec2(4.2, 1.3));
+            return v;
+          }
+          void main() {
+            float u = vUv.x;
+            float v = 1.0 - vUv.y; // 0=top, 1=bottom
+            float flowA = fbm(vec2(u * 5.2, v * 4.2 - uTime * 3.4));
+            float flowB = fbm(vec2(u * 8.5 + 2.3, v * 6.5 - uTime * 4.9));
+            float streaks = smoothstep(0.32, 0.80, flowA * 0.62 + flowB * 0.48);
+            float edgeFade = smoothstep(0.0, 0.18, u) * smoothstep(1.0, 0.82, u);
+            float topFade = smoothstep(0.0, 0.16, v);
+            float botDissolve = smoothstep(1.0, 0.72, v + (flowB - 0.5) * 0.25);
+            float fresnel = pow(1.0 - abs(dot(normalize(vNorm), normalize(vViewPos))), 2.2);
+            vec3 deepAqua = vec3(0.09, 0.56, 0.72);
+            vec3 brightAqua = vec3(0.45, 0.88, 0.96);
+            vec3 foam = vec3(0.95, 0.99, 1.0);
+            vec3 col = mix(deepAqua, brightAqua, streaks * 0.85 + fresnel * 0.3);
+            col = mix(col, foam, smoothstep(0.58, 0.90, streaks + (v * 0.32) + fresnel * 0.25));
+            float alpha = (0.38 + streaks * 0.46 + fresnel * 0.2) * edgeFade * topFade * botDissolve;
+            if (alpha < 0.02) discard;
+            gl_FragColor = vec4(col, alpha);
+          }
+        `
+      });
+      const curtainMesh = new THREE.Mesh(curtainGeo, waterCurtainMat);
+      wwMount.add(curtainMesh);
+      envWaterShaderMats.push(waterCurtainMat);
+
+      // Subtle ascending wet-film arc clinging along the rising paddles
+      const filmGeo = new THREE.PlaneGeometry(1.32, 2.8, 10, 16);
+      const fPos = filmGeo.attributes.position;
+      for (let vi = 0; vi < fPos.count; vi++) {
+        const vx = fPos.getX(vi);
+        const vy = fPos.getY(vi);
+        const vn = (vy + 1.4) / 2.8;
+        const ang = -0.35 + vn * 1.95;
+        fPos.setXYZ(vi, vx, Math.sin(ang) * 2.98, Math.cos(ang) * 2.98);
+      }
+      filmGeo.computeVertexNormals();
+      const wetFilmMesh = new THREE.Mesh(filmGeo, waterCurtainMat);
+      wwMount.add(wetFilmMesh);
+
+      // 2) Fine Soft-Alpha Spray Droplets & Rising Mist (THREE.Points with radial Gaussian shader)
+      const sprayCount = 56;
+      const sprayPos = new Float32Array(sprayCount * 3);
+      const spraySeeds = [];
+      const spRng = createPRNG(314);
+      for (let si = 0; si < sprayCount; si++) {
+        const isMist = si >= 34;
+        spraySeeds.push({
+          isMist,
+          x0: (spRng() - 0.5) * 1.65,
+          y0: isMist ? -1.95 : (spRng() < 0.45 ? 1.85 : -1.85),
+          z0: isMist ? (spRng() < 0.5 ? -2.35 : 2.15) : (spRng() < 0.45 ? -1.85 : (spRng() < 0.5 ? -2.25 : 2.05)),
+          vx: (spRng() - 0.5) * (isMist ? 0.55 : 1.05),
+          vy: isMist ? (0.45 + spRng() * 0.75) : (1.2 + spRng() * 2.2),
+          vz: isMist ? (spRng() - 0.5) * 0.55 : ((spRng() < 0.5 ? -1 : 1) * (0.3 + spRng() * 0.9)),
+          phase: spRng(),
+          spd: isMist ? (0.35 + spRng() * 0.25) : (0.75 + spRng() * 0.55)
+        });
+      }
+      const sprayGeo = new THREE.BufferGeometry();
+      sprayGeo.setAttribute('position', new THREE.BufferAttribute(sprayPos, 3));
+      const sprayMat = new THREE.ShaderMaterial({
+        transparent: true,
+        depthWrite: false,
+        uniforms: { uSize: { value: 18.0 } },
+        vertexShader: `
+          uniform float uSize;
+          void main() {
+            vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+            gl_PointSize = clamp(uSize * (28.0 / max(1.0, -mvPos.z)), 4.0, 22.0);
+            gl_Position = projectionMatrix * mvPos;
+          }
+        `,
+        fragmentShader: `
+          void main() {
+            float d = length(gl_PointCoord - vec2(0.5));
+            float soft = smoothstep(0.5, 0.08, d);
+            if (soft < 0.02) discard;
+            gl_FragColor = vec4(0.88, 0.97, 1.0, soft * 0.58);
+          }
+        `
+      });
+      const sprayPoints = new THREE.Points(sprayGeo, sprayMat);
+      wwMount.add(sprayPoints);
+      envWaterwheelSpray.push({ geo: sprayGeo, pos: sprayPos, seeds: spraySeeds });
+
       wwMount.rotation.y = -0.35;
       envGroup.add(wwMount);
       envWaterwheels.push({ mesh: wwGrp, spd: 1.05 });
+
+      // 3) Realistic River Churn, Caustics, Fresnel & Soft Circular Ripple Surface Disc (zero hard hexagon edges!)
+      const riverChurnMat = new THREE.ShaderMaterial({
+        transparent: true,
+        depthWrite: false,
+        polygonOffset: true,
+        polygonOffsetFactor: -2,
+        uniforms: { uTime: { value: 0 } },
+        vertexShader: `
+          varying vec2 vUv;
+          void main() {
+            vUv = uv;
+            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          }
+        `,
+        fragmentShader: `
+          uniform float uTime;
+          varying vec2 vUv;
+          float hash21(vec2 p) {
+            p = fract(p * vec2(127.1, 311.7));
+            p += dot(p, p + 34.5);
+            return fract(p.x * p.y);
+          }
+          float noise(vec2 p) {
+            vec2 i = floor(p);
+            vec2 f = fract(p);
+            f = f * f * (3.0 - 2.0 * f);
+            return mix(
+              mix(hash21(i), hash21(i + vec2(1.0, 0.0)), f.x),
+              mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), f.x),
+              f.y
+            );
+          }
+          float fbm(vec2 p) {
+            float v = 0.0;
+            v += 0.50 * noise(p);
+            v += 0.30 * noise(p * 2.0 + vec2(3.1, 1.7));
+            v += 0.20 * noise(p * 4.0 - vec2(1.2, 2.8));
+            return v;
+          }
+          void main() {
+            vec2 p = (vUv - 0.5) * 2.0;
+            float dist = length(p);
+            // Smooth radial dissolve so water disc blends seamlessly into river without clipping banks/piers
+            float radialMask = smoothstep(0.98, 0.28, dist);
+            if (radialMask < 0.01) discard;
+            // Dual-layer scrolling FBM flow + analytical normal perturbation
+            vec2 flow1 = p * 3.8 + vec2(uTime * 0.45, uTime * 0.85);
+            vec2 flow2 = p * 5.2 - vec2(uTime * 0.35, -uTime * 0.62);
+            float n1 = fbm(flow1);
+            float n2 = fbm(flow2);
+            float h = n1 * 0.6 + n2 * 0.4;
+            float hx = fbm(flow1 + vec2(0.06, 0.0)) - n1;
+            float hy = fbm(flow2 + vec2(0.0, 0.06)) - n2;
+            vec3 nrm = normalize(vec3(-hx * 2.6, 1.0, -hy * 2.6));
+            float fresnel = pow(1.0 - max(0.0, nrm.y), 2.0);
+            // Soft animated Voronoi-like interference caustics
+            float caustics = pow(smoothstep(0.45, 0.92, sin((p.x * 11.0 + n1 * 4.2)) * sin((p.y * 11.0 + n2 * 4.2)) * 0.5 + 0.5), 1.6);
+            // Soft organic circular ripples radiating from paddle entry/exit line (no hard octagon edges!)
+            float rWave1 = sin((dist * 16.0 - uTime * 4.2) + n1 * 2.4);
+            float rWave2 = sin((length(p - vec2(0.0, -0.45)) * 18.0 - uTime * 5.1) + n2 * 2.0);
+            float ripples = smoothstep(0.55, 0.95, max(rWave1, rWave2)) * smoothstep(0.92, 0.16, dist);
+            float churnFoam = smoothstep(0.48, 0.88, h + ripples * 0.55) * smoothstep(0.86, 0.08, dist);
+            // Depth-based color absorption / subsurface scattering (luminous aqua near churn -> deep teal outside)
+            vec3 deepTeal = vec3(0.11, 0.46, 0.56);
+            vec3 sssAqua = vec3(0.32, 0.82, 0.90);
+            vec3 foamCol = vec3(0.94, 0.99, 1.0);
+            vec3 col = mix(deepTeal, sssAqua, clamp(smoothstep(0.85, 0.05, dist) * 0.72 + caustics * 0.42 + fresnel * 0.5, 0.0, 1.0));
+            col = mix(col, foamCol, clamp(churnFoam * 0.78 + ripples * 0.42, 0.0, 0.92));
+            float alpha = (0.28 + caustics * 0.24 + ripples * 0.34 + churnFoam * 0.42 + fresnel * 0.22) * radialMask;
+            gl_FragColor = vec4(col, clamp(alpha, 0.0, 0.88));
+          }
+        `
+      });
+      const riverChurnDisc = new THREE.Mesh(new THREE.CircleGeometry(4.25, 48), riverChurnMat);
+      riverChurnDisc.rotation.x = -Math.PI / 2;
+      riverChurnDisc.position.set(wwx + 0.55, -3.72, wwz);
+      envGroup.add(riverChurnDisc);
+      envWaterShaderMats.push(riverChurnMat);
 
       // 3 Crisp Mossy Cobblestone Stepping-Stone Slabs cleanly spaced outside stone parapet on ALL levels 1..5
       const stepMossMat = new THREE.MeshStandardMaterial({ color: 0x5B8F29, map: getVoxelTex(0x5B8F29, 'grass'), roughness: 0.88 });
@@ -2643,25 +2861,6 @@ export function bootGame(hooks = {}) {
         fm.position.set(fx, fy, fz);
         envGroup.add(fm);
         envFireflies.push({ mesh: fm, mat: fMat, baseX: fx, baseY: fy, baseZ: fz, phase: ffRng() * Math.PI * 2 });
-      }
-
-      // Waterwheel Entry/Exit Expanding Foam Ripple Rings + Water Caustics Shimmer right at the submerged contact line
-      for (let i = 0; i < 4; i++) {
-        const rMat = new THREE.MeshBasicMaterial({ color: i % 2 === 0 ? 0xFFFFFF : 0xBAE6FD, transparent: true, opacity: 0.78, side: THREE.DoubleSide });
-        const rm = new THREE.Mesh(new THREE.RingGeometry(0.75, 1.08, 12), rMat);
-        rm.rotation.x = -Math.PI / 2;
-        rm.position.set(wwx + (i % 2 === 0 ? 0.55 : -0.35), -3.62, wwz + (i < 2 ? 1.85 : -1.55));
-        envGroup.add(rm);
-        envForestRipples.push({ mesh: rm, mat: rMat, phase: i * 0.25 });
-      }
-      // Subtle translucent water-caustic shimmer patches around the submerged paddles
-      for (let c = 0; c < 2; c++) {
-        const cMat = new THREE.MeshBasicMaterial({ color: 0xE0F2FE, transparent: true, opacity: 0.28, blending: THREE.AdditiveBlending, depthWrite: false });
-        const cm = new THREE.Mesh(new THREE.RingGeometry(1.4, 2.5, 8), cMat);
-        cm.rotation.x = -Math.PI / 2;
-        cm.position.set(wwx + (c === 0 ? 0.4 : -0.4), -3.64, wwz + (c === 0 ? 1.4 : -1.0));
-        envGroup.add(cm);
-        envForestRipples.push({ mesh: cm, mat: cMat, phase: 0.15 + c * 0.5 });
       }
 
       // Drifting Forest Leaves
@@ -2943,22 +3142,6 @@ export function bootGame(hooks = {}) {
         }
       });
 
-      // 3 Expanding Glowing Molten Lava Wave Rings pulsing on the river surface
-      for (let i = 0; i < 3; i++) {
-        const lMat = new THREE.MeshBasicMaterial({
-          color: i % 2 === 0 ? 0xFACC15 : 0xFF5733,
-          transparent: true,
-          opacity: 0.68,
-          side: THREE.DoubleSide
-        });
-        const lRing = new THREE.Mesh(new THREE.RingGeometry(0.92, 1.0, 8), lMat);
-        lRing.rotation.x = -Math.PI / 2;
-        lRing.rotation.z = Math.PI / 8;
-        lRing.position.y = -6.52;
-        envGroup.add(lRing);
-        envSunsetWaves.push({ mesh: lRing, mat: lMat, phase: i / 3 });
-      }
-
       // Denser Rising Lava Ember Streams
       const embGeo = new THREE.BoxGeometry(0.24, 0.24, 0.24);
       for (let i = 0; i < 20; i++) {
@@ -3226,11 +3409,10 @@ export function bootGame(hooks = {}) {
         envOfficePlants.push({ mesh: pg, phase: i * 1.9 });
       });
 
-      // 4 Larger Crisp White Origami Paper Planes Gliding Smoothly with Slipstream Trails
+      // 4 Clean White Origami Paper Planes Gliding Smoothly (zero tail sticks)
       const planeGeo = new THREE.ConeGeometry(0.92, 2.25, 3);
       planeGeo.rotateX(Math.PI / 2);
       const planeMat = new THREE.MeshBasicMaterial({ color: 0xFFFFFF });
-      const slipMat = new THREE.MeshBasicMaterial({ color: 0xE0F2FE, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false });
       [
         { rad: 14.8 + envPush * 0.6, baseY: 3.4, spd: 0.58, ang: 0.4, phase: 0 },
         { rad: 14.2 + envPush * 0.6, baseY: 4.5, spd: -0.52, ang: 2.5, phase: 2.1 },
@@ -3239,9 +3421,7 @@ export function bootGame(hooks = {}) {
       ].forEach((p) => {
         const pg = new THREE.Group();
         const pm = addOutline(new THREE.Mesh(planeGeo, planeMat), true);
-        const trail = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.06, 2.6), slipMat);
-        trail.position.z = -2.1;
-        pg.add(pm, trail);
+        pg.add(pm);
         envGroup.add(pg);
         envOfficePlanes.push({ mesh: pg, ...p });
       });
@@ -3455,19 +3635,9 @@ export function bootGame(hooks = {}) {
         cabin.position.y = 0.94;
         const hl = new THREE.Mesh(new THREE.BoxGeometry(spec.wid * 0.76, 0.16, 0.12), headMat);
         hl.position.set(0, 0.42, spec.len * 0.5 + 0.04);
-        const hlBeam = new THREE.Mesh(
-          new THREE.BoxGeometry(spec.wid * 0.70, 0.06, 2.1),
-          new THREE.MeshBasicMaterial({ color: 0xFEF08A, transparent: true, opacity: 0.24, blending: THREE.AdditiveBlending, depthWrite: false })
-        );
-        hlBeam.position.set(0, 0.14, spec.len * 0.5 + 1.05);
         const tl = new THREE.Mesh(new THREE.BoxGeometry(spec.wid * 0.72, 0.16, 0.12), tailMat);
         tl.position.set(0, 0.42, -spec.len * 0.5 - 0.04);
-        const tlStreak = new THREE.Mesh(
-          new THREE.BoxGeometry(spec.wid * 0.62, 0.08, 1.85),
-          new THREE.MeshBasicMaterial({ color: 0xF43F5E, transparent: true, opacity: 0.34, blending: THREE.AdditiveBlending, depthWrite: false })
-        );
-        tlStreak.position.set(0, 0.40, -spec.len * 0.5 - 0.96);
-        cg.add(body, cabin, hl, hlBeam, tl, tlStreak);
+        cg.add(body, cabin, hl, tl);
         if (spec.lane === 'L1') {
           cg.position.set(-sideRoadX + 1.1, -7.45, spec.pos);
           cg.rotation.y = 0;
@@ -3491,11 +3661,11 @@ export function bootGame(hooks = {}) {
         envCityCars.push({ mesh: cg, ...spec });
       });
 
-      // 2 Sweeping Rooftop Spotlight Cones angled cleanly across the skyline
+      // 2 Sweeping Rooftop Spotlight Cones framed cleanly behind the arena
       [[-19.5, -15.5, 0x22D3EE], [19.5, -15.5, 0xF472B6]].forEach(([sx0, sz0, col], i) => {
         const pivot = new THREE.Group();
         pivot.position.set(sx0 - (sx0 > 0 ? -envPush * 0.55 : envPush * 0.55), 3.6, sz0 - envPush * 0.45);
-        const beamMat = new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.22, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending });
+        const beamMat = new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.16, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending });
         const beam = new THREE.Mesh(new THREE.ConeGeometry(3.2, 18.0, 8, 1, true), beamMat);
         beam.position.y = 9.0;
         beam.rotation.z = Math.PI;
@@ -3504,16 +3674,14 @@ export function bootGame(hooks = {}) {
         envCitySpotlights.push({ mesh: pivot, phase: i * 2.1 });
       });
 
-      // 8 Tiny Stylized Voxel Flying Cars (4 orbiting sky-lanes + 4 straight flyby lanes with glowing canopies, hover pods, dual thrusters & neon light ribbons)
+      // 6 Tiny Stylized Voxel Flying Cars routed strictly through open avenue airspace BELOW monorails (y=-4.5 & -3.45) and BETWEEN skyscrapers!
       const flyingPalette = [
         { body: 0x22D3EE, trail: 0x38BDF8 },
         { body: 0xF472B6, trail: 0xE879F9 },
         { body: 0xFACC15, trail: 0xF97316 },
         { body: 0xA78BFA, trail: 0x38BDF8 },
         { body: 0x38BDF8, trail: 0x22D3EE },
-        { body: 0xFB7185, trail: 0xF43F5E },
-        { body: 0x4ADE80, trail: 0x22D3EE },
-        { body: 0xF472B6, trail: 0xFACC15 }
+        { body: 0xFB7185, trail: 0xF43F5E }
       ];
       const fcCanopyMat = new THREE.MeshBasicMaterial({ color: 0xE0F2FE });
       const fcPodMat = new THREE.MeshStandardMaterial({ color: 0x0F172A, roughness: 0.4, metalness: 0.5 });
@@ -3527,71 +3695,56 @@ export function bootGame(hooks = {}) {
           roughness: 0.35,
           flatShading: true
         });
-        const chassis = addOutline(new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.34, 1.62), bodyMat), true);
-        const nose = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.22, 0.38), bodyMat);
-        nose.position.set(0, -0.04, 0.90);
-        const canopy = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.24, 0.78), fcCanopyMat);
-        canopy.position.set(0, 0.24, 0.08);
-        // Side hover fins / thruster pods
-        const podL = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.16, 0.92), fcPodMat);
-        podL.position.set(-0.54, -0.04, -0.10);
-        const podR = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.16, 0.92), fcPodMat);
-        podR.position.set(0.54, -0.04, -0.10);
-        // Front headlights + dual rear glowing thruster nozzles
-        const hL = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.10, 0.08), fcHeadMat);
-        hL.position.set(-0.22, 0.02, 1.09);
-        const hR = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.10, 0.08), fcHeadMat);
-        hR.position.set(0.22, 0.02, 1.09);
+        const chassis = addOutline(new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.26, 1.24), bodyMat), true);
+        const nose = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.18, 0.28), bodyMat);
+        nose.position.set(0, -0.03, 0.72);
+        const canopy = new THREE.Mesh(new THREE.BoxGeometry(0.50, 0.18, 0.60), fcCanopyMat);
+        canopy.position.set(0, 0.19, 0.06);
+        const podL = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.13, 0.70), fcPodMat);
+        podL.position.set(-0.42, -0.03, -0.08);
+        const podR = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.13, 0.70), fcPodMat);
+        podR.position.set(0.42, -0.03, -0.08);
+        const hL = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.08, 0.06), fcHeadMat);
+        hL.position.set(-0.18, 0.01, 0.86);
+        const hR = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.08, 0.06), fcHeadMat);
+        hR.position.set(0.18, 0.01, 0.86);
         const thrustMat = new THREE.MeshBasicMaterial({ color: spec.trail });
-        const tL = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.16, 0.14), thrustMat);
-        tL.position.set(-0.26, 0.0, -0.84);
-        const tR = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.16, 0.14), thrustMat);
-        tR.position.set(0.26, 0.0, -0.84);
-        // Twin additive neon light-ribbon exhaust trails
+        const tL = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.12, 0.10), thrustMat);
+        tL.position.set(-0.20, 0.0, -0.66);
+        const tR = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.12, 0.10), thrustMat);
+        tR.position.set(0.20, 0.0, -0.66);
         const ribbonMat = new THREE.MeshBasicMaterial({
           color: spec.trail,
           transparent: true,
-          opacity: 0.62,
+          opacity: 0.56,
           blending: THREE.AdditiveBlending,
           depthWrite: false
         });
-        const ribL = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.08, 2.55), ribbonMat);
-        ribL.position.set(-0.26, 0.0, -2.18);
-        const ribR = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.08, 2.55), ribbonMat);
-        ribR.position.set(0.26, 0.0, -2.18);
+        const ribL = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.06, 1.15), ribbonMat);
+        ribL.position.set(-0.20, 0.0, -1.26);
+        const ribR = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.06, 1.15), ribbonMat);
+        ribR.position.set(0.20, 0.0, -1.26);
         fc.add(chassis, nose, canopy, podL, podR, hL, hR, tL, tR, ribL, ribR);
         return fc;
       }
-      // 4 orbiting perimeter sky-lanes
-      for (let i = 0; i < 4; i++) {
-        const fc = buildTinyFlyingCar(flyingPalette[i]);
-        envGroup.add(fc);
-        envCityFlyingCars.push({
-          mode: 'orbit',
-          mesh: fc,
-          rad: 15.6 + envPush + (i % 2) * 3.8,
-          baseY: 2.0 + (i % 3) * 1.15,
-          spd: i % 2 === 0 ? 0.56 : -0.48,
-          ang: (i / 4) * Math.PI * 2,
-          phase: i * 1.6
-        });
-      }
-      // 4 straight high-speed flyby sky-lanes flanking the arena left/right/back
+      // Obstacle-free open-avenue corridors: above street cars (y=-7.45), strictly below monorail underside (y=-2.09)
       [
-        { axis: 'z', fixed: -(16.8 + envPush), y: 2.6, dir:  1, spd: 12.5, start: -24 },
-        { axis: 'z', fixed:  (16.8 + envPush), y: 3.4, dir: -1, spd: 13.8, start:  18 },
-        { axis: 'x', fixed: -(15.8 + envPush), y: 4.1, dir:  1, spd: 14.2, start: -14 },
-        { axis: 'x', fixed:  (17.8 + envPush), y: 2.1, dir: -1, spd: 11.6, start:  22 }
+        { axis: 'x', fixed: -sideRoadX + 1.25, y: -4.5,  dir:  1, spd: 8.8,  start: -16 },
+        { axis: 'x', fixed: -sideRoadX - 1.25, y: -3.45, dir: -1, spd: 10.2, start:   6 },
+        { axis: 'x', fixed:  sideRoadX - 1.25, y: -3.45, dir:  1, spd: 9.6,  start:  -8 },
+        { axis: 'x', fixed:  sideRoadX + 1.25, y: -4.5,  dir: -1, spd: 11.0, start:  14 },
+        { axis: 'z', fixed:  frontRoadZ - 1.25, y: -4.5, dir:  1, spd: 9.2,  start: -14 },
+        { axis: 'z', fixed:  frontRoadZ + 1.25, y: -3.45, dir: -1, spd: 10.6, start:  12 }
       ].forEach((lane, li) => {
-        const fc = buildTinyFlyingCar(flyingPalette[4 + li]);
+        const fc = buildTinyFlyingCar(flyingPalette[li]);
         envGroup.add(fc);
         envCityFlyingCars.push({
           mode: 'lane',
           mesh: fc,
           pos: lane.start,
-          bound: 28 + envPush,
+          bound: 26 + envPush,
           ...lane,
-          phase: li * 1.3
+          phase: li * 1.1
         });
       });
     }
@@ -11113,38 +11266,24 @@ export function bootGame(hooks = {}) {
       });
       envWaterwheels.forEach((ww) => {
         ww.mesh.rotation.x += ww.spd * rawDt;
-        const rotX = ww.mesh.rotation.x;
-        // Scooped water blobs ride up ascending paddles and vanish past apex to feed falling drops!
-        envWaterwheelScoops.forEach((sc) => {
-          const eff = rotX + sc.paddleAngle;
-          const sy = Math.sin(eff);
-          const sz = Math.cos(eff);
-          // Wheel turns with rotation.x increasing -> side with cos > 0 ascends from bottom toward apex
-          const onRise = sy > -0.30 && sz > -0.25;
-          if (onRise) {
-            const fill = Math.max(0, Math.min(1, (sy + 0.30) / 0.85)) * (sz > 0 ? 1.0 : Math.max(0, 1 + sz * 3.5));
-            sc.mesh.visible = fill > 0.12;
-            sc.mesh.scale.set(0.7 + fill * 0.45, 0.5 + fill * 0.85, 0.7 + fill * 0.45);
-          } else {
-            sc.mesh.visible = false;
-          }
+      });
+      envWaterShaderMats.forEach((m) => {
+        if (m.uniforms && m.uniforms.uTime) m.uniforms.uTime.value = t;
+      });
+      envWaterwheelSpray.forEach((spSys) => {
+        const posArr = spSys.pos;
+        spSys.seeds.forEach((sd, idx) => {
+          const p = (t * sd.spd + sd.phase) % 1.0;
+          const x = sd.x0 + sd.vx * p;
+          const y = sd.isMist
+            ? sd.y0 + sd.vy * p
+            : Math.max(-2.05, sd.y0 + sd.vy * p - 4.6 * p * p);
+          const z = sd.z0 + sd.vz * p;
+          posArr[idx * 3] = x;
+          posArr[idx * 3 + 1] = y;
+          posArr[idx * 3 + 2] = z;
         });
-        // Detached water blobs pour & fall under gravity straight back into the y = -3.8 river (local y ≈ -2.02)
-        envWaterwheelDrops.forEach((wd) => {
-          const p = (t * wd.spd + wd.phase) % 1.0;
-          const spillZ = -1.65 - p * 1.45;
-          const spillY = 2.45 - 4.75 * p * p;
-          wd.mesh.position.set(wd.xOff, Math.max(-2.05, spillY), spillZ);
-          const s = p > 0.88 ? Math.max(0.2, (1 - p) * 7.0) : (0.75 + p * 0.35);
-          wd.mesh.scale.set(s, s * 1.25, s);
-          wd.mesh.rotation.x = p * 3.2;
-        });
-        // Churning white/cyan splash & mist cubes right where paddles enter/exit water
-        envWaterwheelSplash.forEach((sp) => {
-          const bnc = Math.abs(Math.sin(t * 6.2 + sp.phase));
-          sp.mesh.position.set(sp.baseX + Math.sin(t * 2.5 + sp.phase) * 0.16, -2.0 + bnc * 0.62, sp.baseZ);
-          sp.mesh.scale.setScalar(0.65 + bnc * 0.55);
-        });
+        spSys.geo.attributes.position.needsUpdate = true;
       });
       envFireflies.forEach((ff) => {
         ff.mesh.position.x = ff.baseX + Math.sin(t * 1.1 + ff.phase) * 0.9;
@@ -11167,23 +11306,12 @@ export function bootGame(hooks = {}) {
         const surge = 1.0 + Math.min(0.28, (bossReactive - 0.65) * 0.18);
         m.mesh.scale.set((0.88 + pulse * 0.22) * surge, 1, (0.88 + pulse * 0.22) * surge);
       });
-      envSunsetWaves.forEach((lw) => {
-        const p = (t * (0.28 + bossReactive * 0.14) + lw.phase) % 1.0;
-        const rScale = 14.0 + p * 22.0;
-        lw.mesh.scale.set(rScale, rScale, 1);
-        lw.mat.opacity = Math.sin(p * Math.PI) * (0.48 + Math.min(0.32, (bossReactive - 0.65) * 0.25));
-      });
       envSunsetPlumes.forEach((pl) => {
         const cyc = (t * pl.spd + pl.phase) % 4.0;
         const p = cyc / 4.0;
         pl.mesh.position.set(pl.baseX + Math.sin(t * 0.7 + pl.phase) * 0.9, pl.baseY + p * 6.5, pl.baseZ + Math.cos(t * 0.5 + pl.phase) * 0.6);
         pl.mesh.scale.setScalar(0.85 + p * 1.45);
         pl.mat.opacity = Math.sin(p * Math.PI) * 0.42;
-      });
-      envForestRipples.forEach((rp) => {
-        const p = (t * 0.68 + rp.phase) % 1.0;
-        rp.mesh.scale.setScalar(0.75 + p * 4.2);
-        rp.mat.opacity = Math.max(0, (1 - p) * 0.68);
       });
       envForestLeaves.forEach((lf) => {
         const cyc = (t * lf.spd + lf.phase) % 3.6;
@@ -11222,10 +11350,10 @@ export function bootGame(hooks = {}) {
         }
       });
       envSlateWaves.forEach((w) => {
-        const p = (t * (0.34 + bossReactive * 0.14) + w.phase) % 1.0;
-        const rScale = 13.8 + p * 20.0;
-        w.mesh.scale.set(rScale, rScale, 1);
-        w.mat.opacity = Math.sin(p * Math.PI) * (0.62 + Math.min(0.28, (bossReactive - 0.65) * 0.22));
+        if (w.mat && w.mat.uniforms) {
+          w.mat.uniforms.uTime.value = t;
+          w.mat.uniforms.uPulse.value = bossReactive;
+        }
       });
       envSlateDrones.forEach((d) => {
         const a = d.ang + t * d.spd * (0.85 + bossReactive * 0.25);
@@ -11283,30 +11411,19 @@ export function bootGame(hooks = {}) {
         sl.mesh.rotation.x = 0.34 + Math.cos(t * 0.52 + sl.phase) * 0.26;
       });
       envCityFlyingCars.forEach((fc) => {
-        if (fc.mode === 'orbit') {
-          const a = fc.ang + t * fc.spd;
-          const nextA = a + (fc.spd >= 0 ? 0.08 : -0.08);
-          const x = Math.cos(a) * fc.rad, z = Math.sin(a) * fc.rad;
-          const nx = Math.cos(nextA) * fc.rad, nz = Math.sin(nextA) * fc.rad;
-          fc.mesh.position.set(x, fc.baseY + Math.sin(t * 2.2 + fc.phase) * 0.45, z);
-          fc.mesh.rotation.y = Math.atan2(nx - x, nz - z);
-          fc.mesh.rotation.z = fc.spd >= 0 ? -0.28 : 0.28;
-          fc.mesh.rotation.x = Math.sin(t * 1.8 + fc.phase) * 0.08;
+        fc.pos += fc.dir * fc.spd * rawDt;
+        if (fc.pos > fc.bound) fc.pos = -fc.bound;
+        if (fc.pos < -fc.bound) fc.pos = fc.bound;
+        const bob = fc.y + Math.sin(t * 2.4 + fc.phase) * 0.16;
+        if (fc.axis === 'z') {
+          fc.mesh.position.set(fc.pos, bob, fc.fixed);
+          fc.mesh.rotation.y = fc.dir > 0 ? Math.PI / 2 : -Math.PI / 2;
         } else {
-          fc.pos += fc.dir * fc.spd * rawDt;
-          if (fc.pos > fc.bound) fc.pos = -fc.bound;
-          if (fc.pos < -fc.bound) fc.pos = fc.bound;
-          const bob = fc.y + Math.sin(t * 2.6 + fc.phase) * 0.32;
-          if (fc.axis === 'z') {
-            fc.mesh.position.set(fc.pos, bob, fc.fixed);
-            fc.mesh.rotation.y = fc.dir > 0 ? Math.PI / 2 : -Math.PI / 2;
-          } else {
-            fc.mesh.position.set(fc.fixed, bob, fc.pos);
-            fc.mesh.rotation.y = fc.dir > 0 ? 0 : Math.PI;
-          }
-          fc.mesh.rotation.z = Math.sin(t * 2.1 + fc.phase) * 0.14;
-          fc.mesh.rotation.x = 0.04;
+          fc.mesh.position.set(fc.fixed, bob, fc.pos);
+          fc.mesh.rotation.y = fc.dir > 0 ? 0 : Math.PI;
         }
+        fc.mesh.rotation.z = Math.sin(t * 1.9 + fc.phase) * 0.08;
+        fc.mesh.rotation.x = 0.02;
       });
       envCitySpinners.forEach((sp) => {
         sp.mesh.rotation.y += sp.spd * rawDt;

@@ -419,12 +419,60 @@ export function buildBrawlWeaponModel(THREE, weaponId) {
     mk(0.18, 0.38, 0.20, 0x111827, 0, -0.18, 0.10); // grip
     muzzleLocal = new THREE.Vector3(0, 0.14, 1.42);
   } else if (weaponId === 'knockback_pistol') {
-    // Blocky gold-and-slate kinetic pistol with cyan glowing barrel
-    mk(0.22, 0.26, 0.86, 0x1E293B, 0, 0.12, 0.38);
-    mk(0.25, 0.14, 0.72, 0xFACC15, 0, 0.24, 0.34, 0xCA8A04, 0.35);
-    mk(0.16, 0.16, 0.24, 0x22D3EE, 0, 0.12, 0.88, 0x06B6D4, 0.75);
-    mk(0.18, 0.36, 0.20, 0x111827, 0, -0.14, 0.08);
-    muzzleLocal = new THREE.Vector3(0, 0.12, 1.04);
+    // Stylized low-poly tactical kinetic blaster: angled grip, stepped receiver/slide, rail, core vents & muzzle brake
+    const mkPbr = (w, h, d, col, x, y, z, roughness, metalness, emissive = 0x000000, eInt = 0, rx = 0) => {
+      const m = new THREE.Mesh(
+        new THREE.BoxGeometry(w, h, d),
+        new THREE.MeshStandardMaterial({ color: col, roughness, metalness, emissive, emissiveIntensity: eInt, flatShading: true })
+      );
+      m.position.set(x, y, z);
+      if (rx) m.rotation.x = rx;
+      m.castShadow = true;
+      g.add(m);
+      return m;
+    };
+    // Angled ergonomic matte rubber grip + flared mag baseplate
+    mkPbr(0.145, 0.36, 0.19, 0x111827, 0, -0.14, 0.04, 0.90, 0.08, 0, 0, 0.24);
+    mkPbr(0.17, 0.055, 0.22, 0x334155, 0, -0.32, 0.00, 0.48, 0.45, 0, 0, 0.24);
+    // Trigger guard frame + trigger blade
+    mkPbr(0.055, 0.04, 0.22, 0x1E293B, 0, -0.07, 0.24, 0.45, 0.50);
+    mkPbr(0.055, 0.12, 0.045, 0x1E293B, 0, -0.01, 0.34, 0.45, 0.50);
+    mkPbr(0.04, 0.09, 0.04, 0xFACC15, 0, 0.01, 0.21, 0.35, 0.55, 0xCA8A04, 0.22, 0.22);
+    // Stepped gunmetal lower receiver + under-barrel tactical rail + recoil lug
+    mkPbr(0.19, 0.12, 0.72, 0x1E293B, 0, 0.08, 0.36, 0.42, 0.55);
+    mkPbr(0.13, 0.055, 0.44, 0x0F172A, 0, 0.00, 0.56, 0.52, 0.48);
+    mkPbr(0.16, 0.04, 0.08, 0xFACC15, 0, -0.01, 0.68, 0.35, 0.50, 0xCA8A04, 0.28);
+    // Chamfered brushed-slate upper receiver slide + rear tapered tail
+    mkPbr(0.21, 0.16, 0.84, 0x334155, 0, 0.20, 0.38, 0.36, 0.50);
+    mkPbr(0.16, 0.055, 0.74, 0x475569, 0, 0.29, 0.38, 0.32, 0.58);
+    // Gold bevel accent side plates + rear serration ribs
+    mkPbr(0.23, 0.048, 0.56, 0xFACC15, 0, 0.22, 0.44, 0.30, 0.55, 0xCA8A04, 0.38);
+    [0.02, 0.08, 0.14].forEach((sz) => {
+      mkPbr(0.225, 0.11, 0.028, 0x0F172A, 0, 0.20, sz, 0.6, 0.35);
+    });
+    // Glowing cyan/amber kinetic energy core vents along both sides + power cell cylinder
+    mkPbr(0.235, 0.042, 0.32, 0x22D3EE, 0, 0.15, 0.52, 0.2, 0.2, 0x06B6D4, 0.88);
+    const cell = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.068, 0.068, 0.24, 8),
+      new THREE.MeshBasicMaterial({ color: 0x38BDF8 })
+    );
+    cell.rotation.x = Math.PI / 2;
+    cell.position.set(0, 0.16, 0.28);
+    g.add(cell);
+    // Raised rear iron sight notch + glowing front sight bead
+    mkPbr(0.055, 0.065, 0.08, 0x1E293B, -0.055, 0.33, 0.04, 0.4, 0.5);
+    mkPbr(0.055, 0.065, 0.08, 0x1E293B, 0.055, 0.33, 0.04, 0.4, 0.5);
+    mkPbr(0.045, 0.075, 0.065, 0xFEF08A, 0, 0.33, 0.74, 0.2, 0.1, 0xFACC15, 0.92);
+    // Stepped vented muzzle brake + glowing cyan-gold emitter ring
+    mkPbr(0.18, 0.16, 0.20, 0x1E293B, 0, 0.16, 0.88, 0.38, 0.62);
+    mkPbr(0.195, 0.05, 0.05, 0x0F172A, 0, 0.16, 0.86, 0.5, 0.5);
+    const muzzleRing = new THREE.Mesh(
+      new THREE.TorusGeometry(0.065, 0.02, 6, 10),
+      new THREE.MeshBasicMaterial({ color: 0x22D3EE })
+    );
+    muzzleRing.position.set(0, 0.16, 0.99);
+    g.add(muzzleRing);
+    muzzleLocal = new THREE.Vector3(0, 0.16, 1.08);
   } else if (weaponId === 'lasso_swap') {
     // Neon pink energy reel + glowing tether loop
     mk(0.26, 0.26, 0.62, 0x334155, 0, 0.12, 0.26);
