@@ -636,6 +636,13 @@ body.skills-screen-active #live-board {
   image-rendering: crisp-edges;
 }
 
+#ygg-hud {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  pointer-events: none;
+}
+
 .ygg-ui-root {
   position: relative;
   width: 1200px;
@@ -647,8 +654,8 @@ body.skills-screen-active #live-board {
 
 .ygg-ui-title {
   position: absolute;
-  left: 34px;
-  top: 26px;
+  left: 28px;
+  top: 22px;
   margin: 0;
   font-family: 'Bricolage Grotesque', 'IBM Plex Mono', sans-serif;
   font-size: 42px;
@@ -657,32 +664,40 @@ body.skills-screen-active #live-board {
   color: #eef3ff;
   text-shadow: 4px 4px 0 rgba(0, 0, 0, 0.72);
   letter-spacing: -0.02em;
+  pointer-events: none;
 }
 
-/* Matching Editorial Postcard LEAVE button */
+/* Main-page matching sharp editorial flat Leave button */
 .ygg-leave-btn {
   position: absolute;
   right: 26px;
-  top: 24px;
-  min-height: 44px;
-  padding: 0 20px;
-  background: var(--rc-bg);
-  color: var(--rc-ink);
-  border: 2.5px solid var(--rc-border);
-  border-radius: 0;
-  box-shadow: 4px 4px 0 var(--rc-shadow);
-  font-family: 'IBM Plex Mono', monospace;
-  font-size: 14px;
-  font-weight: 800;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
+  top: 22px;
+  pointer-events: auto;
+  min-height: 36px;
+  padding: 8px 16px;
+  background: rgba(24, 30, 48, 0.88);
+  color: #f1f5f9;
+  border: 1px solid rgba(148, 163, 184, 0.18);
+  border-radius: 3px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.24);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  font-family: 'Bricolage Grotesque', sans-serif;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  text-transform: none;
   cursor: pointer;
-  transition: transform 0.1s ease, background 0.15s ease, color 0.15s ease;
+  transition: transform 0.12s ease, border-color 0.14s ease, background 0.14s ease, color 0.14s ease;
 }
 .ygg-leave-btn:hover {
-  background: var(--rc-score-bg);
-  color: var(--rc-score-ink);
-  transform: translate(-1px, -1px);
+  background: rgba(34, 42, 66, 0.95);
+  color: #ffffff;
+  border-color: rgba(241, 237, 227, 0.5);
+  transform: translateY(-1px);
+}
+.ygg-leave-btn:active {
+  transform: scale(0.97);
 }
 
 .ygg-node-wrap {
@@ -737,7 +752,11 @@ body.skills-screen-active #live-board {
 .ygg-detail-card {
   position: absolute;
   right: 26px;
-  top: 162px;
+  top: 50%;
+  transform: translateY(-48%);
+  pointer-events: auto;
+  max-height: calc(100vh - 110px);
+  overflow-y: auto;
   width: 300px;
   box-sizing: border-box;
   padding: 20px;

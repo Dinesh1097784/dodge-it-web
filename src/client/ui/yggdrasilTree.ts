@@ -106,6 +106,7 @@ export class YggdrasilSkillTreeController {
   private stageEl: HTMLElement | null;
   private sceneEl: HTMLElement | null;
   private uiEl: HTMLElement | null;
+  private hudEl: HTMLElement | null;
 
   private callbacks: YggdrasilTreeCallbacks;
   private state: SkillLoadoutState = {
@@ -148,6 +149,7 @@ export class YggdrasilSkillTreeController {
     this.stageEl = document.getElementById('ygg-stage');
     this.sceneEl = document.getElementById('ygg-scene');
     this.uiEl = document.getElementById('ygg-ui');
+    this.hudEl = document.getElementById('ygg-hud');
 
     window.addEventListener('resize', this.boundResize);
   }
@@ -222,10 +224,14 @@ export class YggdrasilSkillTreeController {
     if (!this.wrapEl || !this.stageEl) return;
     const w = window.innerWidth;
     const h = window.innerHeight;
-    const k = Math.min(w / 1200, h / 760);
+    const k = Math.max(w / 1200, h / 760);
+    const scaledW = 1200 * k;
+    const scaledH = 760 * k;
+    const left = Math.min(0, Math.max(w - scaledW, (w - scaledW) * 0.35));
+    const top = Math.min(0, Math.max(h - scaledH, (h - scaledH) * 0.28));
     this.stageEl.style.transform = `scale(${k})`;
-    this.stageEl.style.left = `${(w - 1200 * k) / 2}px`;
-    this.stageEl.style.top = `${(h - 760 * k) / 2}px`;
+    this.stageEl.style.left = `${left}px`;
+    this.stageEl.style.top = `${top}px`;
   }
 
   private ensureRenderer(): void {
@@ -1138,42 +1144,48 @@ export class YggdrasilSkillTreeController {
         ? `SLOT ${selSlotIdx + 1}`
         : 'OWNED';
 
-    this.uiEl.innerHTML = `
-      <div class="ygg-ui-root">
-        <h1 class="ygg-ui-title">Skill tree</h1>
-        <button type="button" class="ygg-leave-btn" id="btn-ygg-close">LEAVE</button>
-        ${nodesHtml}
-        <div class="ygg-detail-card">
-          <div class="ygg-loadout-bar" aria-label="Equipped skill slots">${loadoutBarHtml}</div>
-          <div class="ygg-pc-head">
-            <h2 class="ygg-detail-title">${selDef.name}</h2>
-            <span class="ygg-pc-stamp">${stampLabel}</span>
-          </div>
-          <p class="ygg-detail-desc">${selDef.description}</p>
-          <div class="ygg-pc-stats">
-            <div class="ygg-pc-stat">
-              <div class="ygg-pc-stat-lbl">COOLDOWN</div>
-              <div class="ygg-pc-stat-val">${selDef.cooldownSec.toFixed(0)}s</div>
-            </div>
-            <div class="ygg-pc-stat">
-              <div class="ygg-pc-stat-lbl">WINDOW</div>
-              <div class="ygg-pc-stat-val">${selDef.primeWindowSec.toFixed(1)}s</div>
-            </div>
-          </div>
-          ${actionBlockHtml}
-          ${feedbackHtml}
+    this.uiEl.innerHTML = `<div class="ygg-ui-root">${nodesHtml}</div>`;
+
+    const hudHtml = `
+      <h1 class="ygg-ui-title">Skill tree</h1>
+      <button type="button" class="ygg-leave-btn" id="btn-ygg-close">Leave</button>
+      <div class="ygg-detail-card">
+        <div class="ygg-loadout-bar" aria-label="Equipped skill slots">${loadoutBarHtml}</div>
+        <div class="ygg-pc-head">
+          <h2 class="ygg-detail-title">${selDef.name}</h2>
+          <span class="ygg-pc-stamp">${stampLabel}</span>
         </div>
+        <p class="ygg-detail-desc">${selDef.description}</p>
+        <div class="ygg-pc-stats">
+          <div class="ygg-pc-stat">
+            <div class="ygg-pc-stat-lbl">COOLDOWN</div>
+            <div class="ygg-pc-stat-val">${selDef.cooldownSec.toFixed(0)}s</div>
+          </div>
+          <div class="ygg-pc-stat">
+            <div class="ygg-pc-stat-lbl">WINDOW</div>
+            <div class="ygg-pc-stat-val">${selDef.primeWindowSec.toFixed(1)}s</div>
+          </div>
+        </div>
+        ${actionBlockHtml}
+        ${feedbackHtml}
       </div>
     `;
 
-    this.uiEl.querySelector('#btn-ygg-close')?.addEventListener('click', () => this.close());
+    const hudTarget = this.hudEl ?? this.uiEl;
+    if (this.hudEl) {
+      this.hudEl.innerHTML = hudHtml;
+    } else {
+      this.uiEl.innerHTML = `<div class="ygg-ui-root">${nodesHtml}${hudHtml}</div>`;
+    }
+
     this.uiEl.querySelectorAll<HTMLButtonElement>('[data-ygg-pick]').forEach((btn) => {
       btn.addEventListener('click', () => {
         this.selectedSkill = btn.getAttribute('data-ygg-pick') as BrawlSkillId;
         this.renderUi();
       });
     });
-    this.uiEl.querySelectorAll<HTMLButtonElement>('[data-ygg-slot-pick]').forEach((btn) => {
+    hudTarget.querySelector('#btn-ygg-close')?.addEventListener('click', () => this.close());
+    hudTarget.querySelectorAll<HTMLButtonElement>('[data-ygg-slot-pick]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const pick = btn.getAttribute('data-ygg-slot-pick') as BrawlSkillId | '';
         if (!pick || !BRAWL_SKILLS[pick]) return;
@@ -1181,13 +1193,13 @@ export class YggdrasilSkillTreeController {
         this.renderUi();
       });
     });
-    this.uiEl.querySelector('#ygg-unlock-btn')?.addEventListener('click', () => {
+    hudTarget.querySelector('#ygg-unlock-btn')?.addEventListener('click', () => {
       void this.unlockSkill(this.selectedSkill);
     });
-    this.uiEl.querySelector('#ygg-equip-btn')?.addEventListener('click', () => {
+    hudTarget.querySelector('#ygg-equip-btn')?.addEventListener('click', () => {
       void this.equipSkill(this.selectedSkill);
     });
-    this.uiEl.querySelector('#ygg-unequip-btn')?.addEventListener('click', () => {
+    hudTarget.querySelector('#ygg-unequip-btn')?.addEventListener('click', () => {
       void this.unequipSkill(this.selectedSkill);
     });
   }
