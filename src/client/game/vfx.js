@@ -1256,11 +1256,11 @@ export function createStylizedVfx(THREE, scene) {
     }
 
     if (style === 'anchor_slam') {
-      // Heavyweight forged iron anchor plunge + 3 staggered octagonal seismic tremors + 8 erupting stone/iron spikes
-      spawnGroundCrack(x, z, radius * 1.08, 0xF59E0B, { clampRadius: clampR });
-      spawnDustPlume(x, z, radius * 0.92, 0x475569, false, { themed: false });
-      spawnSparks(x, 0.35, z, 0xF59E0B, 14, 5.2, 6.4, { themed: false });
-      spawnSparks(x, 0.35, z, 0x94A3B8, 12, 4.4, 5.6, { themed: false });
+      // Distinct forged iron-plate stamp + 8 compass fault-lines + 8 heaving tilted stone slabs (zero lookalike round blast)
+      spawnGroundCrack(x, z, radius * 1.05, 0xF59E0B, { clampRadius: clampR });
+      spawnDustPlume(x, z, radius * 0.85, 0x475569, false, { themed: false });
+      spawnSparks(x, 0.32, z, 0xF59E0B, 14, 4.8, 6.2, { themed: false });
+      spawnSparks(x, 0.32, z, 0x94A3B8, 12, 4.2, 5.2, { themed: false });
 
       const grp = new THREE.Group();
       grp.position.set(x, 0, z);
@@ -1292,12 +1292,10 @@ export function createStylizedVfx(THREE, scene) {
       const flukeR = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.50, 4), ironSteel);
       flukeR.position.set(0.88, 0.92, 0);
       flukeR.rotation.z = 0.35;
-      const chains = [];
       for (let c = 0; c < 3; c++) {
         const ch = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.34, 0.14), ironSteel);
         ch.position.y = 2.98 + c * 0.42;
         ch.rotation.y = (c % 2) * (Math.PI / 2);
-        chains.push(ch);
         anchorGrp.add(ch);
       }
       anchorGrp.add(shank, stock, shackle, crown, rune, armL, armR, flukeL, flukeR);
@@ -1305,53 +1303,78 @@ export function createStylizedVfx(THREE, scene) {
       anchorGrp.rotation.y = 0.35;
       grp.add(anchorGrp);
 
-      // 2) 3 Staggered Heavy Concentric Octagonal Seismic Tremor Waves
-      const tremors = [];
-      for (let k = 0; k < 3; k++) {
-        const tm = new THREE.MeshBasicMaterial({
-          color: k === 1 ? 0x334155 : 0xF59E0B,
+      // 2) Flat Stamped Octagonal Iron Shock-Plate (no expanding round ring look!)
+      const plateMat = new THREE.MeshStandardMaterial({
+        color: 0x1E293B,
+        roughness: 0.72,
+        metalness: 0.55,
+        transparent: true,
+        opacity: 0,
+        flatShading: true
+      });
+      const plate = new THREE.Mesh(new THREE.CylinderGeometry(1.0, 1.06, 0.08, 8), plateMat);
+      plate.rotation.y = Math.PI / 8;
+      plate.position.y = 0.075;
+      const bezelMat = new THREE.MeshBasicMaterial({
+        color: 0xF59E0B,
+        transparent: true,
+        opacity: 0,
+        side: THREE.DoubleSide,
+        depthWrite: false
+      });
+      const bezel = new THREE.Mesh(new THREE.RingGeometry(0.90, 1.05, 8), bezelMat);
+      bezel.rotation.x = -Math.PI / 2;
+      bezel.rotation.z = Math.PI / 8;
+      bezel.position.y = 0.12;
+      grp.add(plate, bezel);
+
+      // 3) 8 Directional Compass Fault-Lines / Chain Streaks shooting outward along spokes
+      const maxFaultLen = Math.max(1.8, Math.min(clampR - 0.25, radius * 1.18));
+      const faults = [];
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2;
+        const fMat = new THREE.MeshBasicMaterial({
+          color: i % 2 === 0 ? 0xF59E0B : 0x475569,
           transparent: true,
           opacity: 0,
-          side: THREE.DoubleSide,
           depthWrite: false
         });
-        const tr = new THREE.Mesh(new THREE.RingGeometry(0.76, 1.12, 8), tm);
-        tr.rotation.x = -Math.PI / 2;
-        tr.rotation.z = Math.PI / 8;
-        tr.position.y = 0.11 + k * 0.025;
-        grp.add(tr);
-        tremors.push({ tr, tm, delay: 0.14 + k * 0.14 });
+        const fMesh = new THREE.Mesh(new THREE.BoxGeometry(i % 2 === 0 ? 0.16 : 0.24, 0.055, 1.0), fMat);
+        fMesh.position.set(0, 0.115, 0);
+        fMesh.rotation.y = -a + Math.PI / 2;
+        grp.add(fMesh);
+        faults.push({ fMesh, fMat, a, len: maxFaultLen * (i % 2 === 0 ? 1.0 : 0.76) });
       }
 
-      // 3) Ring of 8 Erupting Low-Poly Stone/Iron Spikes with Contact AO Discs
-      const spikeGeo = new THREE.ConeGeometry(0.36, 1.55, 4);
-      const aoGeo = new THREE.CircleGeometry(0.46, 10);
-      const spikeR = Math.max(1.3, Math.min(clampR - 0.35, radius * 0.70));
-      const spikes = [];
+      // 4) 8 Heaving Tilted Dark-Stone Slab Chunks around the perimeter (distinct from round rings/spikes)
+      const slabGeo = new THREE.BoxGeometry(0.84, 0.30, 0.66);
+      const aoGeo = new THREE.CircleGeometry(0.56, 8);
+      const slabR = Math.max(1.35, Math.min(clampR - 0.4, radius * 0.78));
+      const slabs = [];
       for (let i = 0; i < 8; i++) {
-        const a = (i / 8) * Math.PI * 2 + 0.18;
-        const sx = Math.cos(a) * spikeR;
-        const sz = Math.sin(a) * spikeR;
+        const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
+        const sx = Math.cos(a) * slabR;
+        const sz = Math.sin(a) * slabR;
         const sMat = i % 2 === 0 ? ironDark : ironSteel;
-        const sp = new THREE.Mesh(spikeGeo, sMat);
-        sp.position.set(sx, -0.95, sz);
-        sp.rotation.set(Math.sin(a) * 0.24, -a, -Math.cos(a) * 0.24);
+        const slab = new THREE.Mesh(slabGeo, sMat);
+        slab.position.set(sx, -0.35, sz);
+        slab.rotation.set(Math.sin(a) * 0.46, -a, -Math.cos(a) * 0.46);
         const aoMat = new THREE.MeshBasicMaterial({ color: 0x090D16, transparent: true, opacity: 0, depthWrite: false });
         const ao = new THREE.Mesh(aoGeo, aoMat);
         ao.rotation.x = -Math.PI / 2;
         ao.position.set(sx, 0.085, sz);
-        grp.add(ao, sp);
-        spikes.push({ sp, ao, aoMat, off: (i % 2) * 0.04, baseH: 0.56 + (i % 3) * 0.12 });
+        grp.add(ao, slab);
+        slabs.push({ slab, aoMat, off: (i % 2) * 0.035, peakY: 0.28 + (i % 3) * 0.10 });
       }
 
-      pushSpecialFx(grp, 0.92, (p) => {
-        // Plunge -> weighty bounce -> hold embedded -> sink back down
+      pushSpecialFx(grp, 0.94, (p) => {
+        // Plunge -> weighty micro-bounce -> hold embedded -> sink back down
         if (p < 0.15) {
           const t = p / 0.15;
           anchorGrp.position.y = 5.4 * (1 - t * t);
         } else if (p < 0.24) {
           const t = (p - 0.15) / 0.09;
-          anchorGrp.position.y = Math.sin(t * Math.PI) * 0.28;
+          anchorGrp.position.y = Math.sin(t * Math.PI) * 0.26;
         } else if (p < 0.65) {
           anchorGrp.position.y = 0;
         } else {
@@ -1360,36 +1383,53 @@ export function createStylizedVfx(THREE, scene) {
         }
         anchorGrp.scale.setScalar(p > 0.85 ? Math.max(0.1, 1 - (p - 0.85) / 0.15) : 1);
 
-        // Staggered seismic tremor waves
-        tremors.forEach(({ tr, tm, delay }) => {
-          if (p < delay) {
-            tm.opacity = 0;
+        // Stamped octagonal iron shock-plate (snaps flat on impact, holds, dissolves cleanly)
+        if (p < 0.14) {
+          plateMat.opacity = 0;
+          bezelMat.opacity = 0;
+        } else {
+          const u = Math.min(1, (p - 0.14) / 0.86);
+          const snap = Math.min(1, (p - 0.14) / 0.10);
+          const sc = (0.35 + (1 - Math.pow(1 - snap, 3)) * 0.65) * radius * 0.82;
+          plate.scale.set(sc, 1, sc);
+          bezel.scale.setScalar(sc);
+          const fade = u < 0.55 ? 1.0 : Math.max(0, 1 - (u - 0.55) / 0.45);
+          plateMat.opacity = 0.78 * fade;
+          bezelMat.opacity = 0.92 * fade;
+        }
+
+        // 8 compass fault-lines shooting rapidly outward along spokes
+        faults.forEach(({ fMesh, fMat, a, len }) => {
+          if (p < 0.14) {
+            fMat.opacity = 0;
             return;
           }
-          const u = Math.min(1, (p - delay) / (1 - delay));
-          const ease = 1 - Math.pow(1 - u, 2.0);
-          tr.scale.setScalar(0.55 + ease * (radius * 1.32));
-          tm.opacity = Math.max(0, 0.90 * (1 - u));
+          const u = Math.min(1, (p - 0.14) / 0.86);
+          const reach = Math.min(1, (p - 0.14) / 0.16);
+          const curLen = Math.max(0.15, len * (1 - Math.pow(1 - reach, 3)));
+          fMesh.scale.set(1, 1, curLen);
+          fMesh.position.set(Math.cos(a) * (curLen * 0.5), 0.115, Math.sin(a) * (curLen * 0.5));
+          fMat.opacity = u < 0.45 ? 0.94 : Math.max(0, 0.94 * (1 - (u - 0.45) / 0.55));
         });
 
-        // Erupting stone/iron spikes rising up & sinking cleanly back beneath the floor
-        spikes.forEach(({ sp, aoMat, off, baseH }) => {
-          const sp0 = 0.14 + off;
-          if (p < sp0) {
-            sp.position.y = -0.95;
+        // Heaving tilted stone slab chunks
+        slabs.forEach(({ slab, aoMat, off, peakY }) => {
+          const s0 = 0.16 + off;
+          if (p < s0) {
+            slab.position.y = -0.35;
             aoMat.opacity = 0;
-          } else if (p < sp0 + 0.16) {
-            const t = (p - sp0) / 0.16;
+          } else if (p < s0 + 0.16) {
+            const t = (p - s0) / 0.16;
             const ease = 1 - Math.pow(1 - t, 3);
-            sp.position.y = -0.95 + ease * (0.95 + baseH);
-            aoMat.opacity = 0.42 * ease;
+            slab.position.y = -0.35 + ease * (0.35 + peakY);
+            aoMat.opacity = 0.45 * ease;
           } else if (p < 0.60) {
-            sp.position.y = baseH;
-            aoMat.opacity = 0.42;
+            slab.position.y = peakY;
+            aoMat.opacity = 0.45;
           } else {
             const t = (p - 0.60) / 0.40;
-            sp.position.y = baseH - t * t * (0.95 + baseH);
-            aoMat.opacity = Math.max(0, 0.42 * (1 - t));
+            slab.position.y = peakY - t * t * (0.35 + peakY);
+            aoMat.opacity = Math.max(0, 0.45 * (1 - t));
           }
         });
       });

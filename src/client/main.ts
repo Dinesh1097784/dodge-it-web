@@ -222,6 +222,16 @@ function bootstrap(): void {
     onTriggerSkillSlot: (slotIdx) => {
       gameRef?.triggerBrawlSkillSlot(slotIdx);
     },
+    onTriggerDash: () => {
+      gameRef?.triggerDash();
+    },
+    onTriggerJump: () => {
+      gameRef?.triggerJump();
+    },
+    onFireWeapon: () => {
+      gameRef?.fireBrawlWeapon();
+    },
+    getLocalEquippedSkills: () => skillTree.getSkills().equippedSkills,
   });
 
   // Wire standalone buttons — Skill Tree always tracks the CURRENTLY selected arena theme!

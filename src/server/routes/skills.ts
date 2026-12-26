@@ -26,11 +26,8 @@ export async function getPlayerSkills(
   }
   try {
     const parsed = JSON.parse(raw) as Partial<SkillLoadoutState>;
-    const unlocked: BrawlSkillId[] = Array.isArray(parsed.unlockedSkills)
-      ? parsed.unlockedSkills.filter((id): id is BrawlSkillId => BRAWL_SKILL_IDS.includes(id))
-      : ['hulk_leap', 'grapple_slingshot'];
-    if (!unlocked.includes('hulk_leap')) unlocked.push('hulk_leap');
-    if (!unlocked.includes('grapple_slingshot')) unlocked.push('grapple_slingshot');
+    // All 6 Brawl abilities unlocked for testing while preserving each player's equipped loadout
+    const unlocked: BrawlSkillId[] = [...BRAWL_SKILL_IDS];
 
     let equipped: BrawlSkillId[] = Array.isArray(parsed.equippedSkills)
       ? parsed.equippedSkills.filter(

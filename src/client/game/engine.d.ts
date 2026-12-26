@@ -23,6 +23,9 @@ import type { ClientRunStartResult } from '../net/api';
 export interface BrawlLoadoutHudState {
   weapon: BrawlWeaponId | null;
   weaponAmmo: number;
+  dashCdSec?: number;
+  dashCdMax?: number;
+  absorbStacks?: number;
   skills: Array<{
     id: BrawlSkillId;
     state: 'ready' | 'primed' | 'cooldown';
@@ -114,6 +117,9 @@ export interface GameEngineHandle {
   cycleBrawlSpectate: () => void;
   finishBrawlSpectateEarly: () => void;
   triggerBrawlSkillSlot: (slotIdx: number) => void;
+  triggerDash: () => void;
+  triggerJump: () => void;
+  fireBrawlWeapon: () => void;
   startBrawlMatch: (opts: BrawlStartMatchOptions) => void;
   applyBrawlRelay: (from: string, kind: string, payload: unknown) => void;
   syncBrawlPlayers: (

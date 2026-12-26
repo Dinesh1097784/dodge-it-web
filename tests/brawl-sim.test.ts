@@ -50,7 +50,7 @@ describe('DODGE IT Standalone Brawl Simulation & Systems', () => {
     expect(BRAWL_SKILL_IDS).toHaveLength(6);
     expect(BRAWL_SKILLS.hulk_leap.primeWindowSec).toBe(2.5);
     expect(BRAWL_SKILLS.anchor_slam.primeWindowSec).toBe(3.0);
-    expect(BRAWL_SKILLS.kinetic_reflector.primeWindowSec).toBe(2.0);
+    expect(BRAWL_SKILLS.kinetic_reflector.primeWindowSec).toBe(4.0);
     expect(BRAWL_RING_SCHEDULE.map((r) => r.dropAt)).toEqual([45, 85, 120]);
   });
 
@@ -341,9 +341,11 @@ describe('DODGE IT Standalone Brawl Simulation & Systems', () => {
       equippedSkills: string[];
     };
     expect(initial.skillPoints).toBe(3);
+    expect(initial.unlockedSkills).toHaveLength(6);
     expect(initial.unlockedSkills).toContain('hulk_leap');
+    expect(initial.unlockedSkills).toContain('kinetic_reflector');
 
-    // Unlock kinetic_reflector (1 SP)
+    // Unlock endpoint is idempotent when already unlocked
     const unlockRes = await app.request('/api/skills/unlock', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -351,7 +353,6 @@ describe('DODGE IT Standalone Brawl Simulation & Systems', () => {
     });
     expect(unlockRes.status).toBe(200);
     const unlocked = (await unlockRes.json()) as { skillPoints: number; unlockedSkills: string[] };
-    expect(unlocked.skillPoints).toBe(2);
     expect(unlocked.unlockedSkills).toContain('kinetic_reflector');
 
     // Equip 3 skills

@@ -5591,9 +5591,10 @@ export function bootGame(hooks = {}) {
           hazardObj.hitPlayer = true;
         }
         brawlSession.reflectStacks = Math.min(6, (brawlSession.reflectStacks || 0) + 1);
-        vfx.spawnImpactEffect('kinetic_reflector', player.x, player.z, 2.3, 0xA78BFA);
-        spawnFloatPopup(player.x, player.z, 'REFLECT!', 'graze');
+        vfx.spawnImpactEffect('kinetic_reflector', player.x, player.z, 2.2, 0xA78BFA);
+        spawnFloatPopup(player.x, player.z, `ABSORBED ×${brawlSession.reflectStacks}!`, 'graze');
         sound.playUpvote();
+        emitBrawlLoadoutHud();
         return false;
       }
       if (hazardObj) {
@@ -10891,47 +10892,42 @@ export function bootGame(hooks = {}) {
         }
       }
 
-      function deflectBossProjectile(pr) {
-        let dx = pr.x - player.x;
-        let dz = pr.z - player.z;
-        let dLen = Math.hypot(dx, dz);
-        if (dLen < 0.05) {
-          dx = -pr.vx;
-          dz = -pr.vz;
-          dLen = Math.hypot(dx, dz) || 1;
-        }
-        let ux = dx / dLen;
-        let uz = dz / dLen;
-        const bossLen = Math.hypot(-pr.x, -pr.z) || 1;
-        const bx = -pr.x / bossLen;
-        const bz = -pr.z / bossLen;
-        if (ux * bx + uz * bz > -0.25) {
-          ux = ux * 0.55 + bx * 0.45;
-          uz = uz * 0.55 + bz * 0.45;
-          const uLen = Math.hypot(ux, uz) || 1;
-          ux /= uLen; uz /= uLen;
-        }
-        const spd = Math.max(10.5, Math.hypot(pr.vx, pr.vz) * 1.45);
-        pr.vx = ux * spd;
-        pr.vz = uz * spd;
-        pr.reflected = true;
+      function absorbBossProjectile(pr) {
+        pr.absorbed = true;
+        pr.absorbT = 0;
+        pr.absorbStartX = pr.x;
+        pr.absorbStartZ = pr.z;
         pr.hitPlayer = true;
         pr.nearMiss = false;
         pr.grazed = true;
-        if (pr.mesh && pr.kind === 'arrow') {
-          pr.mesh.rotation.y = Math.atan2(pr.vx, pr.vz);
-        }
         if (brawlSession) {
           brawlSession.reflectStacks = Math.min(6, (brawlSession.reflectStacks || 0) + 1);
         }
-        vfx.spawnImpactEffect('kinetic_reflector', pr.x, pr.z, 1.9, 0xA78BFA);
-        spawnFloatPopup(pr.x, pr.z, 'REFLECT!', 'graze');
+        vfx.spawnShockwave(player.x, player.z, 0xA78BFA, 2.0, { heavy: false, themed: false });
+        vfx.spawnSparks(pr.x, 0.65, pr.z, 0xC4B5FD, 10, 2.4, 4.4, { themed: false });
+        const stacks = brawlSession ? brawlSession.reflectStacks : 1;
+        spawnFloatPopup(player.x, player.z, `ABSORBED ×${stacks}!`, 'graze');
         sound.playUpvote();
+        emitBrawlLoadoutHud();
       }
 
       const projDespawnR = (ringObjs[3] ? ringObjs[3].outer : 13.4) + 1.6;
       for (let i = projectiles.length - 1; i >= 0; i--) {
         const pr = projectiles[i];
+        if (pr.absorbed) {
+          pr.absorbT += dt * 7.5;
+          if (pr.absorbT >= 1.0) {
+            hazardGroup.remove(pr.mesh);
+            projectiles.splice(i, 1);
+            continue;
+          }
+          const ease = pr.absorbT * pr.absorbT;
+          pr.x = pr.absorbStartX + (player.x - pr.absorbStartX) * ease;
+          pr.z = pr.absorbStartZ + (player.z - pr.absorbStartZ) * ease;
+          pr.mesh.position.set(pr.x, 0.65, pr.z);
+          pr.mesh.scale.setScalar(Math.max(0.05, 1 - pr.absorbT));
+          continue;
+        }
         pr.x += pr.vx * dt;
         pr.z += pr.vz * dt;
         pr.mesh.position.set(pr.x, 0.6, pr.z);
@@ -10945,19 +10941,11 @@ export function bootGame(hooks = {}) {
         }
         fxTrail(pr.x, pr.z, pr.vx, pr.vz);
 
-        if (pr.reflected && Math.hypot(pr.x, pr.z) < 1.85) {
-          vfx.spawnImpactEffect('kinetic_reflector', pr.x, pr.z, 2.0, 0xA78BFA);
-          spawnFloatPopup(pr.x, pr.z, 'DEFLECT HIT!', 'graze');
-          hazardGroup.remove(pr.mesh);
-          projectiles.splice(i, 1);
-          continue;
-        }
-
-        if (localCanInteract && !pr.reflected) {
+        if (localCanInteract && !pr.absorbed) {
           const d = Math.hypot(player.x - pr.x, player.z - pr.z);
-          const reflectorUp = Boolean(coopSession && coopSession.isBrawl && brawlSession && brawlSession.reflectTimer > 0);
-          if (reflectorUp && d < (pr.hitR || 0.40) + 2.35) {
-            deflectBossProjectile(pr);
+          const absorbUp = Boolean(coopSession && coopSession.isBrawl && brawlSession && brawlSession.reflectTimer > 0);
+          if (absorbUp && d < (pr.hitR || 0.40) + 2.55) {
+            absorbBossProjectile(pr);
           } else {
             const hitRad = (pr.hitR || 0.40) + PLAYER_RADIUS * 0.55;
             const airborne = isPlayerJumpAirborne();
@@ -11777,7 +11765,7 @@ export function bootGame(hooks = {}) {
       anchor_slam: { primeSec: 3.0, cdSec: 12.0, color: 0xF97316 },
       grapple_slingshot: { primeSec: 2.5, cdSec: 9.0, color: 0x22D3EE },
       meteor_surf: { primeSec: 3.0, cdSec: 13.0, color: 0xFACC15 },
-      kinetic_reflector: { primeSec: 2.0, cdSec: 11.0, color: 0xA78BFA },
+      kinetic_reflector: { primeSec: 4.0, cdSec: 11.0, color: 0xA78BFA },
       phantom_decoy: { primeSec: 2.5, cdSec: 14.0, color: 0x4ADE80 }
     };
 
@@ -11846,6 +11834,9 @@ export function bootGame(hooks = {}) {
       hooks.onBrawlLoadoutHud({
         weapon: brawlSession.weapon,
         weaponAmmo: brawlSession.weaponAmmo,
+        dashCdSec: Number(Math.max(0, player.dashCooldown).toFixed(2)),
+        dashCdMax: getDashCooldownMax(),
+        absorbStacks: brawlSession.reflectStacks || 0,
         skills: brawlSession.skills.map((s) => ({
           id: s.id,
           state: s.state,
@@ -12195,21 +12186,12 @@ export function bootGame(hooks = {}) {
         camFollow.recoilVel = -2.8;
         radialBrawlBlast(player.x, player.z, 4.0, 25.0, 0xFACC15, 'METEOR BLAST!', 'meteor_surf');
       } else if (slot.id === 'kinetic_reflector') {
-        for (let pi = 0; pi < projectiles.length; pi++) {
+        for (let pi = projectiles.length - 1; pi >= 0; pi--) {
           const pr = projectiles[pi];
-          if (!pr.reflected && Math.hypot(pr.x - player.x, pr.z - player.z) < 4.8) {
-            let dx = pr.x - player.x;
-            let dz = pr.z - player.z;
-            const dLen = Math.hypot(dx, dz) || 1;
-            const spd = Math.max(11.0, Math.hypot(pr.vx, pr.vz) * 1.45);
-            pr.vx = (dx / dLen) * spd;
-            pr.vz = (dz / dLen) * spd;
-            pr.reflected = true;
-            pr.hitPlayer = true;
-            pr.nearMiss = false;
-            pr.grazed = true;
-            if (pr.mesh && pr.kind === 'arrow') pr.mesh.rotation.y = Math.atan2(pr.vx, pr.vz);
+          if (!pr.absorbed && Math.hypot(pr.x - player.x, pr.z - player.z) < 3.8) {
             brawlSession.reflectStacks = Math.min(6, (brawlSession.reflectStacks || 0) + 1);
+            hazardGroup.remove(pr.mesh);
+            projectiles.splice(pi, 1);
           }
         }
         const stacks = Math.max(0, brawlSession.reflectStacks || 0);
@@ -12426,7 +12408,7 @@ export function bootGame(hooks = {}) {
         brawlSession.reflectStacks = 0;
         spawnShockwave(player.x, player.z, 0xA78BFA, 2.5);
         vfx.spawnSparks(player.x, 0.65, player.z, 0xA78BFA, 10, 4.5, 5.2);
-        spawnFloatPopup(player.x, player.z, 'REFLECTOR UP!', 'graze');
+        spawnFloatPopup(player.x, player.z, 'ABSORB UP!', 'graze');
         sound.playUpvote();
       } else if (slot.id === 'phantom_decoy') {
         brawlSession.cloakTimer = spec.primeSec;
@@ -12836,7 +12818,9 @@ export function bootGame(hooks = {}) {
       }
 
       // Tick Yggdrasil Two-Stage Skills (auto-triggers Stage 2 on prime timeout!)
-      let hudDirty = false;
+      let hudDirty = player.dashCooldown > 0;
+      if (brawlSession._dashWasCooling && player.dashCooldown <= 0) hudDirty = true;
+      brawlSession._dashWasCooling = player.dashCooldown > 0;
       brawlSession.hudEmitAcc += dt;
       for (let i = 0; i < brawlSession.skills.length; i++) {
         const s = brawlSession.skills[i];
@@ -13673,6 +13657,9 @@ export function bootGame(hooks = {}) {
       cycleBrawlSpectate,
       finishBrawlSpectateEarly,
       triggerBrawlSkillSlot,
+      triggerDash,
+      triggerJump,
+      fireBrawlWeapon: () => fireBrawlWeapon(false),
       startBrawlMatch,
       applyBrawlRelay,
       syncBrawlPlayers,

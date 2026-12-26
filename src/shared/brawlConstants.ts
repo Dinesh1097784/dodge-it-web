@@ -297,19 +297,19 @@ export const BRAWL_SKILLS: Record<BrawlSkillId, BrawlSkillDef> = {
   // Branch 3: TRICKERY (Root & Right Canopy)
   kinetic_reflector: {
     id: 'kinetic_reflector',
-    name: 'Kinetic Reflector',
-    shortName: 'REFLECT',
+    name: 'Absorb',
+    shortName: 'ABSORB',
     branch: 'trickery',
     tier: 1,
     cost: 1,
     requires: null,
-    primeWindowSec: 2.0,
+    primeWindowSec: 4.0,
     cooldownSec: 11.0,
-    icon: '🛡️',
+    icon: 'ABS',
     color: '#a78bfa',
-    stage1Label: 'Raise deflection shield for 2.0s',
-    stage2Label: 'Press skill or Space to discharge absorbed knockback cone',
-    description: 'Absorbs hits & projectiles, then fires stored force back out.',
+    stage1Label: 'Raise absorption field for 4.0s',
+    stage2Label: 'Press skill key to discharge absorbed bolts outward',
+    description: 'Soaks incoming hits & boss projectiles for 4.0s, then discharges stored force as bolts.',
   },
   phantom_decoy: {
     id: 'phantom_decoy',
@@ -334,7 +334,7 @@ export const BRAWL_SKILL_IDS = Object.keys(BRAWL_SKILLS) as BrawlSkillId[];
 export function createDefaultSkillLoadout(): SkillLoadoutState {
   return {
     skillPoints: 3,
-    unlockedSkills: ['hulk_leap', 'grapple_slingshot'],
+    unlockedSkills: [...BRAWL_SKILL_IDS],
     equippedSkills: ['hulk_leap', 'grapple_slingshot'],
   };
 }

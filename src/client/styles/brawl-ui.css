@@ -192,7 +192,56 @@ body.skills-screen-active #live-board {
   background: rgba(250, 204, 21, 0.14) !important;
 }
 
-/* Brawl Lobby Mode Grid */
+/* Brawl Lobby Two-Column Layout (Editorial Postcard Theme Preserved, Zero Emojis) */
+.brawl-lobby-card {
+  width: min(920px, 96vw);
+}
+.brawl-lobby-body {
+  display: grid;
+  grid-template-columns: 195px minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+  margin-bottom: 14px;
+}
+.brawl-mode-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.brawl-lobby-main {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+.brawl-lobby-main .brawl-section {
+  margin-bottom: 0;
+}
+.party-head-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.brawl-queue-cta {
+  min-width: 240px;
+  text-align: center;
+}
+@media (max-width: 720px) {
+  .brawl-lobby-body {
+    grid-template-columns: 1fr;
+  }
+  .brawl-mode-stack {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+  }
+  .party-slots {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .brawl-queue-cta {
+    width: 100%;
+  }
+}
+
 .brawl-mode-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
@@ -272,47 +321,79 @@ body.skills-screen-active #live-board {
 }
 .party-slot {
   border-radius: 0;
-  padding: 9px;
+  padding: 10px 10px 9px;
   background: var(--rc-bg);
   border: 2px solid var(--rc-border);
-  min-height: 60px;
+  min-height: 92px;
   display: flex;
   flex-direction: column;
+  align-items: flex-start;
   justify-content: space-between;
+  gap: 4px;
 }
 .party-slot.empty {
   border-style: dashed;
   color: var(--rc-muted);
   align-items: center;
   justify-content: center;
+  gap: 4px;
   font-size: 10px;
   font-family: 'IBM Plex Mono', monospace;
-  font-weight: 600;
+  font-weight: 700;
+}
+.party-slot-plus {
+  font-family: 'Bricolage Grotesque', sans-serif;
+  font-size: 20px;
+  font-weight: 800;
+  line-height: 1;
+  color: var(--rc-muted);
+}
+.party-slot-open {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--rc-muted);
+}
+.party-slot-role {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  color: var(--rc-muted);
 }
 .party-slot-name {
-  font-family: 'IBM Plex Mono', monospace;
-  font-size: 11px;
-  font-weight: 700;
+  font-family: 'Bricolage Grotesque', sans-serif;
+  font-size: 15px;
+  font-weight: 800;
+  line-height: 1.1;
   color: var(--rc-ink);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  max-width: 100%;
 }
-.party-slot-badges {
-  display: flex;
-  gap: 4px;
-  flex-wrap: wrap;
-  margin-top: 6px;
-}
-.party-skill-chip {
-  font-size: 10px;
-  padding: 2px 5px;
-  border-radius: 0;
-  background: var(--rc-btn-bg);
-  border: 1.5px solid var(--rc-border);
-  color: var(--rc-ink);
+.party-slot-skills {
   font-family: 'IBM Plex Mono', monospace;
+  font-size: 9px;
   font-weight: 700;
+  color: var(--rc-muted);
+  letter-spacing: 0.03em;
+  line-height: 1.25;
+  white-space: normal;
+  max-width: 100%;
+}
+.party-ready-badge {
+  display: inline-block;
+  margin-top: 2px;
+  padding: 2px 6px;
+  background: var(--rc-score-bg);
+  color: var(--rc-score-ink);
+  border: 1.5px solid var(--rc-border);
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
 }
 
 .party-controls-row {
@@ -1013,55 +1094,99 @@ body.brawl-active #live-board {
 }
 .brawl-loadout-bar {
   display: flex;
-  gap: 8px;
   align-items: flex-end;
+  justify-content: center;
+  gap: 18px;
   margin: 0 auto;
+  padding-bottom: 4px;
+  pointer-events: none;
 }
-.brawl-slot {
+.brawl-arc-wrap {
+  width: 312px;
+  height: 162px;
+  pointer-events: none;
+  flex-shrink: 0;
+}
+.brawl-arc-svg {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.brawl-arc-wedge {
   cursor: pointer;
   pointer-events: auto;
-  min-width: 78px;
-  background: rgba(11, 17, 32, 0.9);
-  border: 2px solid rgba(148, 163, 184, 0.42);
-  border-radius: 0;
-  padding: 7px 9px;
-  text-align: center;
-  color: #f8fafc;
+  transition: filter 0.1s ease;
+}
+.brawl-arc-wedge:hover {
+  filter: brightness(1.12);
+}
+.brawl-arc-weapon {
+  cursor: pointer;
+  pointer-events: auto;
+}
+.brawl-arc-weapon:hover path {
+  filter: brightness(1.15);
+}
+.brawl-arc-side-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  margin-bottom: 8px;
+  pointer-events: none;
+}
+.brawl-arc-side-lbl {
   font-family: 'IBM Plex Mono', monospace;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  color: #f8fafc;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.7);
+}
+.brawl-arc-side {
   position: relative;
-  overflow: hidden;
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  border: none;
+  padding: 0;
+  background: rgba(18, 28, 48, 0.94);
+  color: #f8fafc;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  cursor: pointer;
+  pointer-events: auto;
+  transition: transform 0.1s ease, filter 0.1s ease;
 }
-.brawl-slot.weapon {
-  border-color: rgba(250, 204, 21, 0.72);
+.brawl-arc-side:hover {
+  transform: translateY(-2px);
+  filter: brightness(1.12);
 }
-.brawl-slot.primed {
-  border-color: #fde047;
-  box-shadow: 0 0 18px rgba(253, 224, 71, 0.65);
-  background: rgba(113, 63, 18, 0.92);
+.brawl-arc-side.cooling {
+  opacity: 0.74;
 }
-.brawl-slot.cooldown {
-  opacity: 0.62;
-}
-.brawl-slot-key {
-  font-size: 10px;
-  color: #94a3b8;
-  font-weight: 700;
-}
-.brawl-slot-ico {
-  font-size: 20px;
-  line-height: 1.15;
-}
-.brawl-slot-lbl {
-  font-size: 10px;
-  font-weight: 700;
-}
-.brawl-slot-fill {
+.brawl-side-ring {
   position: absolute;
-  left: 0;
-  bottom: 0;
-  height: 4px;
-  background: #fde047;
-  transition: width 0.06s linear;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.brawl-side-ico {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 15px;
+  font-weight: 800;
+  line-height: 1.05;
+}
+.brawl-side-key {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 8.5px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  color: #facc15;
 }
 .brawl-exit-btn {
   pointer-events: auto;

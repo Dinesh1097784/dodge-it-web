@@ -73,7 +73,7 @@ const SKILL_NODES: Array<[ShortKey, string, number, number]> = [
   ['meteor', 'Meteor', 744, 264],
   ['leap', 'Hulk Leap', 270, 450],
   ['grapple', 'Grapple', 660, 450],
-  ['reflect', 'Reflect', 351, 150],
+  ['reflect', 'Absorb', 351, 150],
   ['decoy', 'Decoy', 585, 138],
 ];
 

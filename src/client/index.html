@@ -307,7 +307,7 @@
           <div class="coop-field">
             <div class="coop-field-head">
               <div class="coop-field-label">BOSS / THEME</div>
-              <button type="button" class="coop-pill coop-randomize-btn" id="coop-btn-randomize">🎲 RANDOMIZE</button>
+              <button type="button" class="coop-pill coop-randomize-btn" id="coop-btn-randomize">RANDOMIZE</button>
             </div>
             <div class="coop-pill-row">
               <button class="coop-pill active" data-coop-theme="slate">Slate</button>
@@ -487,9 +487,9 @@
     </div>
   </div>
 
-  <!-- Multiplayer Brawl Lobby & Party Up Dock -->
+  <!-- Multiplayer Brawl Lobby & Party Up Dock (Two-Column Layout, Editorial Postcard Palette, Zero Emojis) -->
   <div id="brawl-lobby-modal" inert>
-    <div class="brawl-card">
+    <div class="brawl-card brawl-lobby-card">
       <div class="brawl-card-head">
         <div>
           <div class="brawl-kicker">LAST ONE STANDING · 2:15 SHRINK · WEAPONS &amp; SKILLS</div>
@@ -502,57 +502,63 @@
 
       <div id="brawl-notice-bar" class="brawl-notice-bar"></div>
 
-      <div class="brawl-mode-grid">
-        <button type="button" class="brawl-mode-btn active" data-brawl-mode="solos">
-          <span class="brawl-mode-title">SOLOS</span>
-          <span class="brawl-mode-sub">8-player FFA</span>
-        </button>
-        <button type="button" class="brawl-mode-btn" data-brawl-mode="duos">
-          <span class="brawl-mode-title">DUOS</span>
-          <span class="brawl-mode-sub">4 teams of 2</span>
-        </button>
-        <button type="button" class="brawl-mode-btn" data-brawl-mode="trios">
-          <span class="brawl-mode-title">TRIOS</span>
-          <span class="brawl-mode-sub">2 teams of 3</span>
-        </button>
-        <button type="button" class="brawl-mode-btn" data-brawl-mode="squads">
-          <span class="brawl-mode-title">SQUADS</span>
-          <span class="brawl-mode-sub">2 teams of 4</span>
-        </button>
-        <button type="button" class="brawl-mode-btn custom" data-brawl-mode="custom">
-          <span class="brawl-mode-title">CUSTOM</span>
-          <span class="brawl-mode-sub">Legacy Co-op room</span>
-        </button>
-      </div>
-
-      <div class="brawl-section">
-        <div class="brawl-section-head">
-          <span class="brawl-section-label">PARTY UP (MAX 4)</span>
-          <span class="party-code-pill" id="party-code-pill">SOLO PARTY</span>
+      <div class="brawl-lobby-body">
+        <div class="brawl-mode-stack">
+          <button type="button" class="brawl-mode-btn active" data-brawl-mode="solos">
+            <span class="brawl-mode-title">SOLOS</span>
+            <span class="brawl-mode-sub">8-player FFA</span>
+          </button>
+          <button type="button" class="brawl-mode-btn" data-brawl-mode="duos">
+            <span class="brawl-mode-title">DUOS</span>
+            <span class="brawl-mode-sub">4 teams of 2</span>
+          </button>
+          <button type="button" class="brawl-mode-btn" data-brawl-mode="trios">
+            <span class="brawl-mode-title">TRIOS</span>
+            <span class="brawl-mode-sub">2 teams of 3</span>
+          </button>
+          <button type="button" class="brawl-mode-btn" data-brawl-mode="squads">
+            <span class="brawl-mode-title">SQUADS</span>
+            <span class="brawl-mode-sub">2 teams of 4</span>
+          </button>
+          <button type="button" class="brawl-mode-btn custom" data-brawl-mode="custom">
+            <span class="brawl-mode-title">CUSTOM</span>
+            <span class="brawl-mode-sub">Legacy co-op room</span>
+          </button>
         </div>
-        <div class="party-slots" id="party-slots"></div>
-        <div class="party-controls-row">
-          <button type="button" class="brawl-mini-btn" id="party-create-btn">CREATE PARTY</button>
-          <button type="button" class="brawl-mini-btn" id="party-copy-btn" style="display:none;">COPY INVITE</button>
-          <button type="button" class="brawl-mini-btn" id="party-leave-btn" style="display:none;">LEAVE</button>
-          <span style="flex:1;"></span>
-          <input type="text" id="party-join-input" class="party-input" maxlength="6" placeholder="CODE" />
-          <button type="button" class="brawl-mini-btn" id="party-join-btn">JOIN</button>
+
+        <div class="brawl-lobby-main">
+          <div class="brawl-section">
+            <div class="brawl-section-head">
+              <span class="brawl-section-label">PARTY UP (MAX 4)</span>
+              <div class="party-head-right">
+                <span class="party-code-pill" id="party-code-pill">SOLO PARTY</span>
+                <button type="button" class="brawl-mini-btn" id="party-copy-btn" style="display:none;">COPY INVITE</button>
+              </div>
+            </div>
+            <div class="party-slots" id="party-slots"></div>
+            <div class="party-controls-row">
+              <button type="button" class="brawl-mini-btn" id="party-create-btn">CREATE PARTY</button>
+              <button type="button" class="brawl-mini-btn" id="party-leave-btn" style="display:none;">LEAVE</button>
+              <span style="flex:1;"></span>
+              <input type="text" id="party-join-input" class="party-input" maxlength="6" placeholder="CODE" />
+              <button type="button" class="brawl-mini-btn" id="party-join-btn">JOIN</button>
+            </div>
+          </div>
+
+          <div class="brawl-section">
+            <div class="brawl-section-head">
+              <span class="brawl-section-label">ONLINE PLAYERS</span>
+            </div>
+            <div class="online-list" id="brawl-online-list"></div>
+          </div>
+
+          <div class="brawl-pov-tip">TIP: Press V in-game to switch camera modes (Top-Down, 3rd Person, 1st Person).</div>
+
+          <div class="brawl-queue-banner" id="brawl-queue-banner">
+            <span id="brawl-queue-text" style="font-family:'IBM Plex Mono',monospace;font-size:12px;font-weight:700;"></span>
+            <button type="button" class="brawl-mini-btn" id="brawl-queue-cancel">CANCEL</button>
+          </div>
         </div>
-      </div>
-
-      <div class="brawl-pov-tip">TIP: Press V in-game to switch camera modes (Top-Down, 3rd Person, 1st Person).</div>
-
-      <div class="brawl-section">
-        <div class="brawl-section-head">
-          <span class="brawl-section-label">ONLINE PLAYERS</span>
-        </div>
-        <div class="online-list" id="brawl-online-list"></div>
-      </div>
-
-      <div class="brawl-queue-banner" id="brawl-queue-banner">
-        <span id="brawl-queue-text" style="font-family:'IBM Plex Mono',monospace;font-size:12px;font-weight:700;"></span>
-        <button type="button" class="brawl-mini-btn" id="brawl-queue-cancel">CANCEL</button>
       </div>
 
       <div class="brawl-lobby-actions">
@@ -562,7 +568,7 @@
           <button type="button" class="brawl-mini-btn active" data-brawl-bot-lvl="medium">MEDIUM</button>
           <button type="button" class="brawl-mini-btn" data-brawl-bot-lvl="hard">HARD</button>
         </div>
-        <button type="button" class="brawl-primary-btn" id="brawl-queue-btn">FIND SOLOS MATCH</button>
+        <button type="button" class="brawl-primary-btn brawl-queue-cta" id="brawl-queue-btn">FIND SOLOS MATCH</button>
       </div>
     </div>
   </div>

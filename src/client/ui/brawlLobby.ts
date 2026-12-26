@@ -10,6 +10,7 @@ import type {
   BrawlQueueMode,
   BrawlQueueState,
   BrawlSkillId,
+  BrawlWeaponId,
   MapVoteState,
   OnlinePlayerSummary,
   PartyState,
@@ -21,6 +22,60 @@ import type {
   BrawlStartMatchOptions,
 } from '../game/engine.js';
 import { wsClient } from '../net/wsClient';
+
+// Crisp monochrome geometric SVG icon paths (reusing Skill Tree icon style — ZERO emojis)
+const SKILL_SVG_PATHS: Record<BrawlSkillId, string> = {
+  anchor_slam:
+    'M3 0h2v1h-2zM2 2h4v1h-4zM3 1h2v5h-2zM0 4h1v2h-1zM7 4h1v2h-1zM1 6h6v1h-6zM3 7h2v1h-2z',
+  meteor_surf:
+    'M0 0h2v1h-2zM1 1h2v1h-2zM2 2h2v1h-2zM4 3h3v1h-3zM3 4h5v3h-5zM4 7h3v1h-3z',
+  hulk_leap:
+    'M3 0h2v2h-2zM0 0h1v1h-1zM7 0h1v1h-1zM1 1h1v1h-1zM6 1h1v1h-1zM0 3h8v2h-8zM3 5h2v3h-2zM1 6h1v1h-1zM6 6h1v1h-1z',
+  grapple_slingshot:
+    'M4 0h1v6h-1zM1 4h1v2h-1zM2 6h2v1h-2zM1 3h2v1h-2zM3 0h3v1h-3z',
+  kinetic_reflector:
+    'M1 0h6v4h-6zM2 4h4v2h-4zM3 6h2v2h-2z',
+  phantom_decoy:
+    'M2 0h4v1h-4zM1 1h6v1h-6zM0 2h2v2h-2zM3 2h2v2h-2zM6 2h2v2h-2zM0 4h8v3h-8zM0 7h2v1h-2zM3 7h2v1h-2zM6 7h2v1h-2z',
+};
+
+const WEAPON_SVG_PATHS: Record<BrawlWeaponId, string> = {
+  rocket_launcher:
+    'M1 3h5v2h-5zM6 2h1v4h-1zM7 3h1v2h-1zM0 2h1v1h-1zM0 5h1v1h-1z',
+  knockback_pistol:
+    'M1 2h6v2h-6zM1 4h2v3h-2zM3 4h1v1h-1zM7 2.5h1v1h-1z',
+  tile_breaker:
+    'M0 1h8v1h-8zM0 2h2v5h-2zM6 2h2v5h-2zM2 6h4v1h-4zM3 3h2v2h-2z',
+  bumper_drone:
+    'M0 1h2v1h-2zM6 1h2v1h-2zM2 2h4v3h-4zM3 3h2v1h-2zM0 5h2v1h-2zM6 5h2v1h-2z',
+  lasso_swap:
+    'M1 1h5v1h-5zM5 0h1v3h-1zM2 6h5v1h-5zM2 5h1v3h-1z',
+  gravity_well:
+    'M2 0h4v1h-4zM1 1h1v6h-1zM6 1h1v6h-1zM2 7h4v1h-4zM3 3h2v2h-2z',
+  pinball_pad:
+    'M2 1h4v1h-4zM1 2h6v2h-6zM3 4h2v2h-2zM1 6h6v1h-6z',
+  frost_skates:
+    'M3 0h2v8h-2zM0 3h8v2h-8zM1 1h1v1h-1zM6 1h1v1h-1zM1 6h1v1h-1zM6 6h1v1h-1z',
+};
+
+function arcPolar(cx: number, cy: number, r: number, deg: number): [number, number] {
+  const rad = (deg * Math.PI) / 180;
+  return [cx + r * Math.cos(rad), cy - r * Math.sin(rad)];
+}
+
+function arcSectorPath(cx: number, cy: number, rIn: number, rOut: number, aStart: number, aEnd: number): string {
+  const [xOS, yOS] = arcPolar(cx, cy, rOut, aStart);
+  const [xOE, yOE] = arcPolar(cx, cy, rOut, aEnd);
+  const [xIE, yIE] = arcPolar(cx, cy, rIn, aEnd);
+  const [xIS, yIS] = arcPolar(cx, cy, rIn, aStart);
+  return `M ${xOS.toFixed(2)} ${yOS.toFixed(2)} A ${rOut} ${rOut} 0 0 1 ${xOE.toFixed(2)} ${yOE.toFixed(2)} L ${xIE.toFixed(2)} ${yIE.toFixed(2)} A ${rIn} ${rIn} 0 0 0 ${xIS.toFixed(2)} ${yIS.toFixed(2)} Z`;
+}
+
+function arcRimPath(cx: number, cy: number, r: number, aStart: number, aEnd: number): string {
+  const [xS, yS] = arcPolar(cx, cy, r, aStart);
+  const [xE, yE] = arcPolar(cx, cy, r, aEnd);
+  return `M ${xS.toFixed(2)} ${yS.toFixed(2)} A ${r} ${r} 0 0 1 ${xE.toFixed(2)} ${yE.toFixed(2)}`;
+}
 
 export interface BrawlLobbyCallbacks {
   onOpenCustomCoop: () => void;
@@ -42,6 +97,10 @@ export interface BrawlLobbyCallbacks {
   onCycleSpectate?: () => void;
   onSkipSpectate?: () => void;
   onTriggerSkillSlot?: (slotIdx: number) => void;
+  onTriggerDash?: () => void;
+  onTriggerJump?: () => void;
+  onFireWeapon?: () => void;
+  getLocalEquippedSkills?: () => BrawlSkillId[];
 }
 
 export class BrawlLobbyController {
@@ -537,21 +596,27 @@ export class BrawlLobbyController {
 
     if (!slotsEl) return;
     slotsEl.innerHTML = '';
-    const members = this.party?.members ?? (this.username ? [{ username: this.username, ready: true, isLeader: true, equippedSkills: [] }] : []);
+    const localSkills = this.callbacks.getLocalEquippedSkills?.() ?? [];
+    const members = this.party?.members ?? (this.username ? [{ username: this.username, ready: true, isLeader: true, equippedSkills: localSkills }] : []);
     for (let i = 0; i < 4; i++) {
       const m = members[i];
       const div = document.createElement('div');
       if (!m) {
         div.className = 'party-slot empty';
-        div.textContent = `SLOT ${i + 1} · OPEN`;
+        div.innerHTML = `<div class="party-slot-plus">+</div><div class="party-slot-open">SLOT ${i + 1} · OPEN</div>`;
       } else {
         div.className = 'party-slot';
-        const badges = (m.equippedSkills || [])
-          .map((sid) => `<span class="party-skill-chip">${BRAWL_SKILLS[sid]?.icon ?? ''}</span>`)
-          .join('');
+        const isMe = Boolean(this.username && m.username.toLowerCase() === this.username.toLowerCase());
+        const eq = (m.equippedSkills && m.equippedSkills.length > 0) ? m.equippedSkills : (isMe ? localSkills : []);
+        const skillText = eq
+          .map((sid) => BRAWL_SKILLS[sid]?.shortName ?? '')
+          .filter(Boolean)
+          .join(' · ');
         div.innerHTML = `
-          <div class="party-slot-name">${m.isLeader ? '👑 ' : ''}${m.username}</div>
-          <div class="party-slot-badges">${badges || '<span class="party-skill-chip">READY</span>'}</div>
+          <div class="party-slot-role">${m.isLeader ? 'HOST' : 'MEMBER'}</div>
+          <div class="party-slot-name">${m.username}</div>
+          <div class="party-slot-skills">${skillText || 'NO SKILLS'}</div>
+          <span class="party-ready-badge">READY</span>
         `;
       }
       slotsEl.appendChild(div);
@@ -650,6 +715,7 @@ export class BrawlLobbyController {
 
   notifySkillsChanged(): void {
     wsClient.send({ type: 'skills_sync' });
+    this.renderParty();
   }
 
   private hideMapVote(): void {
@@ -664,40 +730,147 @@ export class BrawlLobbyController {
     const bar = document.getElementById('brawl-loadout-bar');
     if (!bar) return;
     const wDef = hud.weapon ? BRAWL_WEAPONS[hud.weapon] : null;
-    let html = `
-      <div class="brawl-slot weapon">
-        <div class="brawl-slot-key">[E / LMB]</div>
-        <div class="brawl-slot-ico">${wDef ? wDef.icon : '—'}</div>
-        <div class="brawl-slot-lbl">${wDef ? `${wDef.shortName} ×${hud.weaponAmmo}` : 'EMPTY'}</div>
+    const dashCd = hud.dashCdSec ?? 0;
+    const dashMax = hud.dashCdMax ?? 1.4;
+    const dashReady = dashCd <= 0.05;
+    const dashPct = dashMax > 0 ? Math.max(0, Math.min(1, 1 - dashCd / dashMax)) : 1;
+
+    // 3 outer curved wedges: [1] left, [2] top-center, [3] right
+    const cx = 160;
+    const cy = 160;
+    const wedges: Array<[number, number, number]> = [
+      [178, 122, 150],
+      [118, 62, 90],
+      [58, 2, 30],
+    ];
+
+    const wedgesSvg = hud.skills
+      .slice(0, 3)
+      .map((s, idx) => {
+        const sDef = BRAWL_SKILLS[s.id];
+        if (!sDef) return '';
+        const [aStart, aEnd, aMid] = wedges[idx] ?? wedges[0];
+        const sectorD = arcSectorPath(cx, cy, 74, 142, aStart, aEnd);
+        const rimTrackD = arcRimPath(cx, cy, 151, aStart, aEnd);
+        const ratio = s.maxSec > 0 ? Math.max(0, Math.min(1, s.remainingSec / s.maxSec)) : 0;
+        const rimFrac =
+          s.state === 'primed' ? ratio : s.state === 'cooldown' ? Math.max(0, 1 - ratio) : 1;
+        const rimEnd = aStart - (aStart - aEnd) * rimFrac;
+        const rimProgD = rimFrac > 0.01 ? arcRimPath(cx, cy, 151, aStart, rimEnd) : '';
+
+        const [mx, my] = arcPolar(cx, cy, 108, aMid);
+        const isPrimed = s.state === 'primed';
+        const isCd = s.state === 'cooldown';
+        const fill = isPrimed ? '#facc15' : 'rgba(20, 31, 52, 0.94)';
+        const stroke = isPrimed ? '#fde047' : isCd ? 'rgba(148, 163, 184, 0.42)' : '#facc15';
+        const ink = isPrimed ? '#0f172a' : '#f8fafc';
+        const isAbsorb = s.id === 'kinetic_reflector';
+        const stacks = hud.absorbStacks ?? 0;
+        const timerTxt = isCd
+          ? `${Math.ceil(s.remainingSec)}s`
+          : isPrimed
+            ? isAbsorb && stacks > 0
+              ? `${Math.ceil(s.remainingSec)}s ×${stacks}`
+              : `${Math.ceil(s.remainingSec)}s`
+            : '';
+        const iconOpacity = isCd || (isPrimed && timerTxt) ? '0.18' : '1';
+        const lblText = `${idx + 1} ${sDef.shortName}`;
+
+        return `
+          <g class="brawl-arc-wedge ${s.state}" role="button" tabindex="-1" data-skill-slot="${idx}" aria-label="${lblText}${timerTxt ? ` ${timerTxt}` : ''}">
+            <path d="${rimTrackD}" fill="none" stroke="rgba(15, 23, 42, 0.55)" stroke-width="6" stroke-linecap="round" />
+            ${rimProgD ? `<path d="${rimProgD}" fill="none" stroke="#facc15" stroke-width="6" stroke-linecap="round" />` : ''}
+            <path d="${sectorD}" fill="${fill}" stroke="${stroke}" stroke-width="2" />
+            <g transform="translate(${(mx - 11).toFixed(1)}, ${(my - 23).toFixed(1)}) scale(2.75)" opacity="${iconOpacity}">
+              <path d="${SKILL_SVG_PATHS[s.id] || ''}" fill="${ink}" shape-rendering="crispEdges" />
+            </g>
+            ${
+              timerTxt
+                ? `<text x="${mx.toFixed(1)}" y="${(my - 2).toFixed(1)}" text-anchor="middle" fill="${ink}" font-family="'IBM Plex Mono', monospace" font-size="16" font-weight="800">${timerTxt}</text>`
+                : ''
+            }
+            <text x="${mx.toFixed(1)}" y="${(my + 16).toFixed(1)}" text-anchor="middle" fill="${ink}" font-family="'IBM Plex Mono', monospace" font-size="9.5" font-weight="800" letter-spacing="0.4">${lblText}</text>
+          </g>
+        `;
+      })
+      .join('');
+
+    const wStroke = '#facc15';
+    const wDash = wDef ? '' : 'stroke-dasharray="7 5"';
+    const wCenterContent = wDef
+      ? `
+        <g transform="translate(148, 106) scale(3)">
+          <path d="${WEAPON_SVG_PATHS[wDef.id] || ''}" fill="#facc15" shape-rendering="crispEdges" />
+        </g>
+        <text x="160" y="139" text-anchor="middle" fill="#f8fafc" font-family="'IBM Plex Mono', monospace" font-size="9.5" font-weight="800">${wDef.shortName} ×${hud.weaponAmmo}</text>
+        <text x="160" y="153" text-anchor="middle" fill="#facc15" font-family="'IBM Plex Mono', monospace" font-size="8.5" font-weight="700">E / LMB</text>
+      `
+      : `
+        <rect x="150" y="114" width="20" height="4" fill="#f8fafc" />
+        <text x="160" y="138" text-anchor="middle" fill="#e2e8f0" font-family="'IBM Plex Mono', monospace" font-size="9.5" font-weight="800">NO WEAPON</text>
+        <text x="160" y="153" text-anchor="middle" fill="#facc15" font-family="'IBM Plex Mono', monospace" font-size="8.5" font-weight="700">E / LMB</text>
+      `;
+
+    const dashCirc = (2 * Math.PI * 28).toFixed(2);
+    const dashOffset = (Number(dashCirc) * (1 - dashPct)).toFixed(2);
+
+    bar.innerHTML = `
+      <div class="brawl-arc-side-col">
+        <span class="brawl-arc-side-lbl">DASH</span>
+        <button type="button" class="brawl-arc-side${dashReady ? '' : ' cooling'}" data-arc-dash aria-label="Dash (Q)">
+          <svg class="brawl-side-ring" viewBox="0 0 64 64" aria-hidden="true">
+            <circle cx="32" cy="32" r="28" fill="none" stroke="rgba(15,23,42,0.45)" stroke-width="3" />
+            <circle cx="32" cy="32" r="28" fill="none" stroke="#facc15" stroke-width="3" stroke-dasharray="${dashCirc}" stroke-dashoffset="${dashOffset}" transform="rotate(-90 32 32)" />
+          </svg>
+          <span class="brawl-side-ico">${dashReady ? '&raquo;' : `${dashCd.toFixed(1)}s`}</span>
+          <span class="brawl-side-key">Q</span>
+        </button>
+      </div>
+
+      <div class="brawl-arc-wrap">
+        <svg class="brawl-arc-svg" viewBox="0 0 320 166" role="group" aria-label="Abilities and Weapon">
+          ${wedgesSvg}
+          <g class="brawl-arc-weapon${wDef ? ' equipped' : ''}" role="button" tabindex="-1" data-arc-weapon aria-label="${wDef ? `${wDef.name} ${hud.weaponAmmo}` : 'No weapon'}">
+            <path d="M 94 160 A 66 66 0 0 1 226 160 Z" fill="rgba(18, 28, 48, 0.94)" stroke="${wStroke}" stroke-width="2.5" ${wDash} />
+            ${wCenterContent}
+          </g>
+        </svg>
+      </div>
+
+      <div class="brawl-arc-side-col">
+        <span class="brawl-arc-side-lbl">JUMP</span>
+        <button type="button" class="brawl-arc-side" data-arc-jump aria-label="Jump (Space)">
+          <svg class="brawl-side-ring" viewBox="0 0 64 64" aria-hidden="true">
+            <circle cx="32" cy="32" r="28" fill="none" stroke="#facc15" stroke-width="3" />
+          </svg>
+          <span class="brawl-side-ico">&uarr;</span>
+          <span class="brawl-side-key">SPACE</span>
+        </button>
       </div>
     `;
-    hud.skills.forEach((s, idx) => {
-      const sDef = BRAWL_SKILLS[s.id];
-      if (!sDef) return;
-      const pct = s.maxSec > 0 ? Math.max(0, Math.min(100, (s.remainingSec / s.maxSec) * 100)) : 0;
-      const lbl =
-        s.state === 'primed'
-          ? `TRIGGER ${s.remainingSec.toFixed(1)}s`
-          : s.state === 'cooldown'
-            ? `${s.remainingSec.toFixed(1)}s`
-            : sDef.shortName;
-      html += `
-        <button type="button" class="brawl-slot ${s.state}" data-skill-slot="${idx}">
-          <div class="brawl-slot-key">[${idx + 1}]</div>
-          <div class="brawl-slot-ico">${sDef.icon}</div>
-          <div class="brawl-slot-lbl">${lbl}</div>
-          ${s.state === 'primed' ? `<div class="brawl-slot-fill" style="width:${pct}%"></div>` : ''}
-        </button>
-      `;
-    });
-    bar.innerHTML = html;
-    bar.querySelectorAll<HTMLButtonElement>('[data-skill-slot]').forEach((btn) => {
-      btn.addEventListener('click', (ev) => {
+
+    bar.querySelectorAll<Element>('[data-skill-slot]').forEach((el) => {
+      el.addEventListener('click', (ev) => {
         ev.stopPropagation();
-        const slotIdx = Number(btn.getAttribute('data-skill-slot'));
+        const slotIdx = Number(el.getAttribute('data-skill-slot'));
         this.callbacks.onTriggerSkillSlot?.(slotIdx);
-        btn.blur();
+        (el as HTMLElement).blur?.();
       });
+    });
+    bar.querySelector('[data-arc-dash]')?.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      this.callbacks.onTriggerDash?.();
+      (ev.currentTarget as HTMLElement)?.blur?.();
+    });
+    bar.querySelector('[data-arc-jump]')?.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      this.callbacks.onTriggerJump?.();
+      (ev.currentTarget as HTMLElement)?.blur?.();
+    });
+    bar.querySelector('[data-arc-weapon]')?.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      this.callbacks.onFireWeapon?.();
+      (ev.currentTarget as HTMLElement)?.blur?.();
     });
   }
 
@@ -845,14 +1018,14 @@ export class BrawlLobbyController {
       }
       const order: Array<{ place: 1 | 2 | 3; cls: string; label: string; crown: string }> = [
         { place: 2, cls: 'is-2nd', label: '2ND', crown: '' },
-        { place: 1, cls: 'is-1st', label: '1ST', crown: '👑' },
+        { place: 1, cls: 'is-1st', label: '1ST', crown: 'WINNER' },
         { place: 3, cls: 'is-3rd', label: '3RD', crown: '' },
       ];
       podiumEl.innerHTML = order
         .map(({ place, cls, label, crown }) => {
           const r = topByPlace.get(place);
           if (!r) return `<div class="podium-col ${cls} is-empty"></div>`;
-          const timeStr = typeof r.survivedSec === 'number' ? `${r.survivedSec.toFixed(0)}s` : `♥${r.stocksLeft}`;
+          const timeStr = typeof r.survivedSec === 'number' ? `${r.survivedSec.toFixed(0)}s` : `${r.stocksLeft} HP`;
           const isMe = Boolean(this.username && r.name === this.username);
           const isWin = winnerTeamId !== null ? r.teamId === winnerTeamId : r.placement === 1;
           return `
@@ -876,7 +1049,7 @@ export class BrawlLobbyController {
     const rest = sorted.filter((r) => r.placement > 3);
     rowsEl.innerHTML = rest
       .map((r) => {
-        const timeStr = typeof r.survivedSec === 'number' ? `${r.survivedSec.toFixed(0)}s` : `♥${r.stocksLeft}`;
+        const timeStr = typeof r.survivedSec === 'number' ? `${r.survivedSec.toFixed(0)}s` : `${r.stocksLeft} HP`;
         const isMe = Boolean(this.username && r.name === this.username);
         const isWin = winnerTeamId !== null && r.teamId === winnerTeamId;
         return `
