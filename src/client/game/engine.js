@@ -2034,6 +2034,7 @@ export function bootGame(hooks = {}) {
     let envWaterShaderMats = [];
     let envWaterwheelSpray = [];
     let envWaterwheelSpills = [];
+    let envWaterwheelFills = [];
     let envSunsetPlumes = [];
     let envOfficePapers = [];
     let envCitySpotlights = [];
@@ -2076,6 +2077,7 @@ export function bootGame(hooks = {}) {
       envWaterShaderMats = [];
       envWaterwheelSpray = [];
       envWaterwheelSpills = [];
+      envWaterwheelFills = [];
       envSunsetPlumes = [];
       envOfficePapers = [];
       envCitySpotlights = [];
@@ -2575,7 +2577,7 @@ export function bootGame(hooks = {}) {
       }
       envGroup.add(wfGrp);
 
-      // Spoked Wooden Waterwheel seated cleanly in open water with REALISTIC SHADER-DRIVEN flowing water!
+      // Physically accurate Overshot Wooden Waterwheel seated in open water with overhead timber flume!
       const wwMount = new THREE.Group();
       wwMount.position.set(wwx + 0.55, -1.68, wwz);
       const pierBase = addOutline(new THREE.Mesh(new THREE.BoxGeometry(2.4, 4.0, 2.7), rockMat));
@@ -2594,28 +2596,116 @@ export function bootGame(hooks = {}) {
         spoke.rotation.x = ang;
         wwGrp.add(spoke);
       }
+      // 8 Overshot trough buckets (sole board + angled retaining lip to visibly hold descending water!)
       for (let p = 0; p < 8; p++) {
         const ang = (p / 8) * Math.PI * 2;
-        const pad = addOutline(new THREE.Mesh(new THREE.BoxGeometry(1.65, 0.26, 0.85), woodBeamMat), true);
-        pad.position.set(0, Math.sin(ang) * 2.95, Math.cos(ang) * 2.95);
-        pad.rotation.x = ang;
-        wwGrp.add(pad);
+        const bucket = new THREE.Group();
+        bucket.position.set(0, Math.sin(ang) * 2.90, Math.cos(ang) * 2.90);
+        bucket.rotation.x = -ang;
+        const sole = addOutline(new THREE.Mesh(new THREE.BoxGeometry(1.62, 0.20, 0.74), woodBeamMat), true);
+        const lip = addOutline(new THREE.Mesh(new THREE.BoxGeometry(1.62, 0.34, 0.16), woodBeamMat), true);
+        lip.position.set(0, 0.20, 0.32);
+        lip.rotation.x = 0.42;
+        bucket.add(sole, lip);
+        wwGrp.add(bucket);
       }
       wwMount.add(pierBase, axle, wwGrp);
 
-      // 1) Continuous Curved Pouring Water Curtain on the outer visible spill face + 8 Paddle-Anchored Spilling Sheets
-      const curtainGeo = new THREE.PlaneGeometry(1.42, 3.6, 12, 24);
-      const cPos = curtainGeo.attributes.position;
-      for (let vi = 0; vi < cPos.count; vi++) {
-        const vx = cPos.getX(vi);
-        const vy = cPos.getY(vi);
-        const vNorm = 1.0 - (vy + 1.8) / 3.6; // 0 = top detachment, 1 = river entry
-        const curveY = 2.05 - vNorm * 4.13; // local y=2.05 down to local y=-2.08 (world y=-3.76)
-        const curveZ = 2.38 + vNorm * 0.72 + vNorm * vNorm * 0.28; // visible outer spilling face!
-        const archX = vx * (0.94 + vNorm * 0.20);
-        cPos.setXYZ(vi, archX, curveY, curveZ + (vx * vx) * 0.08);
+      // Overhead Voxel Timber Millrace / Flume supported by trestle posts on pierBase (feeds water onto top +Z buckets)
+      const flumeDarkMat = new THREE.MeshStandardMaterial({ color: 0x6B3E1C, map: getVoxelTex(0x6B3E1C, 'wood'), roughness: 0.86 });
+      const flumeGrp = new THREE.Group();
+      const flumeFloor = addOutline(new THREE.Mesh(new THREE.BoxGeometry(5.65, 0.24, 1.56), woodBeamMat), true);
+      flumeFloor.position.set(-2.10, 3.30, -0.22);
+      const flumeBackRail = addOutline(new THREE.Mesh(new THREE.BoxGeometry(5.65, 0.54, 0.18), flumeDarkMat), true);
+      flumeBackRail.position.set(-2.10, 3.60, -0.92);
+      const flumeFrontRailL = addOutline(new THREE.Mesh(new THREE.BoxGeometry(4.20, 0.54, 0.18), flumeDarkMat), true);
+      flumeFrontRailL.position.set(-2.82, 3.60, 0.48);
+      const flumeEndCap = addOutline(new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.54, 1.56), flumeDarkMat), true);
+      flumeEndCap.position.set(0.72, 3.60, -0.22);
+      const spoutLip = addOutline(new THREE.Mesh(new THREE.BoxGeometry(1.42, 0.20, 0.54), woodBeamMat), true);
+      spoutLip.position.set(0.0, 3.28, 0.66);
+      spoutLip.rotation.x = 0.16;
+      const spoutCheekL = addOutline(new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.42, 0.54), flumeDarkMat), true);
+      spoutCheekL.position.set(-0.68, 3.50, 0.66);
+      const spoutCheekR = addOutline(new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.42, 0.54), flumeDarkMat), true);
+      spoutCheekR.position.set(0.68, 3.50, 0.66);
+      [[-2.95, -0.82], [-2.95, 0.36], [-1.72, -0.82], [-1.72, 0.36]].forEach(([px, pz]) => {
+        const post = addOutline(new THREE.Mesh(new THREE.BoxGeometry(0.28, 2.38, 0.28), flumeDarkMat), true);
+        post.position.set(px, 2.08, pz);
+        flumeGrp.add(post);
+      });
+      flumeGrp.add(flumeFloor, flumeBackRail, flumeFrontRailL, flumeEndCap, spoutLip, spoutCheekL, spoutCheekR);
+
+      // Flowing shader water inside the overhead wooden flume trough
+      const flumeWaterMat = new THREE.ShaderMaterial({
+        transparent: true,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+        uniforms: { uTime: { value: 0 } },
+        vertexShader: `
+          varying vec2 vUv;
+          varying vec3 vNorm;
+          varying vec3 vViewPos;
+          void main() {
+            vUv = uv;
+            vNorm = normalize(normalMatrix * normal);
+            vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+            vViewPos = -mvPos.xyz;
+            gl_Position = projectionMatrix * mvPos;
+          }
+        `,
+        fragmentShader: `
+          uniform float uTime;
+          varying vec2 vUv;
+          varying vec3 vNorm;
+          varying vec3 vViewPos;
+          float hash21(vec2 p) {
+            p = fract(p * vec2(123.34, 456.21));
+            p += dot(p, p + 45.32);
+            return fract(p.x * p.y);
+          }
+          float noise(vec2 p) {
+            vec2 i = floor(p);
+            vec2 f = fract(p);
+            f = f * f * (3.0 - 2.0 * f);
+            return mix(
+              mix(hash21(i), hash21(i + vec2(1.0, 0.0)), f.x),
+              mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), f.x),
+              f.y
+            );
+          }
+          float fbm(vec2 p) {
+            return 0.54 * noise(p) + 0.30 * noise(p * 2.2 + vec2(1.7, 3.1)) + 0.16 * noise(p * 4.4 + vec2(4.2, 1.3));
+          }
+          void main() {
+            float n1 = fbm(vec2(vUv.x * 8.0 - uTime * 3.1, vUv.y * 3.4));
+            float n2 = fbm(vec2(vUv.x * 13.0 - uTime * 4.6, vUv.y * 5.2 + 1.9));
+            float s = smoothstep(0.28, 0.80, n1 * 0.6 + n2 * 0.45);
+            float fresnel = pow(1.0 - abs(dot(normalize(vNorm), normalize(vViewPos))), 2.0);
+            vec3 col = mix(vec3(0.08, 0.52, 0.68), vec3(0.42, 0.88, 0.96), s * 0.8 + fresnel * 0.35);
+            col = mix(col, vec3(0.95, 0.99, 1.0), smoothstep(0.64, 0.92, s + fresnel * 0.25));
+            gl_FragColor = vec4(col, 0.88);
+          }
+        `
+      });
+      const flumeStream = new THREE.Mesh(new THREE.PlaneGeometry(5.36, 1.24), flumeWaterMat);
+      flumeStream.rotation.x = -Math.PI / 2;
+      flumeStream.position.set(-2.08, 3.55, -0.22);
+      flumeGrp.add(flumeStream);
+      envWaterShaderMats.push(flumeWaterMat);
+
+      // Parabolic Inlet Spout pouring from the flume mouth into the top +Z descending buckets
+      const spoutGeo = new THREE.PlaneGeometry(1.18, 1.55, 8, 14);
+      const spPos = spoutGeo.attributes.position;
+      for (let vi = 0; vi < spPos.count; vi++) {
+        const vx = spPos.getX(vi);
+        const vy = spPos.getY(vi);
+        const tArc = 1.0 - (vy + 0.775) / 1.55; // 0 = flume lip, 1 = bucket catch
+        const py = 3.52 - tArc * tArc * 0.92;
+        const pz = 0.24 + tArc * 0.96;
+        spPos.setXYZ(vi, vx * (1.0 - tArc * 0.08), py, pz);
       }
-      curtainGeo.computeVertexNormals();
+      spoutGeo.computeVertexNormals();
       const waterCurtainMat = new THREE.ShaderMaterial({
         transparent: true,
         depthWrite: false,
@@ -2654,40 +2744,44 @@ export function bootGame(hooks = {}) {
             );
           }
           float fbm(vec2 p) {
-            float v = 0.0;
-            v += 0.52 * noise(p);
-            v += 0.30 * noise(p * 2.1 + vec2(1.7, 3.1));
-            v += 0.18 * noise(p * 4.3 + vec2(4.2, 1.3));
-            return v;
+            return 0.52 * noise(p) + 0.30 * noise(p * 2.1 + vec2(1.7, 3.1)) + 0.18 * noise(p * 4.3 + vec2(4.2, 1.3));
           }
           void main() {
             float u = vUv.x;
-            float v = 1.0 - vUv.y; // 0=top, 1=bottom
-            float flowA = fbm(vec2(u * 5.2, v * 4.2 - uTime * 3.4));
-            float flowB = fbm(vec2(u * 8.5 + 2.3, v * 6.5 - uTime * 4.9));
-            float streaks = smoothstep(0.32, 0.80, flowA * 0.62 + flowB * 0.48);
-            float edgeFade = smoothstep(0.0, 0.18, u) * smoothstep(1.0, 0.82, u);
-            float topFade = smoothstep(0.0, 0.16, v);
-            float botDissolve = smoothstep(1.0, 0.72, v + (flowB - 0.5) * 0.25);
-            float fresnel = pow(1.0 - abs(dot(normalize(vNorm), normalize(vViewPos))), 2.2);
-            vec3 deepAqua = vec3(0.09, 0.56, 0.72);
-            vec3 brightAqua = vec3(0.45, 0.88, 0.96);
-            vec3 foam = vec3(0.95, 0.99, 1.0);
-            vec3 col = mix(deepAqua, brightAqua, streaks * 0.85 + fresnel * 0.3);
-            col = mix(col, foam, smoothstep(0.58, 0.90, streaks + (v * 0.32) + fresnel * 0.25));
-            float alpha = (0.36 + streaks * 0.44 + fresnel * 0.18) * edgeFade * topFade * botDissolve;
+            float v = 1.0 - vUv.y;
+            float flowA = fbm(vec2(u * 5.6, v * 4.0 - uTime * 3.8));
+            float flowB = fbm(vec2(u * 9.0 + 2.3, v * 6.0 - uTime * 5.4));
+            float streaks = smoothstep(0.28, 0.78, flowA * 0.6 + flowB * 0.48);
+            float edgeFade = smoothstep(0.0, 0.16, u) * smoothstep(1.0, 0.84, u);
+            float botDissolve = smoothstep(1.0, 0.70, v + (flowB - 0.5) * 0.24);
+            float fresnel = pow(1.0 - abs(dot(normalize(vNorm), normalize(vViewPos))), 2.0);
+            vec3 col = mix(vec3(0.09, 0.58, 0.74), vec3(0.45, 0.89, 0.97), streaks * 0.85 + fresnel * 0.3);
+            col = mix(col, vec3(0.95, 0.99, 1.0), smoothstep(0.56, 0.88, streaks + v * 0.28 + fresnel * 0.22));
+            float alpha = (0.48 + streaks * 0.42 + fresnel * 0.14) * edgeFade * botDissolve;
             if (alpha < 0.02) discard;
             gl_FragColor = vec4(col, alpha);
           }
         `
       });
-      const curtainMesh = new THREE.Mesh(curtainGeo, waterCurtainMat);
-      wwMount.add(curtainMesh);
+      const spoutMesh = new THREE.Mesh(spoutGeo, waterCurtainMat);
+      flumeGrp.add(spoutMesh);
+      wwMount.add(flumeGrp);
       envWaterShaderMats.push(waterCurtainMat);
 
-      // 8 Dynamic Paddle-Anchored Spilling Water Sheets (hang vertically off each wooden paddle blade under gravity!)
-      const spillSheetGeo = new THREE.PlaneGeometry(1.36, 1.95, 6, 10);
-      spillSheetGeo.translate(0, -0.975, 0); // pivot at top edge so it hangs straight down from each paddle
+      // 8 Synchronized Bucket Water Fills (visible ONLY on the descending +Z gravity side!)
+      const bucketFillGeo = new THREE.BoxGeometry(1.32, 0.22, 0.52);
+      const bucketFillMat = new THREE.MeshBasicMaterial({ color: 0x38BDF8, transparent: true, opacity: 0.82 });
+      for (let p = 0; p < 8; p++) {
+        const ang = (p / 8) * Math.PI * 2;
+        const fillMesh = new THREE.Mesh(bucketFillGeo, bucketFillMat);
+        fillMesh.visible = false;
+        wwMount.add(fillMesh);
+        envWaterwheelFills.push({ mesh: fillMesh, paddleAngle: ang });
+      }
+
+      // 8 Exact Gravity-Synced Spilling Water Sheets (pour off tipping lower +Z buckets straight into the river!)
+      const spillSheetGeo = new THREE.PlaneGeometry(1.26, 2.05, 6, 10);
+      spillSheetGeo.translate(0, -1.025, 0);
       for (let p = 0; p < 8; p++) {
         const ang = (p / 8) * Math.PI * 2;
         const sMat = new THREE.ShaderMaterial({
@@ -2730,13 +2824,13 @@ export function bootGame(hooks = {}) {
               if (uFlow < 0.04) discard;
               float u = vUv.x;
               float v = 1.0 - vUv.y;
-              float n1 = noise(vec2(u * 6.0 + uSeed, v * 5.0 - uTime * 4.5));
-              float n2 = noise(vec2(u * 10.0 - uSeed, v * 8.0 - uTime * 6.2));
-              float s = smoothstep(0.28, 0.82, n1 * 0.6 + n2 * 0.45);
+              float n1 = noise(vec2(u * 6.0 + uSeed, v * 5.0 - uTime * 4.8));
+              float n2 = noise(vec2(u * 10.0 - uSeed, v * 8.0 - uTime * 6.6));
+              float s = smoothstep(0.28, 0.80, n1 * 0.6 + n2 * 0.45);
               float edge = smoothstep(0.0, 0.18, u) * smoothstep(1.0, 0.82, u);
-              float lenFade = smoothstep(1.0, 0.25, v + (n2 - 0.5) * 0.25) * smoothstep(0.0, 0.14, v);
-              vec3 col = mix(vec3(0.24, 0.78, 0.90), vec3(0.95, 0.99, 1.0), smoothstep(0.55, 0.90, s));
-              float a = (0.35 + s * 0.55) * edge * lenFade * uFlow;
+              float lenFade = smoothstep(1.0, 0.22, v + (n2 - 0.5) * 0.24) * smoothstep(0.0, 0.12, v);
+              vec3 col = mix(vec3(0.20, 0.76, 0.90), vec3(0.95, 0.99, 1.0), smoothstep(0.54, 0.88, s));
+              float a = (0.38 + s * 0.54) * edge * lenFade * uFlow;
               if (a < 0.02) discard;
               gl_FragColor = vec4(col, a);
             }
@@ -2749,23 +2843,25 @@ export function bootGame(hooks = {}) {
         envWaterShaderMats.push(sMat);
       }
 
-      // 2) Fine Soft-Alpha Spray Droplets & Rising Mist (THREE.Points with radial Gaussian shader)
+      // 2) Directional Soft-Alpha Spray & Mist (top flume-to-bucket entry + main lower +Z splash zone drifting downstream)
       const sprayCount = 56;
       const sprayPos = new Float32Array(sprayCount * 3);
       const spraySeeds = [];
       const spRng = createPRNG(314);
       for (let si = 0; si < sprayCount; si++) {
-        const isMist = si >= 34;
+        const isTop = si < 14;
+        const isMist = si >= 36;
         spraySeeds.push({
           isMist,
-          x0: (spRng() - 0.5) * 1.65,
-          y0: isMist ? -1.95 : (spRng() < 0.45 ? 1.85 : -1.85),
-          z0: isMist ? (spRng() < 0.5 ? -2.35 : 2.15) : (spRng() < 0.45 ? -1.85 : (spRng() < 0.5 ? -2.25 : 2.05)),
-          vx: (spRng() - 0.5) * (isMist ? 0.55 : 1.05),
-          vy: isMist ? (0.45 + spRng() * 0.75) : (1.2 + spRng() * 2.2),
-          vz: isMist ? (spRng() - 0.5) * 0.55 : ((spRng() < 0.5 ? -1 : 1) * (0.3 + spRng() * 0.9)),
+          isTop,
+          x0: (spRng() - 0.5) * 1.45,
+          y0: isTop ? 2.68 : (isMist ? -1.96 : -1.88),
+          z0: isTop ? (0.85 + spRng() * 0.45) : (2.25 + spRng() * 0.95),
+          vx: (spRng() - 0.5) * (isMist ? 0.65 : 0.95),
+          vy: isTop ? (0.55 + spRng() * 0.9) : (isMist ? (0.45 + spRng() * 0.75) : (1.1 + spRng() * 2.0)),
+          vz: isTop ? (0.35 + spRng() * 0.55) : (0.55 + spRng() * 1.15),
           phase: spRng(),
-          spd: isMist ? (0.35 + spRng() * 0.25) : (0.75 + spRng() * 0.55)
+          spd: isMist ? (0.34 + spRng() * 0.24) : (0.80 + spRng() * 0.52)
         });
       }
       const sprayGeo = new THREE.BufferGeometry();
@@ -2872,10 +2968,10 @@ export function bootGame(hooks = {}) {
           }
         `
       });
-      const riverChurnDisc = new THREE.Mesh(new THREE.CircleGeometry(4.25, 48), riverChurnMat);
+      const riverChurnDisc = new THREE.Mesh(new THREE.CircleGeometry(4.05, 48), riverChurnMat);
       riverChurnDisc.rotation.x = -Math.PI / 2;
-      riverChurnDisc.position.set(wwx + 0.55, -3.72, wwz);
-      envGroup.add(riverChurnDisc);
+      riverChurnDisc.position.set(0, -2.04, 2.05);
+      wwMount.add(riverChurnDisc);
       envWaterShaderMats.push(riverChurnMat);
 
       // 3 Crisp Mossy Cobblestone Stepping-Stone Slabs cleanly spaced outside stone parapet on ALL levels 1..5
@@ -5433,7 +5529,10 @@ export function bootGame(hooks = {}) {
       if (e.code === 'Space') {
         e.preventDefault();
         if (gameState === 'PLAYING' && !paused) {
-          if (coopSession && coopSession.isBrawl && brawlSession && brawlSession.primedSlot !== null) {
+          const primedObj = (coopSession && coopSession.isBrawl && brawlSession && brawlSession.primedSlot !== null)
+            ? brawlSession.skills[brawlSession.primedSlot]
+            : null;
+          if (primedObj && primedObj.state === 'primed' && primedObj.id === 'hulk_leap') {
             triggerBrawlSkillSlot(brawlSession.primedSlot);
           } else {
             triggerJump();
@@ -5647,13 +5746,32 @@ export function bootGame(hooks = {}) {
       return player.y > 0.08 || player.vy > 0.4 || (player.jumpAirGrace || 0) > 0;
     }
 
+    function isPlayerOnSolidPlatform() {
+      const activeR = getActiveArenaRadius();
+      if (activeR <= 0.12) return false;
+      const edgeR = getOctagonEdgeRadius(player.x, player.z, activeR);
+      if (Math.hypot(player.x, player.z) > edgeR + 0.12) return false;
+      const ring = getRingContainingPoint(player.x, player.z);
+      if (!ring || ring.state === 'FALLING' || ring.state === 'GONE') return false;
+      if (coopSession && coopSession.isBrawl && brawlSession && brawlSession.gadgets) {
+        for (let i = 0; i < brawlSession.gadgets.length; i++) {
+          const g = brawlSession.gadgets[i];
+          if (g.kind === 'tile_pit' && g.age >= 0.45 && Math.hypot(player.x - g.x, player.z - g.z) < g.radius - 0.25) {
+            return false;
+          }
+        }
+      }
+      return true;
+    }
+
     function triggerJump() {
       if (coopSession) {
         const lh = getLocalHuman();
         if (!lh || !lh.alive || lh.falling) return;
       }
       if (gameState !== 'PLAYING' || paused || introTimer > 0) return;
-      if (player.y <= 0.02 || player.coyoteTimer > 0) {
+      if (!isPlayerOnSolidPlatform()) return;
+      if (player.y >= -0.04 && player.y <= 0.06) {
         player.vy = 9.4;
         player.y = Math.max(player.y, 0.03);
         player.coyoteTimer = 0;
@@ -5716,9 +5834,9 @@ export function bootGame(hooks = {}) {
           hazardObj.hitPlayer = true;
         }
         brawlSession.reflectStacks = Math.min(4, (brawlSession.reflectStacks || 0) + 1);
-        spawnShockwave(player.x, player.z, 0xA78BFA, 2.5);
-        spawnParticles(player.x, 0.7, player.z, 0xA78BFA, 10);
+        vfx.spawnImpactEffect('kinetic_reflector', player.x, player.z, 2.3, 0xA78BFA);
         spawnFloatPopup(player.x, player.z, 'REFLECT!', 'graze');
+        sound.playUpvote();
         return false;
       }
       if (hazardObj) {
@@ -10648,7 +10766,7 @@ export function bootGame(hooks = {}) {
             player.ledgeSaveUsed = false;
           }
         } else {
-          player.coyoteTimer = Math.max(0, (player.coyoteTimer || 0) - dt);
+          player.coyoteTimer = 0;
           if (player.dashTimer > 0) {
             player.vy -= 24.0 * dt;
             player.y += player.vy * dt;
@@ -11016,6 +11134,44 @@ export function bootGame(hooks = {}) {
         }
       }
 
+      function deflectBossProjectile(pr) {
+        let dx = pr.x - player.x;
+        let dz = pr.z - player.z;
+        let dLen = Math.hypot(dx, dz);
+        if (dLen < 0.05) {
+          dx = -pr.vx;
+          dz = -pr.vz;
+          dLen = Math.hypot(dx, dz) || 1;
+        }
+        let ux = dx / dLen;
+        let uz = dz / dLen;
+        const bossLen = Math.hypot(-pr.x, -pr.z) || 1;
+        const bx = -pr.x / bossLen;
+        const bz = -pr.z / bossLen;
+        if (ux * bx + uz * bz > -0.25) {
+          ux = ux * 0.55 + bx * 0.45;
+          uz = uz * 0.55 + bz * 0.45;
+          const uLen = Math.hypot(ux, uz) || 1;
+          ux /= uLen; uz /= uLen;
+        }
+        const spd = Math.max(10.5, Math.hypot(pr.vx, pr.vz) * 1.45);
+        pr.vx = ux * spd;
+        pr.vz = uz * spd;
+        pr.reflected = true;
+        pr.hitPlayer = true;
+        pr.nearMiss = false;
+        pr.grazed = true;
+        if (pr.mesh && pr.kind === 'arrow') {
+          pr.mesh.rotation.y = Math.atan2(pr.vx, pr.vz);
+        }
+        if (brawlSession) {
+          brawlSession.reflectStacks = Math.min(4, (brawlSession.reflectStacks || 0) + 1);
+        }
+        vfx.spawnImpactEffect('kinetic_reflector', pr.x, pr.z, 1.9, 0xA78BFA);
+        spawnFloatPopup(pr.x, pr.z, 'REFLECT!', 'graze');
+        sound.playUpvote();
+      }
+
       const projDespawnR = (ringObjs[3] ? ringObjs[3].outer : 13.4) + 1.6;
       for (let i = projectiles.length - 1; i >= 0; i--) {
         const pr = projectiles[i];
@@ -11032,21 +11188,34 @@ export function bootGame(hooks = {}) {
         }
         fxTrail(pr.x, pr.z, pr.vx, pr.vz);
 
-        if (localCanInteract) {
+        if (pr.reflected && Math.hypot(pr.x, pr.z) < 1.85) {
+          vfx.spawnImpactEffect('kinetic_reflector', pr.x, pr.z, 2.0, 0xA78BFA);
+          spawnFloatPopup(pr.x, pr.z, 'DEFLECT HIT!', 'graze');
+          hazardGroup.remove(pr.mesh);
+          projectiles.splice(i, 1);
+          continue;
+        }
+
+        if (localCanInteract && !pr.reflected) {
           const d = Math.hypot(player.x - pr.x, player.z - pr.z);
-          const hitRad = (pr.hitR || 0.40) + PLAYER_RADIUS * 0.55;
-          const airborne = isPlayerJumpAirborne();
-          if (airborne && d < (pr.hitR || 0.40) + GRAZE_EXTRA) {
-            pr.jumpedOver = true;
-            pr.nearMiss = false;
-          } else if (d < hitRad) {
-            if (player.dashTimer > 0) triggerGraze(pr, true); else damagePlayer(pr);
-            if (gameState !== 'PLAYING') return;
-          } else if (!airborne && !pr.jumpedOver && d < (pr.hitR || 0.40) + GRAZE_EXTRA && !pr.hitPlayer && player.invulnTimer <= 0) {
-            pr.nearMiss = true;
-          } else if (pr.nearMiss && !pr.jumpedOver && !airborne && !pr.hitPlayer && !pr.grazed) {
-            triggerGraze(pr, false);
-            if (gameState !== 'PLAYING') return;
+          const reflectorUp = Boolean(coopSession && coopSession.isBrawl && brawlSession && brawlSession.reflectTimer > 0);
+          if (reflectorUp && d < (pr.hitR || 0.40) + 2.35) {
+            deflectBossProjectile(pr);
+          } else {
+            const hitRad = (pr.hitR || 0.40) + PLAYER_RADIUS * 0.55;
+            const airborne = isPlayerJumpAirborne();
+            if (airborne && d < (pr.hitR || 0.40) + GRAZE_EXTRA) {
+              pr.jumpedOver = true;
+              pr.nearMiss = false;
+            } else if (d < hitRad) {
+              if (player.dashTimer > 0) triggerGraze(pr, true); else damagePlayer(pr);
+              if (gameState !== 'PLAYING') return;
+            } else if (!airborne && !pr.jumpedOver && d < (pr.hitR || 0.40) + GRAZE_EXTRA && !pr.hitPlayer && player.invulnTimer <= 0) {
+              pr.nearMiss = true;
+            } else if (pr.nearMiss && !pr.jumpedOver && !airborne && !pr.hitPlayer && !pr.grazed) {
+              triggerGraze(pr, false);
+              if (gameState !== 'PLAYING') return;
+            }
           }
         }
 
@@ -11057,7 +11226,7 @@ export function bootGame(hooks = {}) {
         if (Math.hypot(pr.x, pr.z) > projDespawnR) {
           hazardGroup.remove(pr.mesh);
           projectiles.splice(i, 1);
-          if (localCanInteract && pr.nearMiss && !pr.jumpedOver && !isPlayerJumpAirborne() && !pr.hitPlayer && !pr.grazed) {
+          if (localCanInteract && !pr.reflected && pr.nearMiss && !pr.jumpedOver && !isPlayerJumpAirborne() && !pr.hitPlayer && !pr.grazed) {
             triggerGraze(pr, false);
             if (gameState !== 'PLAYING') return;
           }
@@ -11342,22 +11511,40 @@ export function bootGame(hooks = {}) {
       envWaterwheels.forEach((ww) => {
         ww.mesh.rotation.x += ww.spd * rawDt;
         const rotX = ww.mesh.rotation.x;
-        // Position each paddle-anchored spilling water sheet vertically off its rising wooden blade!
+        // Exact Three.js rotateX(+rotX) transform: eff = paddleAngle - rotX
+        // Top (+pi/2) -> descending front (+Z, eff -> 0) -> bottom submerged (-pi/2) -> rising back (-Z, dry)
+        const wrapRad = (a) => {
+          let r = a % (Math.PI * 2);
+          if (r > Math.PI) r -= Math.PI * 2;
+          if (r < -Math.PI) r += Math.PI * 2;
+          return r;
+        };
+        envWaterwheelFills.forEach((fl) => {
+          const eff = wrapRad(fl.paddleAngle - rotX);
+          const inCarryArc = eff > -0.45 && eff < 1.48;
+          fl.mesh.visible = inCarryArc;
+          if (inCarryArc) {
+            fl.mesh.position.set(0, Math.sin(eff) * 2.86, Math.cos(eff) * 2.86);
+            fl.mesh.rotation.x = -eff;
+            const fillScale = Math.max(0.2, Math.min(1.0, (eff + 0.45) / 0.85));
+            fl.mesh.scale.set(1.0, fillScale, 1.0);
+          }
+        });
         envWaterwheelSpills.forEach((sp) => {
-          const eff = rotX + sp.paddleAngle;
+          const eff = wrapRad(sp.paddleAngle - rotX);
           const sy = Math.sin(eff);
           const sz = Math.cos(eff);
-          // Active on ascending/outer side (emerge from river up past apex, then taper off)
           const rY = sy * 2.95;
           const rZ = sz * 2.95;
           sp.mesh.position.set(0, rY, rZ);
-          const onSpillArc = sy > -0.22 && sz > -0.35;
+          // Only pour vertically off descending lower +Z buckets as they tip open toward the river!
+          const onSpillArc = sz > 0.56 && eff < 0.52 && eff > -0.78;
           const flow = onSpillArc
-            ? Math.max(0, Math.min(1, ((sy + 0.22) / 0.95) * (sz > -0.1 ? 1.0 : (sz + 0.35) / 0.25)))
+            ? Math.max(0, Math.min(1, ((0.52 - eff) / 0.36) * ((eff + 0.78) / 0.36)))
             : 0;
           sp.mesh.visible = flow > 0.04;
           sp.mat.uniforms.uFlow.value = flow;
-          const maxLen = Math.max(0.25, Math.min(1.0, (rY + 2.08) / 1.95));
+          const maxLen = Math.max(0.22, Math.min(1.05, (rY + 2.08) / 2.05));
           sp.mesh.scale.set(1.0, maxLen, 1.0);
         });
       });
@@ -12287,6 +12474,23 @@ export function bootGame(hooks = {}) {
         camFollow.recoilVel = -2.8;
         radialBrawlBlast(player.x, player.z, 4.0, 25.0, 0xFACC15, 'METEOR BLAST!', 'meteor_surf');
       } else if (slot.id === 'kinetic_reflector') {
+        for (let pi = 0; pi < projectiles.length; pi++) {
+          const pr = projectiles[pi];
+          if (!pr.reflected && Math.hypot(pr.x - player.x, pr.z - player.z) < 4.8) {
+            let dx = pr.x - player.x;
+            let dz = pr.z - player.z;
+            const dLen = Math.hypot(dx, dz) || 1;
+            const spd = Math.max(11.0, Math.hypot(pr.vx, pr.vz) * 1.45);
+            pr.vx = (dx / dLen) * spd;
+            pr.vz = (dz / dLen) * spd;
+            pr.reflected = true;
+            pr.hitPlayer = true;
+            pr.nearMiss = false;
+            pr.grazed = true;
+            if (pr.mesh && pr.kind === 'arrow') pr.mesh.rotation.y = Math.atan2(pr.vx, pr.vz);
+            brawlSession.reflectStacks = Math.min(4, (brawlSession.reflectStacks || 0) + 1);
+          }
+        }
         const bonus = (brawlSession.reflectStacks || 0) * 4.5;
         brawlSession.reflectTimer = 0;
         brawlSession.reflectStacks = 0;
@@ -13603,6 +13807,33 @@ export function bootGame(hooks = {}) {
       addBtn('SKILL:1', () => triggerBrawlSkillSlot(0));
       addBtn('SKILL:2', () => triggerBrawlSkillSlot(1));
       addBtn('SKILL:3', () => triggerBrawlSkillSlot(2));
+      addBtn('SPAWN:BOSSPROJ', () => {
+        const baseAng = Math.atan2(player.z, player.x);
+        [-0.16, 0, 0.16].forEach((da) => {
+          const a = baseAng + da;
+          const dist = Math.max(2.0, Math.min(6.2, Math.hypot(player.x, player.z) + 5.8));
+          const sx = player.x - Math.cos(a) * Math.min(dist, 5.5);
+          const sz = player.z - Math.sin(a) * Math.min(dist, 5.5);
+          const dirX = Math.cos(a);
+          const dirZ = Math.sin(a);
+          const spd = 7.2;
+          const m = currentThemeKey === 'slate' ? makeSlateArrowMesh(false) : makeBurstMesh();
+          if (currentThemeKey === 'slate' || currentThemeKey === 'sunset') m.rotation.y = Math.atan2(dirX, dirZ);
+          m.position.set(sx, 0.6, sz);
+          hazardGroup.add(m);
+          projectiles.push({
+            id: nextHazardId++,
+            x: sx, z: sz,
+            vx: dirX * spd, vz: dirZ * spd,
+            hitR: 0.44,
+            kind: currentThemeKey === 'slate' ? 'arrow' : 'orb',
+            isDown: false,
+            mesh: m,
+            spin: currentThemeKey !== 'slate' && currentThemeKey !== 'sunset',
+            grazed: false, hitPlayer: false, nearMiss: false
+          });
+        });
+      });
       document.body.appendChild(bar);
       window.__dodgeTest = {
         equipWeapon(id, ammo = 3) {

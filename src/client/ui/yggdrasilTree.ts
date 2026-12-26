@@ -1110,10 +1110,10 @@ export class YggdrasilSkillTreeController {
         const cls = ['ygg-loadout-pill', eqDef ? 'filled' : 'empty', isSelEq ? 'active' : '']
           .filter(Boolean)
           .join(' ');
-        return `<div class="${cls}" aria-label="Slot ${i + 1}: ${eqDef ? eqDef.shortName : 'Empty'}">
+        return `<button type="button" class="${cls}" data-ygg-slot-pick="${eqId ?? ''}" ${eqId ? '' : 'disabled'} aria-label="Slot ${i + 1}: ${eqDef ? eqDef.shortName : 'Empty'}">
           <span class="ygg-lp-num">${i + 1}</span>
           <span class="ygg-lp-name">${eqDef ? eqDef.shortName : 'EMPTY'}</span>
-        </div>`;
+        </button>`;
       })
       .join('');
 
@@ -1170,6 +1170,14 @@ export class YggdrasilSkillTreeController {
     this.uiEl.querySelectorAll<HTMLButtonElement>('[data-ygg-pick]').forEach((btn) => {
       btn.addEventListener('click', () => {
         this.selectedSkill = btn.getAttribute('data-ygg-pick') as BrawlSkillId;
+        this.renderUi();
+      });
+    });
+    this.uiEl.querySelectorAll<HTMLButtonElement>('[data-ygg-slot-pick]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const pick = btn.getAttribute('data-ygg-slot-pick') as BrawlSkillId | '';
+        if (!pick || !BRAWL_SKILLS[pick]) return;
+        this.selectedSkill = pick;
         this.renderUi();
       });
     });

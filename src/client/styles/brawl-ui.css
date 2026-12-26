@@ -812,11 +812,18 @@ body.skills-screen-active #live-board {
   background: var(--rc-btn-bg);
   color: var(--rc-ink);
   font-family: 'IBM Plex Mono', monospace;
-  cursor: default;
+  cursor: pointer;
+  transition: transform 0.08s ease, box-shadow 0.08s ease;
 }
-.ygg-loadout-pill.empty {
+.ygg-loadout-pill:not(:disabled):hover {
+  transform: translate(-1px, -1px);
+  box-shadow: 2px 2px 0 var(--rc-shadow);
+}
+.ygg-loadout-pill.empty,
+.ygg-loadout-pill:disabled {
   border-style: dashed;
   color: var(--rc-muted);
+  cursor: default;
 }
 .ygg-loadout-pill.active {
   background: var(--rc-score-bg);
