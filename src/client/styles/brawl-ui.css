@@ -931,32 +931,6 @@ body.skills-screen-active #live-board {
   color: #14532d;
 }
 
-/* Top-screen Brawl Range Alert (e.g. Lasso Swap OUT OF RANGE) */
-#brawl-range-alert {
-  margin-top: 6px;
-  padding: 5px 14px;
-  background: rgba(15, 23, 42, 0.9);
-  border: 2px solid #f472b6;
-  color: #fdf2f8;
-  font-family: 'IBM Plex Mono', monospace;
-  font-size: 11px;
-  font-weight: 800;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  box-shadow: 0 4px 18px rgba(244, 114, 182, 0.35);
-  opacity: 0;
-  transform: translateY(-6px);
-  pointer-events: none;
-  transition: opacity 0.14s ease, transform 0.14s ease;
-}
-#brawl-range-alert.show {
-  opacity: 1;
-  transform: translateY(0);
-}
-html[data-state="START"] #brawl-range-alert {
-  display: none !important;
-}
-
 /* ============================================================================
    Multiplayer Brawl HUD Integration — Uses exact Solo .hud (hiding ONLY GRAZE)
    + Compact Bottom Weapon & Yggdrasil Skill Loadout Bar
