@@ -1118,7 +1118,7 @@ export function bootGame(hooks = {}) {
       const dailyTh = THEMES[DAILY_THEME_KEY] || THEMES.slate;
       const activeTh = THEMES[currentThemeKey] || dailyTh;
       const startBadge = document.getElementById('start-badge');
-      if (startBadge) startBadge.textContent = `Daily #${DAILY_NUM} · ${activeTh.name} boss`;
+      if (startBadge) startBadge.textContent = `DAILY #${DAILY_NUM} · ${activeTh.name.toUpperCase()} BOSS`;
       const btnPlay = document.getElementById('btn-play');
       if (btnPlay) btnPlay.textContent = `PLAY DAILY #${DAILY_NUM}`;
       const themePill = document.getElementById('daily-theme-pill');
@@ -1142,18 +1142,18 @@ export function bootGame(hooks = {}) {
       const userPill = document.getElementById('daily-user-pill');
       if (userPill) {
         if (serverUsername) {
-          userPill.classList.remove('guest-pill');
+          userPill.className = 'daily-meta-pill user-pill';
           userPill.textContent = serverUsername;
         } else {
-          userPill.classList.add('guest-pill');
-          userPill.textContent = 'Pick Username';
+          userPill.className = 'daily-meta-pill guest-pill';
+          userPill.textContent = 'Guest · Log in to save your score';
         }
       }
       const winnerPill = document.getElementById('daily-winner-pill');
       if (winnerPill) {
         if (typeof yesterdayWinnerInfo !== 'undefined' && yesterdayWinnerInfo && yesterdayWinnerInfo.username) {
           winnerPill.classList.remove('is-hidden');
-          winnerPill.textContent = `#${yesterdayWinnerInfo.day} won by ${yesterdayWinnerInfo.username} (${Number(yesterdayWinnerInfo.score || 0).toLocaleString()})`;
+          winnerPill.textContent = `DAILY #${yesterdayWinnerInfo.day} WINNER · ${yesterdayWinnerInfo.username} (${Number(yesterdayWinnerInfo.score || 0).toLocaleString()})`;
         } else {
           winnerPill.classList.add('is-hidden');
           winnerPill.textContent = '';
@@ -1164,8 +1164,8 @@ export function bootGame(hooks = {}) {
         const isCareerOnly = typeof isDailyAttemptedForTier === 'function' && isDailyAttemptedForTier(currentGameLevel);
         statusPill.classList.toggle('career-only', isCareerOnly);
         statusPill.textContent = isCareerOnly
-          ? 'Daily points are off. This run counts for career points.'
-          : 'Currently playing for daily points.';
+          ? 'DAILY POINTS OFF · PLAYING FOR CAREER POINTS'
+          : 'CURRENTLY PLAYING FOR DAILY POINTS';
       }
     }
 
@@ -1174,17 +1174,23 @@ export function bootGame(hooks = {}) {
       const rightEl = document.getElementById('start-mem-right');
       if (!leftEl || !rightEl) return;
       const tierBest = runMemory.personalBests ? (runMemory.personalBests[currentGameLevel] || 0) : runMemory.bestScore;
-      const tierName = currentGameLevel.charAt(0).toUpperCase() + currentGameLevel.slice(1);
-      const streakVal = runMemory.streak || 0;
-      const streakTxt = streakVal === 1 ? '1 day' : `${streakVal} days`;
-      leftEl.innerHTML =
-        `<div class="menu-stat-row"><span>Best · ${tierName}</span><strong>${(tierBest || 0).toLocaleString()}</strong></div>` +
-        `<div class="menu-stat-row"><span>Career</span><strong>${(runMemory.careerScore || 0).toLocaleString()}</strong></div>`;
-      rightEl.innerHTML =
-        `<div class="menu-stat-row"><span>Streak</span><strong>${streakTxt}</strong></div>` +
-        `<div class="menu-stat-row"><span>Runs</span><strong>${(runMemory.runs || 0).toLocaleString()}</strong></div>`;
-      leftEl.classList.add('show');
-      rightEl.classList.add('show');
+      const displayBest = Math.max(tierBest || 0, runMemory.bestScore || 0);
+      if (runMemory.runs > 0 || runMemory.careerScore > 0 || displayBest > 0) {
+        const lastHtml = runMemory.lastScore > 0 ? `<span>LAST: <strong>${runMemory.lastScore.toLocaleString()}</strong> (${runMemory.lastRank})</span>` : '';
+        const careerHtml = runMemory.careerScore > 0 ? `<span>CAREER: <strong>${runMemory.careerScore.toLocaleString()}</strong></span>` : '';
+        leftEl.innerHTML =
+          `<span>BEST (${currentGameLevel.toUpperCase()}): <strong>${(tierBest || 0).toLocaleString()}</strong></span>` +
+          lastHtml;
+        rightEl.innerHTML =
+          careerHtml +
+          `<span>STREAK: <strong>${runMemory.streak || 0}d</strong></span>` +
+          `<span>RUNS: <strong>${runMemory.runs}</strong></span>`;
+        leftEl.classList.add('show');
+        rightEl.classList.add('show');
+      } else {
+        leftEl.classList.remove('show');
+        rightEl.classList.remove('show');
+      }
     }
 
     // Optional Devvit Web host bridge (hydrates real subreddit rivals & shared heatmap when embedded)
@@ -1435,12 +1441,12 @@ export function bootGame(hooks = {}) {
     }
 
     const BASE_CAM_POS = new THREE.Vector3(0, 27, 21);
-    let homeStage = 'setup'; // Full-arena view on opening with sidebar visible and bottom dock collapsed
+    let homeStage = 'hero'; // 'hero' (44deg tilted boss front landing) | 'setup' (full map-select view)
     let inspectMode = false;
-    let inspectReturnStage = 'setup';
-    const camAnim = { azim: 0, elev: Math.atan2(27, 21), dist: 34.2, tx: 0, ty: 0, tz: 1.6, halfH: 16.2 };
+    let inspectReturnStage = 'hero';
+    const camAnim = { azim: -0.58, elev: 0.14, dist: 20.0, tx: 0, ty: 2.60, tz: 0, halfH: 4.85 };
     document.documentElement.dataset.state = 'START';
-    document.documentElement.dataset.homeStage = 'setup';
+    document.documentElement.dataset.homeStage = 'hero';
 
     function getPlayHalfH(aspect, outerR) {
       const envPushCam = Math.max(0, outerR - 13.4);
@@ -4630,8 +4636,8 @@ export function bootGame(hooks = {}) {
       if (statusPill) {
         statusPill.classList.toggle('career-only', unlockAll);
         statusPill.textContent = unlockAll
-          ? 'Daily points are off. This run counts for career points.'
-          : 'Currently playing for daily points.';
+          ? 'DAILY POINTS OFF · PLAYING FOR CAREER POINTS'
+          : 'CURRENTLY PLAYING FOR DAILY POINTS';
       }
     }
 
@@ -4776,7 +4782,7 @@ export function bootGame(hooks = {}) {
       camera.position.copy(savedPos);
       applyTheme(savedTheme);
       resizeCamera();
-      snapCamToPose(getMenuCamPose(0));
+      snapCamToPose(getHeroPose(0));
       updateHomeStageUI();
     }
 
@@ -4973,20 +4979,16 @@ export function bootGame(hooks = {}) {
       const labelEl = document.getElementById('arena-level-label');
       if (labelEl) {
         const totalMult = getScoreMultiplier();
-        if (unlocked < 5) {
-          const lockedRange = unlocked + 1 === 5 ? '5 locked' : `${unlocked + 1}–5 locked`;
-          labelEl.textContent = `${lockedRange} · ×${totalMult.toFixed(2)}`;
-        } else {
-          labelEl.textContent = `×${totalMult.toFixed(2)}`;
-        }
+        labelEl.textContent = `ARENA LEVEL (TOTAL ×${totalMult.toFixed(2)}):`;
       }
       document.querySelectorAll('#arena-level-bar .arena-lvl-btn').forEach((btn) => {
         const lvl = parseInt(btn.dataset.arenaLevel, 10);
+        const spec = getArenaLevelSpec(lvl);
         const locked = lvl > unlocked;
         btn.disabled = locked;
         btn.classList.toggle('locked', locked);
         btn.classList.toggle('active', lvl === currentArenaLevel);
-        btn.textContent = String(lvl);
+        btn.textContent = locked ? `🔒 ${lvl} · ${spec.scoreMult.toFixed(1)}x` : `Lv ${lvl} · ${spec.scoreMult.toFixed(1)}x`;
       });
     }
 
@@ -9325,64 +9327,9 @@ export function bootGame(hooks = {}) {
 
     document.getElementById('btn-tut-prev').addEventListener('click', prevTutorial);
     document.getElementById('btn-tut-next').addEventListener('click', advanceTutorial);
-    const btnPlayEl = document.getElementById('btn-play');
-    if (btnPlayEl) btnPlayEl.addEventListener('click', enterSetupStage);
+    document.getElementById('btn-play').addEventListener('click', enterSetupStage);
     document.getElementById('btn-start-run').addEventListener('click', () => openTutorial(false));
-    const syncMenuSoundUI = () => {
-      const ms = document.getElementById('btn-menu-sound');
-      if (ms) {
-        ms.textContent = sound.muted ? 'Muted' : 'Sound';
-        ms.classList.toggle('is-muted', sound.muted);
-      }
-    };
-    syncMenuSoundUI();
-    document.getElementById('btn-setup-back').addEventListener('click', () => {
-      homeStage = 'setup';
-      inspectMode = false;
-      const startEl = document.getElementById('start-overlay');
-      if (startEl) startEl.classList.remove('sidebar-collapsed');
-      const sideBtn = document.getElementById('btn-toggle-sidebar');
-      if (sideBtn) {
-        sideBtn.setAttribute('aria-expanded', 'true');
-        sideBtn.innerHTML = '&lsaquo;';
-      }
-      updateHomeStageUI();
-    });
-    const btnToggleSidebar = document.getElementById('btn-toggle-sidebar');
-    if (btnToggleSidebar) {
-      btnToggleSidebar.addEventListener('click', (e) => {
-        e.stopPropagation();
-        const startEl = document.getElementById('start-overlay');
-        if (!startEl) return;
-        const collapsed = startEl.classList.toggle('sidebar-collapsed');
-        btnToggleSidebar.setAttribute('aria-expanded', String(!collapsed));
-        btnToggleSidebar.setAttribute('aria-label', collapsed ? 'Expand sidebar' : 'Collapse sidebar');
-        btnToggleSidebar.innerHTML = collapsed ? '&rsaquo;' : '&lsaquo;';
-      });
-    }
-    const btnToggleBottomDock = document.getElementById('btn-toggle-bottom-dock');
-    const menuBottomDock = document.getElementById('menu-bottom-dock');
-    if (btnToggleBottomDock && menuBottomDock) {
-      btnToggleBottomDock.addEventListener('click', (e) => {
-        e.stopPropagation();
-        const collapsed = menuBottomDock.classList.toggle('is-collapsed');
-        btnToggleBottomDock.setAttribute('aria-expanded', String(!collapsed));
-        btnToggleBottomDock.setAttribute('aria-label', collapsed ? 'Expand arenas and settings' : 'Collapse arenas and settings');
-        btnToggleBottomDock.innerHTML = collapsed ? 'Arenas &amp; Settings &#9650;' : 'Hide Arenas &amp; Settings &#9660;';
-      });
-    }
-    const btnMenuSound = document.getElementById('btn-menu-sound');
-    if (btnMenuSound) {
-      btnMenuSound.addEventListener('click', (e) => {
-        e.stopPropagation();
-        sound.init();
-        const m = sound.toggleMute();
-        document.getElementById('ico-on').style.display = m ? 'none' : 'block';
-        document.getElementById('ico-off').style.display = m ? 'block' : 'none';
-        syncMenuSoundUI();
-        btnMenuSound.blur();
-      });
-    }
+    document.getElementById('btn-setup-back').addEventListener('click', enterHeroStage);
     document.getElementById('btn-tutorial').addEventListener('click', () => openTutorial(true));
     document.getElementById('btn-retry').addEventListener('click', startRun);
     document.getElementById('btn-next-level').addEventListener('click', () => {
@@ -9394,7 +9341,7 @@ export function bootGame(hooks = {}) {
     document.getElementById('btn-menu').addEventListener('click', goToMenu);
     function unlockMenuAudio(e) {
       if (gameState !== 'START') return;
-      if (e && e.target && typeof e.target.closest === 'function' && (e.target.closest('#btn-retry') || e.target.closest('#btn-next-level') || e.target.closest('#btn-mute') || e.target.closest('#btn-menu-sound'))) return;
+      if (e && e.target && typeof e.target.closest === 'function' && (e.target.closest('#btn-retry') || e.target.closest('#btn-next-level') || e.target.closest('#btn-mute'))) return;
       sound.init();
       if (sound.ctx && sound.ctx.state === 'suspended') {
         sound.ctx.resume().then(() => {
@@ -9452,7 +9399,6 @@ export function bootGame(hooks = {}) {
       const m = sound.toggleMute();
       document.getElementById('ico-on').style.display = m ? 'none' : 'block';
       document.getElementById('ico-off').style.display = m ? 'block' : 'none';
-      syncMenuSoundUI();
       if (e.currentTarget && typeof e.currentTarget.blur === 'function') e.currentTarget.blur();
     });
 
