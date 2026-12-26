@@ -1123,12 +1123,7 @@ export function bootGame(hooks = {}) {
       if (btnPlay) btnPlay.textContent = `PLAY DAILY #${DAILY_NUM}`;
       const themePill = document.getElementById('daily-theme-pill');
       if (themePill) {
-        themePill.innerHTML = '';
-        themePill.append('DAILY THEME ');
-        const accent = document.createElement('span');
-        accent.className = 'meta-accent';
-        accent.textContent = dailyTh.name.toUpperCase();
-        themePill.appendChild(accent);
+        themePill.textContent = `Theme: ${dailyTh.name}`;
       }
       const seedPill = document.getElementById('daily-seed-pill');
       if (seedPill) {
@@ -1146,14 +1141,14 @@ export function bootGame(hooks = {}) {
           userPill.textContent = serverUsername;
         } else {
           userPill.className = 'daily-meta-pill guest-pill';
-          userPill.textContent = 'Guest · Log in to save your score';
+          userPill.textContent = 'Log in to save score';
         }
       }
       const winnerPill = document.getElementById('daily-winner-pill');
       if (winnerPill) {
         if (typeof yesterdayWinnerInfo !== 'undefined' && yesterdayWinnerInfo && yesterdayWinnerInfo.username) {
           winnerPill.classList.remove('is-hidden');
-          winnerPill.textContent = `DAILY #${yesterdayWinnerInfo.day} WINNER · ${yesterdayWinnerInfo.username} (${Number(yesterdayWinnerInfo.score || 0).toLocaleString()})`;
+          winnerPill.textContent = `#${yesterdayWinnerInfo.day} winner: ${yesterdayWinnerInfo.username} (${Number(yesterdayWinnerInfo.score || 0).toLocaleString()})`;
         } else {
           winnerPill.classList.add('is-hidden');
           winnerPill.textContent = '';
@@ -1164,8 +1159,8 @@ export function bootGame(hooks = {}) {
         const isCareerOnly = typeof isDailyAttemptedForTier === 'function' && isDailyAttemptedForTier(currentGameLevel);
         statusPill.classList.toggle('career-only', isCareerOnly);
         statusPill.textContent = isCareerOnly
-          ? 'DAILY POINTS OFF · PLAYING FOR CAREER POINTS'
-          : 'CURRENTLY PLAYING FOR DAILY POINTS';
+          ? 'Daily points off · career points only'
+          : 'Daily points on · counts for daily';
       }
     }
 
@@ -1176,15 +1171,12 @@ export function bootGame(hooks = {}) {
       const tierBest = runMemory.personalBests ? (runMemory.personalBests[currentGameLevel] || 0) : runMemory.bestScore;
       const displayBest = Math.max(tierBest || 0, runMemory.bestScore || 0);
       if (runMemory.runs > 0 || runMemory.careerScore > 0 || displayBest > 0) {
-        const lastHtml = runMemory.lastScore > 0 ? `<span>LAST: <strong>${runMemory.lastScore.toLocaleString()}</strong> (${runMemory.lastRank})</span>` : '';
-        const careerHtml = runMemory.careerScore > 0 ? `<span>CAREER: <strong>${runMemory.careerScore.toLocaleString()}</strong></span>` : '';
-        leftEl.innerHTML =
-          `<span>BEST (${currentGameLevel.toUpperCase()}): <strong>${(tierBest || 0).toLocaleString()}</strong></span>` +
-          lastHtml;
+        const tierName = currentGameLevel.charAt(0).toUpperCase() + currentGameLevel.slice(1);
+        leftEl.innerHTML = `<span>Best (${tierName}) <strong>${(tierBest || 0).toLocaleString()}</strong></span>`;
         rightEl.innerHTML =
-          careerHtml +
-          `<span>STREAK: <strong>${runMemory.streak || 0}d</strong></span>` +
-          `<span>RUNS: <strong>${runMemory.runs}</strong></span>`;
+          `<span>Career <strong>${(runMemory.careerScore || 0).toLocaleString()}</strong></span>` +
+          `<span>Streak <strong>${runMemory.streak || 0}d</strong></span>` +
+          `<span>Runs <strong>${runMemory.runs}</strong></span>`;
         leftEl.classList.add('show');
         rightEl.classList.add('show');
       } else {
@@ -4636,8 +4628,8 @@ export function bootGame(hooks = {}) {
       if (statusPill) {
         statusPill.classList.toggle('career-only', unlockAll);
         statusPill.textContent = unlockAll
-          ? 'DAILY POINTS OFF · PLAYING FOR CAREER POINTS'
-          : 'CURRENTLY PLAYING FOR DAILY POINTS';
+          ? 'Daily points off · career points only'
+          : 'Daily points on · counts for daily';
       }
     }
 
@@ -4988,7 +4980,7 @@ export function bootGame(hooks = {}) {
         btn.disabled = locked;
         btn.classList.toggle('locked', locked);
         btn.classList.toggle('active', lvl === currentArenaLevel);
-        btn.textContent = locked ? `🔒 ${lvl} · ${spec.scoreMult.toFixed(1)}x` : `Lv ${lvl} · ${spec.scoreMult.toFixed(1)}x`;
+        btn.textContent = locked ? `${lvl} locked` : `Lv ${lvl} · ${spec.scoreMult.toFixed(1)}x`;
       });
     }
 
