@@ -76,90 +76,99 @@
 
   <button id="mobile-dash-btn">DASH</button>
 
-  <!-- 2-Stage Homescreen: Hero Showcase -> Rotate/Zoom-Out Full-Map Setup -->
+  <!-- Main Menu Shell: Full-height Collapsible Left Sidebar + Slim Top Bar + Collapsible Bottom Setup Dock -->
   <div id="start-overlay">
-    <div class="start-topbar">
-      <div class="start-brand">
-        <div class="start-badge" id="start-badge">DAILY #42 · SLATE BOSS</div>
+    <!-- Slim Top Bar -->
+    <header class="menu-topbar">
+      <div class="menu-topbar-left">
+        <button type="button" class="menu-user-link guest-pill" id="daily-user-pill">Pick Username</button>
+      </div>
+      <nav class="start-top-actions" aria-label="Menu navigation">
+        <button class="top-nav-btn menu-nav-link" id="btn-setup-back" type="button">Menu</button>
+        <button class="top-nav-btn menu-nav-link is-accent" id="btn-skills" type="button">Skills</button>
+        <button class="top-nav-btn menu-nav-link" id="btn-leaderboard" type="button">Leaderboard</button>
+        <button class="top-nav-btn menu-nav-link" id="btn-inspect" type="button">Arenas</button>
+        <button class="top-nav-btn menu-nav-link" id="btn-tutorial" type="button">How to play</button>
+        <button class="top-nav-btn menu-nav-link" id="btn-fullscreen" type="button" title="Full Screen" aria-label="Full Screen">Fullscreen</button>
+        <button class="top-nav-btn menu-nav-link" id="btn-menu-sound" type="button" title="Toggle Sound" aria-label="Toggle Sound">Sound</button>
+      </nav>
+    </header>
+
+    <!-- Collapsible Left Sidebar (Visible by default on opening) -->
+    <aside class="menu-sidebar" id="menu-sidebar" aria-label="Main menu">
+      <button type="button" class="menu-sidebar-toggle" id="btn-toggle-sidebar" aria-expanded="true" aria-label="Collapse sidebar" title="Toggle sidebar">&lsaquo;</button>
+
+      <div class="menu-brand-header">
         <div class="start-title">DODGE <span style="color:var(--coral)">IT</span></div>
-        <div id="start-daily-meta">
-          <div class="daily-meta-row">
-            <span class="daily-meta-pill" id="daily-theme-pill">THEME <span class="meta-accent">SLATE</span></span>
-            <span class="daily-meta-pill guest-pill" id="daily-user-pill">Log in to save your score</span>
+        <div class="start-badge" id="start-badge">Daily #42 · Slate boss</div>
+        <div class="menu-winner-line is-hidden" id="daily-winner-pill"></div>
+        <span id="daily-theme-pill" style="display:none"></span>
+      </div>
+
+      <div class="menu-mode-list" aria-label="Game Modes">
+        <button class="menu-mode-item active" id="btn-mode-solo" type="button">Solo daily</button>
+        <button class="menu-mode-item" id="btn-brawl" type="button">Multiplayer brawl</button>
+      </div>
+
+      <div class="menu-stats-block">
+        <div class="menu-stats-rows show" id="start-mem-left"></div>
+        <div class="menu-stats-rows show" id="start-mem-right"></div>
+        <div class="menu-daily-note" id="daily-mode-status-pill">Currently playing for daily points.</div>
+      </div>
+
+      <div class="menu-sidebar-footer">
+        <button class="btn-play menu-start-cta" id="btn-start-run" type="button">START RUN</button>
+        <button id="btn-play" type="button" style="display:none" aria-hidden="true">PLAY DAILY</button>
+      </div>
+    </aside>
+
+    <!-- Collapsible Bottom Setup Dock (Starts COLLAPSED on opening) -->
+    <section class="menu-bottom-dock is-collapsed" id="menu-bottom-dock" aria-label="Arenas and settings">
+      <div class="menu-bottom-dock-inner">
+        <button type="button" class="menu-dock-toggle" id="btn-toggle-bottom-dock" aria-expanded="false" aria-label="Expand arenas and settings">Arenas &amp; Settings &#9650;</button>
+        <div class="menu-bottom-dock-body">
+          <div class="start-theme-bar" id="start-theme-bar">
+            <button class="theme-btn active" data-theme="slate" type="button"><span class="theme-card-name">Slate</span></button>
+            <button class="theme-btn" data-theme="forest" type="button"><span class="theme-card-name">Forest</span></button>
+            <button class="theme-btn" data-theme="sunset" type="button"><span class="theme-card-name">Sunset</span></button>
+            <button class="theme-btn" data-theme="office" type="button"><span class="theme-card-name">Office</span></button>
+            <button class="theme-btn" data-theme="city" type="button"><span class="theme-card-name">City</span></button>
           </div>
-          <span class="daily-meta-pill winner-pill is-hidden" id="daily-winner-pill"></span>
-          <span class="daily-meta-pill daily-status-pill" id="daily-mode-status-pill">CURRENTLY PLAYING FOR DAILY POINTS</span>
-        </div>
-      </div>
-      <div class="start-top-actions">
-        <button class="top-nav-btn setup-only" id="btn-setup-back">MENU</button>
-        <button class="top-nav-btn btn-expand-accent" id="btn-fullscreen" title="Full Screen" aria-label="Full Screen">
-          <svg id="ico-menu-fs-enter" viewBox="0 0 24 24"><path d="M8 3H4v4M16 3h4v4M8 21H4v-4M16 21h4v-4"/></svg>
-          <svg id="ico-menu-fs-exit" style="display:none" viewBox="0 0 24 24"><path d="M4 8h4V4M20 8h-4V4M4 16h4v4M20 16h-4v4"/></svg>
-        </button>
-        <button class="top-nav-btn btn-skills-accent" id="btn-skills" type="button">SKILLS</button>
-        <button class="top-nav-btn" id="btn-leaderboard">LEADERBOARD</button>
-        <button class="top-nav-btn" id="btn-inspect">INSPECT ARENAS</button>
-        <button class="top-nav-btn" id="btn-tutorial">HOW TO PLAY</button>
-      </div>
-    </div>
 
-    <div class="modes-rail setup-only" aria-label="Game Modes">
-      <div class="start-themes-label">GAME MODE:</div>
-      <div class="modes-rail-bar">
-        <button class="mode-rail-btn active" id="btn-mode-solo" type="button">SOLO · DAILY</button>
-        <button class="mode-rail-btn btn-coop" id="btn-brawl" type="button">MULTIPLAYER BRAWL</button>
-      </div>
-    </div>
-
-    <div class="start-bottom-dock">
-      <div class="setup-top-row setup-only">
-        <div class="setup-mem-col setup-mem-left" id="start-mem-left"></div>
-        <button class="btn-play" id="btn-start-run">START RUN</button>
-        <div class="setup-mem-col setup-mem-right" id="start-mem-right"></div>
-      </div>
-
-      <div class="start-theme-bar setup-only" id="start-theme-bar">
-        <button class="theme-btn active" data-theme="slate">Slate</button>
-        <button class="theme-btn" data-theme="forest">Forest</button>
-        <button class="theme-btn" data-theme="sunset">Sunset</button>
-        <button class="theme-btn" data-theme="office">Office</button>
-        <button class="theme-btn" data-theme="city">City</button>
-      </div>
-
-      <div class="diff-split-row setup-only">
-        <div class="diff-group">
-          <span class="start-themes-label">GAME:</span>
-          <div class="bot-level-bar" id="game-level-bar">
-            <button class="game-lvl-btn" data-game-level="easy">Easy</button>
-            <button class="game-lvl-btn active" data-game-level="medium">Medium</button>
-            <button class="game-lvl-btn" data-game-level="hard">Hard</button>
+          <div class="menu-controls-row">
+            <div class="menu-ctrl-group">
+              <span class="menu-ctrl-lbl">Game</span>
+              <div class="bot-level-bar" id="game-level-bar">
+                <button class="game-lvl-btn" data-game-level="easy" type="button">Easy</button>
+                <button class="game-lvl-btn active" data-game-level="medium" type="button">Medium</button>
+                <button class="game-lvl-btn" data-game-level="hard" type="button">Hard</button>
+              </div>
+            </div>
+            <div class="menu-ctrl-group">
+              <span class="menu-ctrl-lbl">Bots</span>
+              <div class="bot-level-bar" id="bot-level-bar">
+                <button class="bot-lvl-btn" data-level="easy" type="button">Easy</button>
+                <button class="bot-lvl-btn active" data-level="medium" type="button">Medium</button>
+                <button class="bot-lvl-btn" data-level="hard" type="button">Hard</button>
+              </div>
+            </div>
+            <div class="menu-ctrl-group">
+              <span class="menu-ctrl-lbl">Level</span>
+              <div class="arena-level-bar" id="arena-level-bar">
+                <button class="arena-lvl-btn active" data-arena-level="1" type="button">1</button>
+                <button class="arena-lvl-btn locked" data-arena-level="2" type="button" disabled>2</button>
+                <button class="arena-lvl-btn locked" data-arena-level="3" type="button" disabled>3</button>
+                <button class="arena-lvl-btn locked" data-arena-level="4" type="button" disabled>4</button>
+                <button class="arena-lvl-btn locked" data-arena-level="5" type="button" disabled>5</button>
+              </div>
+              <span class="menu-level-meta" id="arena-level-label">2–5 locked · ×1.00</span>
+            </div>
           </div>
-        </div>
-        <div class="diff-group">
-          <span class="start-themes-label">BOTS:</span>
-          <div class="bot-level-bar" id="bot-level-bar">
-            <button class="bot-lvl-btn" data-level="easy">Easy</button>
-            <button class="bot-lvl-btn active" data-level="medium">Medium</button>
-            <button class="bot-lvl-btn" data-level="hard">Hard</button>
-          </div>
+
+          <div class="start-hint">WASD / arrows move · Q / Shift dash · Space jump · V camera · P pause</div>
         </div>
       </div>
-
-      <div class="levels-rail setup-only">
-        <div class="start-themes-label" id="arena-level-label">ARENA LEVEL (TOTAL ×1.00):</div>
-        <div class="arena-level-bar" id="arena-level-bar">
-          <button class="arena-lvl-btn active" data-arena-level="1">Lv 1 · 1.0x</button>
-          <button class="arena-lvl-btn locked" data-arena-level="2" disabled>🔒 2 · 1.2x</button>
-          <button class="arena-lvl-btn locked" data-arena-level="3" disabled>🔒 3 · 1.4x</button>
-          <button class="arena-lvl-btn locked" data-arena-level="4" disabled>🔒 4 · 1.6x</button>
-          <button class="arena-lvl-btn locked" data-arena-level="5" disabled>🔒 5 · 2.0x</button>
-        </div>
-      </div>
-
-      <button class="btn-play hero-only" id="btn-play">PLAY DAILY #42</button>
-      <div class="start-hint">WASD / ARROWS TO MOVE · Q / SHIFT TO DASH · SPACE TO JUMP · V CAMERA · P TO PAUSE</div>
-    </div>
+    </section>
   </div>
 
   <!-- Unobstructed Full-Screen Arena Preset Inspector -->
