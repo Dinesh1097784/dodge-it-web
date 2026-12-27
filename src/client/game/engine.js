@@ -12329,6 +12329,7 @@ export function bootGame(hooks = {}) {
           ownerTeam: coopSession.localTeamId,
           kind: wId,
           x: mx,
+          y: my,
           z: mz,
           vx: dir.x * spd,
           vz: dir.z * spd,
@@ -12445,12 +12446,18 @@ export function bootGame(hooks = {}) {
         player.vy = Math.min(player.vy, diveSpd);
         return;
       } else if (slot.id === 'anchor_slam') {
+        const dropH = Math.max(0, player.y);
+        const dropStartY = Math.max(3.8, dropH + 2.8);
+        const heightMult = Math.min(1.9, 1.0 + dropH * 0.14);
+        const slamRadius = 4.2 * (1 + (heightMult - 1) * 0.55);
+        const slamPower = 26.0 * heightMult;
+        const slamLabel = dropH >= 2.2 ? 'SKY ANCHOR!' : (dropH >= 0.9 ? 'HEAVY DROP!' : 'ANCHOR SLAM!');
         brawlSession.anchorTimer = 0;
-        if (player.y > 0.15) player.vy = Math.min(player.vy, -20.0);
-        hitstopTimer = Math.max(hitstopTimer, 0.036);
+        if (player.y > 0.15) player.vy = Math.min(player.vy, -24.0 - dropH * 2.0);
+        hitstopTimer = Math.max(hitstopTimer, 0.036 + (heightMult - 1) * 0.025);
         playerSquash.x = 1.30; playerSquash.y = 0.70; playerSquash.z = 1.30;
-        camFollow.recoilVel = -3.0;
-        radialBrawlBlast(player.x, player.z, 4.2, 26.0, 0xF97316, 'ANCHOR SLAM!', 'anchor_slam');
+        camFollow.recoilVel = -3.0 * heightMult;
+        radialBrawlBlast(player.x, player.z, slamRadius, slamPower, 0xF97316, slamLabel, 'anchor_slam', { dropStartY, heightMult });
       } else if (slot.id === 'grapple_slingshot') {
         const gs = brawlSession.grappleState;
         if (gs) {
@@ -12580,14 +12587,16 @@ export function bootGame(hooks = {}) {
           fin.position.z = -0.18;
           boltGrp.add(core, jacket, fin);
           const sx = player.x + dirX * 0.95;
+          const boltY = Math.max(0.72, player.y + 0.85);
           const sz = player.z + dirZ * 0.95;
-          boltGrp.position.set(sx, 0.72, sz);
+          boltGrp.position.set(sx, boltY, sz);
           boltGrp.rotation.y = Math.atan2(dirX, dirZ);
           brawlGroup.add(boltGrp);
           const spd = 21.5;
           brawlSession.shots.push({
             kind: 'reflect_bolt',
             x: sx,
+            y: boltY,
             z: sz,
             vx: dirX * spd,
             vz: dirZ * spd,
@@ -12650,15 +12659,17 @@ export function bootGame(hooks = {}) {
           brawlSession.chronoAnchor = null;
         }
       } else if (slot.id === 'overclock_surge') {
+        const originY = Math.max(0, player.y);
         brawlSession.overclockTimer = 0;
         overclockRigVisual.setVisible(false);
-        vfx.spawnImpactEffect('overclock_surge', player.x, player.z, 4.0 * spec.powerMult, 0x22C55E, { exhaust: true, yaw: playerMesh.rotation.y });
-        radialBrawlBlast(player.x, player.z, 4.0 * spec.powerMult, 21.0 * spec.powerMult, 0x22C55E, 'EXHAUST!', 'overclock_surge');
+        vfx.spawnImpactEffect('overclock_surge', player.x, player.z, 4.0 * spec.powerMult, 0x22C55E, { exhaust: true, yaw: playerMesh.rotation.y, originY });
+        radialBrawlBlast(player.x, player.z, 4.0 * spec.powerMult, 21.0 * spec.powerMult, 0x22C55E, 'EXHAUST!', 'overclock_surge', { exhaust: true, yaw: playerMesh.rotation.y, originY });
       } else if (slot.id === 'vortex_swap') {
         const vo = brawlSession.vortexOrb;
         if (vo) {
           const mx = vo.x, mz = vo.z;
           const p1x = player.x, p1z = player.z;
+          const p1y = Math.max(1.0, player.y + 1.0);
           const pdx = mx - player.x, pdz = mz - player.z;
           player.vx = pdx * 4.5; player.vz = pdz * 4.5;
           let nearest = null, bestD = 10.5;
@@ -12669,7 +12680,9 @@ export function bootGame(hooks = {}) {
           });
           const p2x = nearest ? nearest.x : mx - pdx;
           const p2z = nearest ? nearest.z : mz - pdz;
-          vfx.spawnImpactEffect('vortex_swap', mx, mz, 5.2 * spec.powerMult, 0xA855F7, { p1x, p1z, p2x, p2z });
+          const p2y = nearest ? Math.max(1.0, (nearest.y || 0) + 1.0) : 1.0;
+          const originY = Math.max(0, (vo.baseY || 1.45) - 1.25);
+          vfx.spawnImpactEffect('vortex_swap', mx, mz, 5.2 * spec.powerMult, 0xA855F7, { p1x, p1y, p1z, p2x, p2y, p2z, originY });
           if (nearest) {
             nearest.vx = (mx - nearest.x) * 5.8;
             nearest.vz = (mz - nearest.z) * 5.8;
@@ -12858,7 +12871,7 @@ export function bootGame(hooks = {}) {
             brawlSession.shots.splice(i, 1);
           }
         }
-        vfx.spawnImpactEffect('shockwave_whip', player.x, player.z, range, 0xFB7185, { dirX: aim.x, dirZ: aim.z, slicedProjectiles });
+        vfx.spawnImpactEffect('shockwave_whip', player.x, player.z, range, 0xFB7185, { dirX: aim.x, dirZ: aim.z, originY: Math.max(0, player.y), slicedProjectiles });
         brawlSession.whipArmTimer = 0.28;
         slot.state = 'cooldown'; slot.timer = spec.cdSec; slot.maxSec = spec.cdSec; brawlSession.primedSlot = null;
         spawnFloatPopup(player.x, player.z, slicedProjectiles.length > 0 ? 'SLICED!' : 'WHIP!', 'bump');
@@ -12897,7 +12910,7 @@ export function bootGame(hooks = {}) {
         player.dashCooldown = 0;
         brawlSession.overclockTimer = spec.primeSec;
         brawlSession.overclockRibbonTick = 0;
-        vfx.spawnImpactEffect('overclock_surge', player.x, player.z, 2.8, 0x22C55E, { exhaust: false });
+        vfx.spawnImpactEffect('overclock_surge', player.x, player.z, 2.8, 0x22C55E, { exhaust: false, originY: Math.max(0, player.y) });
         spawnFloatPopup(player.x, player.z, 'OVERCLOCK!', 'graze');
         sound.playUpvote();
       } else if (slot.id === 'vortex_swap') {
@@ -12906,10 +12919,11 @@ export function bootGame(hooks = {}) {
           vfx.disposeObject(brawlSession.vortexOrb.mesh);
         }
         const aim = getBrawlAimDir(false);
+        const orbY = Math.max(1.45, player.y + 1.45);
         const vMesh = createVortexOrbVisual(THREE);
-        vMesh.position.set(player.x + aim.x * 1.4, 1.45, player.z + aim.z * 1.4);
+        vMesh.position.set(player.x + aim.x * 1.4, orbY, player.z + aim.z * 1.4);
         brawlGroup.add(vMesh);
-        brawlSession.vortexOrb = { x: vMesh.position.x, z: vMesh.position.z, vx: aim.x * 9.5, vz: aim.z * 9.5, mesh: vMesh };
+        brawlSession.vortexOrb = { x: vMesh.position.x, z: vMesh.position.z, baseY: orbY, vx: aim.x * 9.5, vz: aim.z * 9.5, mesh: vMesh };
         spawnFloatPopup(player.x, player.z, 'VORTEX OUT!', 'bump');
         sound.playDash();
       } else if (slot.id === 'meteor_surf') {
@@ -13061,7 +13075,7 @@ export function bootGame(hooks = {}) {
         const vo = brawlSession.vortexOrb;
         vo.x += vo.vx * dt; vo.z += vo.vz * dt;
         vo.vx *= Math.pow(0.45, dt); vo.vz *= Math.pow(0.45, dt);
-        vo.mesh.position.set(vo.x, 1.45 + Math.sin(elapsed * 4.2) * 0.10, vo.z);
+        vo.mesh.position.set(vo.x, (vo.baseY || 1.45) + Math.sin(elapsed * 4.2) * 0.10, vo.z);
         const vud = vo.mesh.userData;
         if (vud.coreGrp) {
           vud.coreGrp.rotation.y += dt * 2.8;
@@ -13652,13 +13666,14 @@ export function bootGame(hooks = {}) {
         sh.age += dt;
         sh.x += sh.vx * dt;
         sh.z += sh.vz * dt;
-        sh.mesh.position.set(sh.x, 0.72, sh.z);
+        const sy = Number.isFinite(sh.y) ? sh.y : 0.72;
+        sh.mesh.position.set(sh.x, sy, sh.z);
         sh.mesh.rotation.y = Math.atan2(sh.vx, sh.vz);
         sh.trailAcc = (sh.trailAcc || 0) + dt;
         const trailStep = (sh.kind === 'knockback_pistol' || sh.kind === 'reflect_bolt') ? 0.022 : 0.030;
         if (sh.trailAcc >= trailStep) {
           sh.trailAcc = 0;
-          vfx.spawnProjectileTrail(sh.kind, sh.x, sh.z, sh.vx, sh.vz);
+          vfx.spawnProjectileTrail(sh.kind, sh.x, sh.z, sh.vx, sh.vz, sy);
         }
 
         // Incoming remote/enemy Brawl projectile handling

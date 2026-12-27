@@ -393,8 +393,8 @@ function bootstrap(): void {
         }
       }
       if (res?.ok) {
-        if (res.progressionReward) {
-          progression.renderRewardBox('solo-reward-box', res.progressionReward);
+        if (res.progressionReward?.snapshot) {
+          progression.applySnapshot(res.progressionReward.snapshot);
         }
         if (typeof res.currentDay === 'number' && res.currentDay !== currentDay) {
           await syncRolloverFromServer();

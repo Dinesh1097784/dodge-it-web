@@ -1259,10 +1259,11 @@ export function createStylizedVfx(THREE, scene) {
     }
 
     if (style === 'shockwave_whip') {
-      // Option C — Dual Cross-Slash Ribbon Whip (NormalBlending saturated crimson/coral/gold, upright diagonal stepped voxel crescents along +Z)
+      // Option C — Dual Cross-Slash Ribbon Whip (NormalBlending saturated crimson/coral/gold, upright diagonal stepped voxel crescents along +Z, following airborne originY)
+      const originY = Number.isFinite(opts.originY) ? Math.max(0, opts.originY) : 0;
       const whipR = Math.max(5.0, radius);
       const grp = new THREE.Group();
-      grp.position.set(x, 0.0, z);
+      grp.position.set(x, originY, z);
       grp.rotation.y = aimYaw;
 
       const crossZ = Math.max(2.55, whipR * 0.44);
@@ -1380,8 +1381,8 @@ export function createStylizedVfx(THREE, scene) {
       }
 
       // Forward-only crisp gold/crimson sparks right at the slash front (zero dust blob on the runner!)
-      spawnSparks(x + dirX * (crossZ + 0.9), 1.15, z + dirZ * (crossZ + 0.9), 0xFBBF24, 14, 7.5, 9.5, { themed: false });
-      spawnSparks(x + dirX * (crossZ + 1.4), 1.0, z + dirZ * (crossZ + 1.4), 0xE11D48, 14, 7.0, 9.0, { themed: false });
+      spawnSparks(x + dirX * (crossZ + 0.9), originY + 1.15, z + dirZ * (crossZ + 0.9), 0xFBBF24, 14, 7.5, 9.5, { themed: false });
+      spawnSparks(x + dirX * (crossZ + 1.4), originY + 1.0, z + dirZ * (crossZ + 1.4), 0xE11D48, 14, 7.0, 9.0, { themed: false });
 
       let lastP = 0;
       pushSpecialFx(grp, 0.46, (p) => {
@@ -1411,7 +1412,7 @@ export function createStylizedVfx(THREE, scene) {
         // Stream fluttering pixel embers forward
         embers.forEach((em) => {
           em.x += em.vx * sDt;
-          em.y = Math.max(0.14, em.y + em.vy * sDt);
+          em.y = Math.max(-originY + 0.14, em.y + em.vy * sDt);
           em.z += em.vz * sDt;
           em.mesh.position.set(em.x, em.y, em.z);
           em.mesh.rotation.x += 0.24;
@@ -1428,8 +1429,9 @@ export function createStylizedVfx(THREE, scene) {
       // Split-core glowing projectile halves at cleared enemy projectiles
       if (Array.isArray(opts.slicedProjectiles)) {
         opts.slicedProjectiles.forEach((sp) => {
+          const spY = Number.isFinite(sp.y) ? sp.y : originY + 1.0;
           const sGrp = new THREE.Group();
-          sGrp.position.set(sp.x, 1.0, sp.z);
+          sGrp.position.set(sp.x, spY, sp.z);
           const shellMat = new THREE.MeshStandardMaterial({
             color: 0x3B2F4A,
             emissive: 0xF59E0B,
@@ -1443,7 +1445,7 @@ export function createStylizedVfx(THREE, scene) {
           h1.position.y = 0.16;
           h2.position.y = -0.16;
           sGrp.add(h1, h2);
-          spawnSparks(sp.x, 1.0, sp.z, 0xFDE047, 12, 7.0, 9.0, { themed: false });
+          spawnSparks(sp.x, spY, sp.z, 0xFDE047, 12, 7.0, 9.0, { themed: false });
           pushSpecialFx(sGrp, 0.45, (p) => {
             h1.position.set(p * 0.85, 0.16 + p * 1.05, p * 0.4);
             h1.rotation.z += 0.24;
@@ -1541,15 +1543,16 @@ export function createStylizedVfx(THREE, scene) {
     }
 
     if (style === 'overclock_surge') {
+      const originY = Number.isFinite(opts.originY) ? Math.max(0, opts.originY) : 0;
       if (!opts.exhaust) {
-        spawnShockwave(x, z, 0x4ADE80, radius * 1.05, { heavy: false, themed: false });
-        spawnSparks(x, 0.85, z, 0xDCFCE7, 18, 6.2, 8.8, { themed: false });
+        if (originY < 0.25) spawnShockwave(x, z, 0x4ADE80, radius * 1.05, { heavy: false, themed: false });
+        spawnSparks(x, originY + 0.85, z, 0xDCFCE7, 18, 6.2, 8.8, { themed: false });
         return;
       }
-      // Stage 2: 4-way directional low-floor ionized exhaust blast (X-pattern chevron jet cones + mint vapor billows)
-      spawnSparks(x, 0.55, z, 0xDCFCE7, 26, 9.5, 11.0, { themed: false });
+      // Stage 2: 4-way directional ionized exhaust blast anchored at player's current altitude (originY)
+      spawnSparks(x, originY + 0.55, z, 0xDCFCE7, 26, 9.5, 11.0, { themed: false });
       const eGrp = new THREE.Group();
-      eGrp.position.set(x, 0.28, z);
+      eGrp.position.set(x, originY + 0.28, z);
       const baseYaw = Number.isFinite(opts.yaw) ? opts.yaw : aimYaw;
       const coneMat = new THREE.MeshBasicMaterial({
         color: 0x4ADE80,
@@ -1617,13 +1620,17 @@ export function createStylizedVfx(THREE, scene) {
     }
 
     if (style === 'vortex_swap') {
+      const originY = Number.isFinite(opts.originY) ? Math.max(0, opts.originY) : 0;
       const p1x = Number.isFinite(opts.p1x) ? opts.p1x : x - 2.5;
+      const p1y = Number.isFinite(opts.p1y) ? opts.p1y : originY + 1.05;
       const p1z = Number.isFinite(opts.p1z) ? opts.p1z : z;
       const p2x = Number.isFinite(opts.p2x) ? opts.p2x : x + 2.5;
+      const p2y = Number.isFinite(opts.p2y) ? opts.p2y : 1.05;
       const p2z = Number.isFinite(opts.p2z) ? opts.p2z : z;
+      const centerY = originY + 1.25;
 
-      spawnShockwave(x, z, 0xA855F7, radius * 1.05, { heavy: false, themed: false });
-      spawnSparks(x, 1.15, z, 0xE879F9, 26, 9.0, 11.5, { themed: false });
+      if (originY < 0.35) spawnShockwave(x, z, 0xA855F7, radius * 1.05, { heavy: false, themed: false });
+      spawnSparks(x, centerY, z, 0xE879F9, 26, 9.0, 11.5, { themed: false });
 
       // Two opposing curved purple-and-cyan gravity tether ribbons
       const vGrp = new THREE.Group();
@@ -1642,16 +1649,17 @@ export function createStylizedVfx(THREE, scene) {
         depthWrite: false
       });
       [
-        [p1x, p1z, 1, tetherMatP],
-        [p2x, p2z, -1, tetherMatC]
-      ].forEach(([sx, sz, sign, mat]) => {
+        [p1x, p1y, p1z, 1, tetherMatP],
+        [p2x, p2y, p2z, -1, tetherMatC]
+      ].forEach(([sx, sy, sz, sign, mat]) => {
         const dx = x - sx, dz = z - sz;
         const midX = (sx + x) * 0.5 - dz * 0.22 * sign;
         const midZ = (sz + z) * 0.5 + dx * 0.22 * sign;
+        const midY = (sy + centerY) * 0.5 + 0.85;
         const curve = new THREE.QuadraticBezierCurve3(
-          new THREE.Vector3(sx, 1.05, sz),
-          new THREE.Vector3(midX, 2.05, midZ),
-          new THREE.Vector3(x, 1.25, z)
+          new THREE.Vector3(sx, sy, sz),
+          new THREE.Vector3(midX, midY, midZ),
+          new THREE.Vector3(x, centerY, z)
         );
         const tube = new THREE.Mesh(new THREE.TubeGeometry(curve, 16, 0.13, 6, false), mat);
         vGrp.add(tube);
@@ -1675,9 +1683,9 @@ export function createStylizedVfx(THREE, scene) {
         depthWrite: false
       });
       const dome = new THREE.Mesh(new THREE.IcosahedronGeometry(1.55, 0), domeMat);
-      dome.position.set(x, 1.25, z);
+      dome.position.set(x, centerY, z);
       const domeWire = new THREE.Mesh(new THREE.IcosahedronGeometry(1.62, 0), domeWireMat);
-      domeWire.position.set(x, 1.25, z);
+      domeWire.position.set(x, centerY, z);
       vGrp.add(dome, domeWire);
 
       const plateMat = new THREE.MeshStandardMaterial({
@@ -1693,7 +1701,7 @@ export function createStylizedVfx(THREE, scene) {
         const a = (pi / 10) * Math.PI * 2;
         const pl = new THREE.Mesh(new THREE.OctahedronGeometry(0.32, 0), plateMat);
         pl.scale.set(1.2, 0.25, 0.9);
-        pl.position.set(x + Math.cos(a) * 1.4, 1.25 + (Math.random() - 0.5) * 0.9, z + Math.sin(a) * 1.4);
+        pl.position.set(x + Math.cos(a) * 1.4, centerY + (Math.random() - 0.5) * 0.9, z + Math.sin(a) * 1.4);
         vGrp.add(pl);
         plates.push({ mesh: pl, ang: a, y0: pl.position.y });
       }
@@ -1931,11 +1939,13 @@ export function createStylizedVfx(THREE, scene) {
     }
 
     if (style === 'anchor_slam') {
+      const dropStartY = Number.isFinite(opts.dropStartY) ? Math.max(3.8, opts.dropStartY) : 5.4;
+      const heightMult = Number.isFinite(opts.heightMult) ? Math.max(1.0, opts.heightMult) : 1.0;
       // Distinct forged iron-plate stamp + 8 compass fault-lines + 8 heaving tilted stone slabs (zero lookalike round blast)
       spawnGroundCrack(x, z, radius * 1.05, 0xF59E0B, { clampRadius: clampR });
-      spawnDustPlume(x, z, radius * 0.85, 0x475569, false, { themed: false });
-      spawnSparks(x, 0.32, z, 0xF59E0B, 14, 4.8, 6.2, { themed: false });
-      spawnSparks(x, 0.32, z, 0x94A3B8, 12, 4.2, 5.2, { themed: false });
+      spawnDustPlume(x, z, radius * (0.85 + (heightMult - 1) * 0.22), 0x475569, heightMult >= 1.25, { themed: false });
+      spawnSparks(x, 0.32, z, 0xF59E0B, Math.round(14 * heightMult), 4.8 * heightMult, 6.2 * heightMult, { themed: false });
+      spawnSparks(x, 0.32, z, 0x94A3B8, Math.round(12 * heightMult), 4.2, 5.2, { themed: false });
 
       const grp = new THREE.Group();
       grp.position.set(x, 0, z);
@@ -1974,7 +1984,7 @@ export function createStylizedVfx(THREE, scene) {
         anchorGrp.add(ch);
       }
       anchorGrp.add(shank, stock, shackle, crown, rune, armL, armR, flukeL, flukeR);
-      anchorGrp.position.y = 5.4;
+      anchorGrp.position.y = dropStartY;
       anchorGrp.rotation.y = 0.35;
       grp.add(anchorGrp);
 
@@ -2046,10 +2056,10 @@ export function createStylizedVfx(THREE, scene) {
         // Plunge -> weighty micro-bounce -> hold embedded -> sink back down
         if (p < 0.15) {
           const t = p / 0.15;
-          anchorGrp.position.y = 5.4 * (1 - t * t);
+          anchorGrp.position.y = dropStartY * (1 - t * t);
         } else if (p < 0.24) {
           const t = (p - 0.15) / 0.09;
-          anchorGrp.position.y = Math.sin(t * Math.PI) * 0.26;
+          anchorGrp.position.y = Math.sin(t * Math.PI) * (0.26 * Math.min(1.8, heightMult));
         } else if (p < 0.65) {
           anchorGrp.position.y = 0;
         } else {
@@ -3403,7 +3413,7 @@ export function createStylizedVfx(THREE, scene) {
 
   let trailPhase = 0;
   // Unique per-weapon projectile trails (replaces shared boss fire trail)
-  function spawnProjectileTrail(kind, x, z, vx, vz) {
+  function spawnProjectileTrail(kind, x, z, vx, vz, yPos = 0.72) {
     if (activeSpecialFx.length > 90) return;
     trailPhase += 0.55;
     const sp = Math.hypot(vx, vz) || 1;
@@ -3414,7 +3424,7 @@ export function createStylizedVfx(THREE, scene) {
     if (kind === 'rocket_launcher') {
       // Thick fiery orange-red exhaust plume + rising dark smoke + hot ember spark
       const grp = new THREE.Group();
-      grp.position.set(x - nx * 0.45, 0.70, z - nz * 0.45);
+      grp.position.set(x - nx * 0.45, Math.max(0.68, yPos - 0.02), z - nz * 0.45);
       const flameMat = new THREE.MeshBasicMaterial({
         color: Math.random() < 0.5 ? 0xFF5D3D : 0xFB923C,
         transparent: true,
@@ -3434,7 +3444,7 @@ export function createStylizedVfx(THREE, scene) {
       smoke.scale.set(1.6, 1.5, 1.6);
       smoke.position.set((Math.random() - 0.5) * 0.22, 0.06, (Math.random() - 0.5) * 0.22);
       grp.add(flame, smoke);
-      spawnSparks(x - nx * 0.4, 0.70, z - nz * 0.4, 0xFDE047, 1, 1.2, 1.8, { themed: false });
+      spawnSparks(x - nx * 0.4, Math.max(0.68, yPos - 0.02), z - nz * 0.4, 0xFDE047, 1, 1.2, 1.8, { themed: false });
       pushSpecialFx(grp, 0.36, (p) => {
         flame.scale.setScalar(2.2 * Math.max(0.1, 1 - p * 2.2));
         flameMat.opacity = Math.max(0, 0.92 * (1 - p * 2.4));
@@ -3449,7 +3459,7 @@ export function createStylizedVfx(THREE, scene) {
     if (kind === 'knockback_pistol') {
       // Crisp, thin high-speed gold/white-hot kinetic tracer streak (NO fire or smoke)
       const grp = new THREE.Group();
-      grp.position.set(x - nx * 0.35, 0.72, z - nz * 0.35);
+      grp.position.set(x - nx * 0.35, yPos, z - nz * 0.35);
       grp.rotation.y = yaw;
       const mat = new THREE.MeshBasicMaterial({
         color: Math.random() < 0.45 ? 0xFFFFFF : 0xFEF08A,
@@ -3472,7 +3482,7 @@ export function createStylizedVfx(THREE, scene) {
       const grp = new THREE.Group();
       const sway = Math.sin(trailPhase * 2.3) * 0.28;
       const vert = Math.cos(trailPhase * 2.3) * 0.14;
-      grp.position.set(x - nx * 0.25 + px * sway, 0.72 + vert, z - nz * 0.25 + pz * sway);
+      grp.position.set(x - nx * 0.25 + px * sway, yPos + vert, z - nz * 0.25 + pz * sway);
       grp.rotation.y = yaw;
       const m1 = new THREE.MeshBasicMaterial({
         color: 0xF472B6,
@@ -3507,7 +3517,7 @@ export function createStylizedVfx(THREE, scene) {
     if (kind === 'reflect_bolt') {
       // Sleek violet-white absorbed kinetic discharge streak
       const grp = new THREE.Group();
-      grp.position.set(x - nx * 0.30, 0.72, z - nz * 0.30);
+      grp.position.set(x - nx * 0.30, yPos, z - nz * 0.30);
       grp.rotation.y = yaw;
       const mat = new THREE.MeshBasicMaterial({
         color: Math.random() < 0.4 ? 0xF5F3FF : 0xA78BFA,
