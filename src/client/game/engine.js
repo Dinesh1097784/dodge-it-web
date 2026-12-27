@@ -5060,11 +5060,12 @@ export function bootGame(hooks = {}) {
           coopSession && coopSession.isBrawl && (coopSession.teamSize || 1) > 1 && botTeamId === coopSession.localTeamId
         );
         const tagBorderHex = isAlliedBot ? '#22d3ee' : ('#' + def.color.toString(16).padStart(6, '0'));
-        const tagLabel = isAlliedBot ? `★ ${def.name}` : def.name;
+        const tagLabel = isAlliedBot ? `ALLY · ${def.name}` : def.name;
+        const tagBgStyle = isAlliedBot ? ';background:rgba(8,47,73,0.92);color:#67e8f9' : '';
         const tagEl = document.createElement('div');
-        tagEl.className = 'bot-tag';
+        tagEl.className = isAlliedBot ? 'bot-tag ally-tag' : 'bot-tag';
         tagEl.innerHTML = `
-          <div class="bot-name" style="border-color:${tagBorderHex}">${tagLabel}</div>
+          <div class="bot-name" style="border-color:${tagBorderHex}${tagBgStyle}">${tagLabel}</div>
           <div class="bot-pips">
             <div class="bot-pip"></div><div class="bot-pip"></div><div class="bot-pip"></div>
           </div>
@@ -6847,11 +6848,12 @@ export function bootGame(hooks = {}) {
             coopSession && coopSession.isBrawl && (coopSession.teamSize || 1) > 1 && p.teamId === coopSession.localTeamId
           );
           const hBorder = isAllyHuman ? '#22d3ee' : ('#' + color.toString(16).padStart(6, '0'));
-          const hLabel = isAllyHuman ? `★ ${p.username}` : p.username;
+          const hLabel = isAllyHuman ? `ALLY · ${p.username}` : p.username;
+          const hBgStyle = isAllyHuman ? ';background:rgba(8,47,73,0.92);color:#67e8f9' : '';
           const tagEl = document.createElement('div');
-          tagEl.className = 'bot-tag coop-human-tag';
+          tagEl.className = isAllyHuman ? 'bot-tag coop-human-tag ally-tag' : 'bot-tag coop-human-tag';
           tagEl.innerHTML = `
-            <div class="bot-name" style="border-color:${hBorder}">${hLabel}</div>
+            <div class="bot-name" style="border-color:${hBorder}${hBgStyle}">${hLabel}</div>
             <div class="bot-pips">
               <div class="bot-pip"></div><div class="bot-pip"></div><div class="bot-pip"></div>
             </div>
@@ -7152,6 +7154,7 @@ export function bootGame(hooks = {}) {
         packet.bump &&
         packet.bump.target === coopSession.localUsername &&
         lh && lh.alive && !lh.falling &&
+        !isAlliedPair(sender.teamId, lh.teamId) &&
         (lh.bumpCooldown || 0) <= 0 &&
         (typeof packet.seq !== 'number' || packet.seq > (sender.lastAppliedBumpSeq || 0))
       ) {
@@ -7277,6 +7280,8 @@ export function bootGame(hooks = {}) {
       if (msg.target === coopSession.localUsername) {
         const lh = getLocalHuman();
         if (!lh || !lh.alive || lh.falling || (lh.bumpCooldown || 0) > 0) return;
+        const attackerH = coopSession.humans.find((h) => h.username === msg.attacker);
+        if (attackerH && isAlliedPair(attackerH.teamId, lh.teamId)) return;
         lh.bumpCooldown = 0.60;
         lh.lastBumpedBy = msg.attacker;
         lh.lastBumpedAt = elapsed;
@@ -7624,6 +7629,7 @@ export function bootGame(hooks = {}) {
 
     function collideHumanPair(a, b) {
       if (!a.alive || !b.alive || a.falling || b.falling) return;
+      if (isAlliedPair(a.teamId, b.teamId)) return;
       const dx = b.x - a.x;
       const dz = b.z - a.z;
       const dist = Math.hypot(dx, dz) || 0.001;
@@ -7683,6 +7689,7 @@ export function bootGame(hooks = {}) {
       const minDist = PLAYER_RADIUS + BOT_RADIUS;
       bots.forEach((b) => {
         if (!b.alive || b.falling) return;
+        if (isAlliedPair(h.teamId, b.teamId)) return;
         const dx = b.x - h.x;
         const dz = b.z - h.z;
         const dist = Math.hypot(dx, dz) || 0.001;
@@ -10148,6 +10155,7 @@ export function bootGame(hooks = {}) {
       if (localHostAlive) {
       bots.forEach((b) => {
         if (!b.alive || b.falling) return;
+        if (isAlliedPair(coopSession ? coopSession.localTeamId : -1, b.teamId)) return;
         const dx = b.x - player.x;
         const dz = b.z - player.z;
         const dist = Math.hypot(dx, dz) || 0.001;
@@ -10240,6 +10248,7 @@ export function bootGame(hooks = {}) {
             other.localBumpCooldown = Math.max(0, other.localBumpCooldown - dt);
           }
           if (!lh || !lh.alive || lh.falling || !other.alive || other.falling) return;
+          if (isAlliedPair(lh.teamId, other.teamId)) return;
           const dx = other.x - player.x;
           const dz = other.z - player.z;
           const dist = Math.hypot(dx, dz) || 0.001;
@@ -10297,6 +10306,7 @@ export function bootGame(hooks = {}) {
         for (let j = i + 1; j < bots.length; j++) {
           const a = bots[i], b = bots[j];
           if (!a.alive || !b.alive || a.falling || b.falling) continue;
+          if (isAlliedPair(a.teamId, b.teamId)) continue;
           const dx = b.x - a.x, dz = b.z - a.z;
           const dist = Math.hypot(dx, dz) || 0.001;
           if (dist < BOT_RADIUS * 2) {
@@ -11885,6 +11895,12 @@ export function bootGame(hooks = {}) {
           maxSec: s.maxSec
         }))
       });
+    }
+
+    function isAlliedPair(teamA, teamB) {
+      if (!coopSession || !coopSession.isBrawl) return false;
+      if ((coopSession.teamSize || 1) <= 1) return false;
+      return typeof teamA === 'number' && typeof teamB === 'number' && teamA === teamB;
     }
 
     function isEnemyContender(teamId) {
@@ -13805,6 +13821,8 @@ export function bootGame(hooks = {}) {
       } else if (kind === 'brawl_push' && payload.target === coopSession.localUsername) {
         const lh = getLocalHuman();
         if (!lh || !lh.alive || lh.falling) return;
+        const senderH = coopSession.humans.find((h) => h.username === from);
+        if ((senderH && isAlliedPair(senderH.teamId, lh.teamId)) || (typeof payload.teamId === 'number' && isAlliedPair(payload.teamId, lh.teamId))) return;
         const isAbsorbableWeapon = payload.sourceKind === 'knockback_pistol' || payload.sourceKind === 'rocket_launcher';
         if (isAbsorbableWeapon && brawlSession) {
           if (payload.shotId && brawlSession.absorbedShotIds && brawlSession.absorbedShotIds.has(payload.shotId)) {
