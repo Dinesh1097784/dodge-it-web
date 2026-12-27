@@ -24,6 +24,9 @@ import {
   parseUserHash,
 } from '../lib/userState.js';
 import { isValidLeaderboardScope } from '../lib/validate.js';
+import { computeLevelInfo } from '@shared/progression.js';
+import { getPlayerSkills } from './skills.js';
+import { loadProgressionState } from './progression.js';
 
 const RIVAL_TIERS_PRIORITY: readonly Tier[] = ['hard', 'medium', 'easy'] as const;
 
@@ -146,6 +149,13 @@ export function createBoardRoutes(deps: ServerDeps): Hono {
       }
     }
 
+    const [skills, progState] = username
+      ? await Promise.all([
+          getPlayerSkills(deps.redis, username),
+          loadProgressionState(deps.redis, username, dayInfo.utcDayIndex),
+        ])
+      : [null, null];
+
     const payload: InitResponse = {
       day: dayInfo.day,
       utcDayIndex: dayInfo.utcDayIndex,
@@ -158,6 +168,9 @@ export function createBoardRoutes(deps: ServerDeps): Hono {
       runs: userState.runs,
       arenaProgress: userState.arenaProgress,
       careerScore: userState.careerScore,
+      skillPoints: skills ? skills.skillPoints : undefined,
+      coins: progState ? progState.coins : undefined,
+      level: progState ? computeLevelInfo(progState.xp).level : undefined,
       careerSlots: userState.careerSlots,
       rivals,
       dailyAttempted,

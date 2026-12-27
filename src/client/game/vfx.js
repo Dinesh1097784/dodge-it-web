@@ -2891,6 +2891,49 @@ export function createStylizedVfx(THREE, scene) {
     }
   }
 
+  function spawnSignatureStamp(x, z, styleId, colorHex = 0xF97316) {
+    const grp = new THREE.Group();
+    grp.position.set(x, 0.11, z);
+    grp.renderOrder = 5;
+
+    const ringGeo = new THREE.RingGeometry(0.68, 0.95, 8);
+    ringGeo.rotateX(-Math.PI / 2);
+    const ringMat = new THREE.MeshBasicMaterial({
+      color: colorHex,
+      transparent: true,
+      opacity: 0.92,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -4,
+      polygonOffsetUnits: -4
+    });
+    const ring = new THREE.Mesh(ringGeo, ringMat);
+    grp.add(ring);
+
+    const barMat = new THREE.MeshBasicMaterial({
+      color: styleId === 'stamp_violet' ? 0xE879F9 : styleId === 'stamp_gold' ? 0xFEF08A : 0xF8FAFC,
+      transparent: true,
+      opacity: 0.88,
+      depthWrite: false
+    });
+    const crossA = new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.04, 0.16), barMat);
+    const crossB = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.04, 1.45), barMat);
+    crossA.rotation.y = Math.PI / 4;
+    crossB.rotation.y = Math.PI / 4;
+    grp.add(crossA, crossB);
+
+    spawnSparks(x, 0.35, z, colorHex, 10, 2.2, 5.4, { themed: false });
+    pushSpecialFx(grp, 3.0, (p) => {
+      const pop = p < 0.09 ? 0.55 + (p / 0.09) * 0.65 : 1.2 - Math.min(0.2, (p - 0.09) * 0.25);
+      grp.scale.setScalar(pop);
+      const fade = p > 0.6 ? Math.max(0, 1 - (p - 0.6) / 0.4) : 1.0;
+      ringMat.opacity = 0.92 * fade;
+      barMat.opacity = 0.88 * fade;
+      ring.rotation.y += 0.008;
+    });
+  }
+
   return {
     setTheme,
     getThemePalette,
@@ -2902,6 +2945,7 @@ export function createStylizedVfx(THREE, scene) {
     spawnDustPlume,
     spawnImpactEffect,
     spawnProjectileTrail,
+    spawnSignatureStamp,
     createFresnelHalo,
     createEnergyFieldMesh,
     disposeObject,
@@ -2911,4 +2955,93 @@ export function createStylizedVfx(THREE, scene) {
     update,
     clear
   };
+}
+
+export function buildVoxelCrown(THREE, variant = 'crown_gold') {
+  const grp = new THREE.Group();
+  const palettes = {
+    crown_gold: { base: 0xFACC15, gem: 0xF97316 },
+    crown_emerald: { base: 0x34D399, gem: 0xA7F3D0 },
+    crown_neon: { base: 0xE879F9, gem: 0x22D3EE },
+    crown_obsidian: { base: 0x1E1B4B, gem: 0x22D3EE }
+  };
+  const pal = palettes[variant] || palettes.crown_gold;
+  const bandMat = new THREE.MeshStandardMaterial({
+    color: pal.base,
+    emissive: pal.base,
+    emissiveIntensity: 0.28,
+    roughness: 0.28,
+    metalness: 0.55,
+    flatShading: true
+  });
+  const gemMat = new THREE.MeshBasicMaterial({ color: pal.gem });
+
+  const band = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.16, 0.68), bandMat);
+  grp.add(band);
+
+  const spireGeo = new THREE.BoxGeometry(0.16, 0.24, 0.16);
+  const spireCoords = [
+    [-0.26, 0.20, -0.26],
+    [0.26, 0.20, -0.26],
+    [-0.26, 0.20, 0.26],
+    [0.26, 0.20, 0.26],
+    [0, 0.28, -0.26],
+    [0, 0.28, 0.26],
+    [-0.26, 0.28, 0],
+    [0.26, 0.28, 0]
+  ];
+  spireCoords.forEach(([sx, sy, sz], i) => {
+    const sp = new THREE.Mesh(spireGeo, bandMat);
+    sp.position.set(sx, sy, sz);
+    if (i >= 4) sp.scale.set(0.95, 1.25, 0.95);
+    grp.add(sp);
+  });
+
+  const gem = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.14, 0.14), gemMat);
+  gem.position.set(0, 0.04, 0.34);
+  grp.add(gem);
+  return grp;
+}
+
+export function buildBountyRing(THREE) {
+  const grp = new THREE.Group();
+  const outerGeo = new THREE.TorusGeometry(0.68, 0.075, 6, 8);
+  outerGeo.rotateX(Math.PI / 2);
+  const outerMat = new THREE.MeshBasicMaterial({
+    color: 0xFACC15,
+    transparent: true,
+    opacity: 0.94
+  });
+  const outer = new THREE.Mesh(outerGeo, outerMat);
+  grp.add(outer);
+
+  const innerGeo = new THREE.OctahedronGeometry(0.18, 0);
+  const innerMat = new THREE.MeshBasicMaterial({ color: 0xF97316 });
+  const gem = new THREE.Mesh(innerGeo, innerMat);
+  gem.position.y = 0.28;
+  grp.add(gem);
+  grp.userData.gem = gem;
+  grp.userData.outer = outer;
+  return grp;
+}
+
+export function applyMasteryFinish(THREE, rootObj, tier) {
+  if (!rootObj || !tier || tier === 'none') return;
+  const presets = {
+    bronze: { tint: 0xD97706, emissive: 0x92400E, ei: 0.18, metalness: 0.55 },
+    silver: { tint: 0xE2E8F0, emissive: 0x64748B, ei: 0.20, metalness: 0.72 },
+    gold: { tint: 0xFACC15, emissive: 0xB45309, ei: 0.32, metalness: 0.78 },
+    obsidian: { tint: 0x1E1B4B, emissive: 0x22D3EE, ei: 0.52, metalness: 0.84 }
+  };
+  const cfg = presets[tier];
+  if (!cfg) return;
+  rootObj.traverse((node) => {
+    if (node.isMesh && node.material && node.material.isMeshStandardMaterial) {
+      node.material = node.material.clone();
+      node.material.color.lerp(new THREE.Color(cfg.tint), 0.38);
+      node.material.emissive.setHex(cfg.emissive);
+      node.material.emissiveIntensity = Math.max(node.material.emissiveIntensity || 0, cfg.ei);
+      node.material.metalness = Math.max(node.material.metalness || 0, cfg.metalness);
+    }
+  });
 }

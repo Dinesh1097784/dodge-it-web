@@ -33,12 +33,17 @@ import {
 } from '../lib/time.js';
 import {
   advanceArenaProgress,
-  computeNextStreak,
+  computeNextStreakWithFreeze,
   getDailySubmitCountForDay,
   parseUserHash,
   pickHigherRank,
   serializeUserHash,
 } from '../lib/userState.js';
+import {
+  consumeStreakFreezeIfNeeded,
+  decrementStreakFreeze,
+  settleSoloRunProgression,
+} from './progression.js';
 import {
   isValidTier,
   type RunTokenRecord,
@@ -294,11 +299,20 @@ export function createRunRoutes(deps: ServerDeps): Hono {
     const dailyRank =
       ascRank !== undefined && ascRank !== null ? totalDaily - ascRank : null;
 
-    const nextStreak = computeNextStreak(
+    const availableFreezes = await consumeStreakFreezeIfNeeded(
+      deps.redis,
+      username,
+      currentDayInfo.utcDayIndex,
+    );
+    const nextStreak = computeNextStreakWithFreeze(
       userState.streak,
       userState.lastDay,
       currentDayInfo.utcDayIndex,
+      availableFreezes,
     );
+    if (nextStreak.freezeUsed) {
+      await decrementStreakFreeze(deps.redis, username, currentDayInfo.utcDayIndex);
+    }
     const nextArenaProgress = advanceArenaProgress(
       userState.arenaProgress,
       body.tier,
@@ -363,6 +377,22 @@ export function createRunRoutes(deps: ServerDeps): Hono {
       await publishRealtimeTop10(deps, submissionDay, body.tier, lbKey, nowMs);
     }
 
+    const progressionReward = await settleSoloRunProgression(
+      deps,
+      username,
+      {
+        theme: body.theme,
+        ko: body.ringOuts,
+        survivedSec: body.survived,
+        score: body.score,
+        isWinner: body.victory,
+        grazes: body.grazes,
+      },
+      nextStreak.streak,
+      nextStreak.freezeUsed,
+      nowMs,
+    );
+
     const [attEasy, attMedium, attHard] = await Promise.all([
       body.tier === 'easy'
         ? Promise.resolve(nextDailyAttempted ? '1' : null)
@@ -396,6 +426,7 @@ export function createRunRoutes(deps: ServerDeps): Hono {
       personalBests: nextBestByTier,
       day: submissionDay,
       currentDay: currentDayInfo.day,
+      progressionReward,
     };
 
     return c.json(res, 200);

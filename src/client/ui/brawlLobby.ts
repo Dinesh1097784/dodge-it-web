@@ -12,6 +12,7 @@ import type {
   BrawlSkillId,
   BrawlWeaponId,
   MapVoteState,
+  MatchRewardSummary,
   OnlinePlayerSummary,
   PartyState,
   ThemeKey,
@@ -94,6 +95,7 @@ export interface BrawlLobbyCallbacks {
   ) => void;
   onExitBrawlMatch: () => void;
   onSkillPointsUpdated: (sp: number) => void;
+  onMatchReward?: (containerId: string, reward: MatchRewardSummary | null) => void;
   onCycleSpectate?: () => void;
   onSkipSpectate?: () => void;
   onTriggerSkillSlot?: (slotIdx: number) => void;
@@ -425,12 +427,24 @@ export class BrawlLobbyController {
       if (typeof msg.skillPoints === 'number') {
         this.callbacks.onSkillPointsUpdated(msg.skillPoints);
       }
+      if (msg.reward) {
+        this.callbacks.onMatchReward?.(
+          'brawl-personal-reward-box',
+          msg.reward as MatchRewardSummary,
+        );
+      }
     });
 
     wsClient.on('brawl_end', (msg) => {
       if (this.personalModal?.classList.contains('open')) {
         if (typeof msg.skillPoints === 'number') {
           this.callbacks.onSkillPointsUpdated(msg.skillPoints);
+        }
+        if (msg.reward) {
+          this.callbacks.onMatchReward?.(
+            'brawl-personal-reward-box',
+            msg.reward as MatchRewardSummary,
+          );
         }
         return;
       }
@@ -447,6 +461,12 @@ export class BrawlLobbyController {
         (msg.winnerTeamId as number | null) ?? null,
         (msg.results as BrawlMatchResultRow[]) ?? [],
       );
+      if (msg.reward) {
+        this.callbacks.onMatchReward?.(
+          'brawl-end-reward-box',
+          msg.reward as MatchRewardSummary,
+        );
+      }
     });
   }
 

@@ -1,8 +1,11 @@
 ﻿import * as THREE from 'three';
 import {
+  applyMasteryFinish,
+  buildBountyRing,
   buildBrawlProjectileModel,
   buildBrawlWeaponModel,
   buildFloorPickupModel,
+  buildVoxelCrown,
   createAnchorWeightsVisual,
   createBumperDroneVisual,
   createFrostSkatesVisual,
@@ -35,6 +38,76 @@ export function bootGame(hooks = {}) {
     const BRAWL_RUN_DURATION = 135.0; // 2m 15s -> very slow shrink begins
     const BRAWL_SHRINK_START = 135.0;
     const BRAWL_SHRINK_RATE = 0.14;
+    let progressionCtx = {
+      worldDropId: null,
+      equippedCrown: null,
+      equippedTrail: null,
+      equippedStamp: null,
+      activeTrialCosmeticId: null,
+      isDailyWinner: false,
+      winStreak: 0,
+      mastery: {}
+    };
+    let localCrownMesh = null;
+    let localCrownVariant = null;
+    let localTrailTick = 0;
+    let bountyRingMesh = null;
+    let bountyTargetKey = null;
+    function getBrawlShrinkStart() {
+      return progressionCtx.worldDropId === 'fast_shrink' ? 95.0 : BRAWL_SHRINK_START;
+    }
+    function resolveCosmeticId(category) {
+      const trial = progressionCtx.activeTrialCosmeticId;
+      if (trial && trial.startsWith(category + '_')) return trial;
+      if (category === 'crown') return progressionCtx.equippedCrown;
+      if (category === 'trail') return progressionCtx.equippedTrail;
+      if (category === 'stamp') return progressionCtx.equippedStamp;
+      return null;
+    }
+    function getTrailColorHex(trailId) {
+      if (trailId === 'trail_cyan') return 0x38BDF8;
+      if (trailId === 'trail_coral') return 0xFB7185;
+      if (trailId === 'trail_mint') return 0x4ADE80;
+      return 0xFBBF24;
+    }
+    function getStampColorHex(stampId) {
+      if (stampId === 'stamp_cyan') return 0x38BDF8;
+      if (stampId === 'stamp_gold') return 0xFACC15;
+      if (stampId === 'stamp_violet') return 0xC084FC;
+      return 0xF97316;
+    }
+    function syncLocalCrownVisual() {
+      if (typeof playerMesh === 'undefined' || !playerMesh) return;
+      const activeCrown = resolveCosmeticId('crown');
+      const wantsCrown = Boolean(activeCrown || progressionCtx.isDailyWinner || (progressionCtx.winStreak || 0) >= 3);
+      const variant = activeCrown || ((progressionCtx.winStreak || 0) >= 3 ? 'crown_neon' : 'crown_gold');
+      if (!wantsCrown) {
+        if (localCrownMesh) {
+          playerMesh.remove(localCrownMesh);
+          vfx.disposeObject(localCrownMesh);
+          localCrownMesh = null;
+          localCrownVariant = null;
+        }
+        return;
+      }
+      if (!localCrownMesh || localCrownVariant !== variant) {
+        if (localCrownMesh) {
+          playerMesh.remove(localCrownMesh);
+          vfx.disposeObject(localCrownMesh);
+        }
+        localCrownMesh = buildVoxelCrown(THREE, variant);
+        localCrownMesh.position.set(0, 2.38, 0);
+        localCrownMesh.scale.setScalar(0.86);
+        playerMesh.add(localCrownMesh);
+        localCrownVariant = variant;
+      }
+      localCrownMesh.visible = povMode !== 'first';
+    }
+    function setProgressionContext(ctx) {
+      if (!ctx || typeof ctx !== 'object') return;
+      progressionCtx = { ...progressionCtx, ...ctx };
+      syncLocalCrownVisual();
+    }
     function getActiveRunDuration() {
       return (typeof coopSession !== 'undefined' && coopSession && coopSession.isBrawl)
         ? BRAWL_RUN_DURATION
@@ -1412,7 +1485,26 @@ export function bootGame(hooks = {}) {
         ko,
         score,
         damageDealt,
-        playerColorHex
+        playerColorHex,
+        telemetry: brawlSession ? {
+          matchId: brawlSession.matchId,
+          mode,
+          theme,
+          placement,
+          totalPlayers,
+          ko,
+          survivedSec,
+          score,
+          isWinner: placement === 1,
+          bountyKos: brawlSession.bountyKos || 0,
+          skillStats: brawlSession.skillStats || {},
+          weaponStats: brawlSession.weaponStats || {},
+          padUses: brawlSession.padUses || 0,
+          absorbHits: brawlSession.absorbHits || 0,
+          edgeClutches: brawlSession.edgeClutches || 0,
+          noShieldLost: (player.shields || 0) >= 3,
+          secretTriggers: Array.isArray(brawlSession.secretTriggers) ? brawlSession.secretTriggers.slice() : []
+        } : undefined
       };
     }
 
@@ -4511,13 +4603,17 @@ export function bootGame(hooks = {}) {
         fpWeaponMesh = null;
       }
       if (targetId && handMount) {
+        const mEntry = progressionCtx.mastery && progressionCtx.mastery[targetId];
+        const mTier = (mEntry && mEntry.tier) || 'none';
         mountedWeaponMesh = buildBrawlWeaponModel(THREE, targetId);
+        applyMasteryFinish(THREE, mountedWeaponMesh, mTier);
         // Orient forward along runner's local +Z facing when arm is raised forward
         mountedWeaponMesh.rotation.x = Math.PI / 2;
         mountedWeaponMesh.position.set(0.06, -0.04, 0.08);
         handMount.add(mountedWeaponMesh);
 
         fpWeaponMesh = buildBrawlWeaponModel(THREE, targetId);
+        applyMasteryFinish(THREE, fpWeaponMesh, mTier);
         fpWeaponMesh.scale.setScalar(0.42);
         fpWeaponMesh.rotation.y = Math.PI;
         fpWeaponAnchor.add(fpWeaponMesh);
@@ -5469,6 +5565,7 @@ export function bootGame(hooks = {}) {
         player.ledgeSaveUsed = true;
       }
       if (inLedgeGrace) {
+        if (brawlSession) brawlSession.edgeClutches = (brawlSession.edgeClutches || 0) + 1;
         player.ledgeGraceTimer = Math.max(player.ledgeGraceTimer || 0, DASH_DURATION + 0.18);
         player.vy = Math.max(8.2, -player.y * 4.8 + 6.2);
       }
@@ -5726,6 +5823,16 @@ export function bootGame(hooks = {}) {
           const displayKoPts = Math.round(koPts * getScoreMultiplier());
           player.score += koPts;
           document.getElementById('hud-ko').textContent = player.ringOuts;
+          const activeStampId = resolveCosmeticId('stamp');
+          vfx.spawnSignatureStamp(bot.x, bot.z, activeStampId || 'stamp_coral', getStampColorHex(activeStampId));
+          if (brawlSession && bountyTargetKey === `bot:${bot.name}`) {
+            brawlSession.bountyKos = (brawlSession.bountyKos || 0) + 1;
+            if (!brawlSession.secretTriggers.includes('bounty_hunter')) brawlSession.secretTriggers.push('bounty_hunter');
+            spawnFloatPopup(bot.x, bot.z, '+BOUNTY!', 'bump');
+          }
+          if (brawlSession && brawlSession.lastLeapSlamAt && (elapsed - brawlSession.lastLeapSlamAt) <= 1.8 && brawlSession.lastLeapPeakY >= 5.2) {
+            if (!brawlSession.secretTriggers.includes('sky_dunk')) brawlSession.secretTriggers.push('sky_dunk');
+          }
           spawnFloatPopup(bot.x, bot.z, `+${displayKoPts} RING OUT!`, 'ringout');
           sound.playGraze(5);
           if (player.combo < 5) {
@@ -10387,12 +10494,13 @@ export function bootGame(hooks = {}) {
       const activeRunDur = getActiveRunDuration();
       elapsed += dt;
       if (coopSession && coopSession.isBrawl) {
-        if (elapsed >= BRAWL_SHRINK_START) {
+        const shrinkStartA = getBrawlShrinkStart();
+        if (elapsed >= shrinkStartA) {
           if (!coopSession.brawlShrink) {
             coopSession.brawlShrink = true;
             sound.playRingLock();
           }
-          coopSession.brawlShrinkElapsed = Math.max(0, elapsed - BRAWL_SHRINK_START);
+          coopSession.brawlShrinkElapsed = Math.max(0, elapsed - shrinkStartA);
         }
       } else if (elapsed >= activeRunDur) {
         if (!coopSession) {
@@ -11131,12 +11239,13 @@ export function bootGame(hooks = {}) {
         const fallRunDur = getActiveRunDuration();
         elapsed += rawDt;
         if (coopSession.isBrawl) {
-          if (elapsed >= BRAWL_SHRINK_START) {
+          const shrinkStartB = getBrawlShrinkStart();
+          if (elapsed >= shrinkStartB) {
             if (!coopSession.brawlShrink) {
               coopSession.brawlShrink = true;
               sound.playRingLock();
             }
-            coopSession.brawlShrinkElapsed = Math.max(0, elapsed - BRAWL_SHRINK_START);
+            coopSession.brawlShrinkElapsed = Math.max(0, elapsed - shrinkStartB);
           }
           document.getElementById('timer-val').textContent = coopSession.brawlShrink
             ? `SHRINK +${Math.floor(coopSession.brawlShrinkElapsed)}s`
@@ -11821,6 +11930,12 @@ export function bootGame(hooks = {}) {
     };
 
     function disposeBrawlVisuals() {
+      if (bountyRingMesh) {
+        brawlGroup.remove(bountyRingMesh);
+        vfx.disposeObject(bountyRingMesh);
+        bountyRingMesh = null;
+      }
+      bountyTargetKey = null;
       disposeObjectTree(brawlGroup, SHARED_RUNNER_MATS);
       while (brawlGroup.children.length) brawlGroup.remove(brawlGroup.children[0]);
       vfx.updateLeapReticle(0, 0, 1, false, 0);
@@ -11951,6 +12066,7 @@ export function bootGame(hooks = {}) {
 
     function recordAbsorbedBrawlShot(fxX, fxZ, shotId = null) {
       if (!brawlSession) return false;
+      brawlSession.absorbHits = (brawlSession.absorbHits || 0) + 1;
       if (shotId && brawlSession.absorbedShotIds) {
         if (brawlSession.absorbedShotIds.has(shotId)) return false;
         if (brawlSession.absorbedShotIds.size > 64) brawlSession.absorbedShotIds.clear();
@@ -12091,6 +12207,7 @@ export function bootGame(hooks = {}) {
       if (!brawlSession.weapon || brawlSession.weaponAmmo <= 0) return;
 
       const wId = brawlSession.weapon;
+      if (wId) brawlSession.weaponStats[wId] = (brawlSession.weaponStats[wId] || 0) + 1;
       const dir = getBrawlAimDir(useMouse);
       playerMesh.rotation.y = Math.atan2(dir.x, dir.z);
       brawlSession.weaponRecoil = 1.0;
@@ -12467,6 +12584,7 @@ export function bootGame(hooks = {}) {
       }
       if (slot.state === 'cooldown' || brawlSession.primedSlot !== null) return;
 
+      brawlSession.skillStats[slot.id] = (brawlSession.skillStats[slot.id] || 0) + 1;
       const spec = BRAWL_SKILL_SPECS[slot.id] || { primeSec: 2.5, cdSec: 10.0, color: 0xFACC15 };
       slot.state = 'primed';
       slot.timer = spec.primeSec;
@@ -12590,9 +12708,17 @@ export function bootGame(hooks = {}) {
         ? BRAWL_WEAPON_POOL.filter((w) => brawlSession.enabledWeapons.includes(w.id))
         : BRAWL_WEAPON_POOL;
       if (!forcedWeaponId && pool.length === 0) return;
+      let pickedPool = pool;
+      if (!forcedWeaponId && progressionCtx.worldDropId === 'all_rockets') {
+        const rocketOnly = pool.filter((w) => w.id === 'rocket_launcher');
+        if (rocketOnly.length > 0) pickedPool = rocketOnly;
+      } else if (!forcedWeaponId && progressionCtx.worldDropId === 'high_bounce' && rng() < 0.45) {
+        const padOnly = pool.filter((w) => w.id === 'pinball_pad');
+        if (padOnly.length > 0) pickedPool = padOnly;
+      }
       const wSpec = forcedWeaponId
         ? (BRAWL_WEAPON_POOL.find((w) => w.id === forcedWeaponId) || BRAWL_WEAPON_POOL[0])
-        : pool[Math.floor(rng() * pool.length)];
+        : pickedPool[Math.floor(rng() * pickedPool.length)];
       let x = 0, z = 0;
       if (forcedPos) {
         x = forcedPos.x;
@@ -12640,6 +12766,43 @@ export function bootGame(hooks = {}) {
 
     function updateBrawlExtras(dt, activeR) {
       if (!brawlSession || !coopSession || !coopSession.isBrawl) return;
+      syncLocalCrownVisual();
+      if (localCrownMesh) {
+        localCrownMesh.rotation.y += dt * 1.15;
+        localCrownMesh.position.y = 2.38 + Math.sin(elapsed * 3.4) * 0.08;
+      }
+      const activeTrail = resolveCosmeticId('trail');
+      if ((activeTrail || (progressionCtx.winStreak || 0) >= 3) && Math.hypot(player.vx, player.vz) > 1.8) {
+        localTrailTick += dt;
+        if (localTrailTick >= 0.11) {
+          localTrailTick = 0;
+          vfx.spawnSparks(player.x, 0.35 + player.y, player.z, getTrailColorHex(activeTrail || 'trail_gold'), 2, 0.8, 2.2, { themed: false });
+        }
+      }
+      // Mid-Match Bounty Leader Ring
+      let topBountyBot = null;
+      let topKo = 0;
+      bots.forEach((b) => {
+        if (!b.alive || b.falling) return;
+        const bko = b.ringOuts || (b.bonusScore >= 50 ? Math.floor(b.bonusScore / 50) : 0);
+        if (bko >= 1 && bko > topKo && isEnemyContender(b.teamId)) {
+          topKo = bko;
+          topBountyBot = b;
+        }
+      });
+      if (topBountyBot) {
+        bountyTargetKey = `bot:${topBountyBot.name}`;
+        if (!bountyRingMesh) {
+          bountyRingMesh = buildBountyRing(THREE);
+          brawlGroup.add(bountyRingMesh);
+        }
+        bountyRingMesh.visible = true;
+        bountyRingMesh.position.set(topBountyBot.x, 1.95 + (topBountyBot.y || 0) + Math.sin(elapsed * 4.5) * 0.08, topBountyBot.z);
+        bountyRingMesh.rotation.y += dt * 2.2;
+      } else {
+        bountyTargetKey = null;
+        if (bountyRingMesh) bountyRingMesh.visible = false;
+      }
       const lh = getLocalHuman();
       const localAlive = Boolean(lh && lh.alive && !lh.falling);
 
@@ -13519,8 +13682,12 @@ export function bootGame(hooks = {}) {
               g.hitCooldown = 0.35;
               g.bounceAnim = 1.35;
               vfx.spawnImpactEffect('pinball_pad', g.x, g.z, 2.2, 0x4ADE80);
-              player.vy = 23.5;
+              player.vy = progressionCtx.worldDropId === 'high_bounce' ? 28.0 : 23.5;
               player.y = 0.12;
+              if (brawlSession) {
+                brawlSession.padUses = (brawlSession.padUses || 0) + 1;
+                brawlSession.lastPadBounceAt = elapsed;
+              }
               playerSquash.x = 0.76; playerSquash.y = 1.42; playerSquash.z = 0.76;
               camFollow.fovOffset = 5.2;
               spawnFloatPopup(player.x, player.z, 'BOING!', 'bump');
@@ -13735,8 +13902,19 @@ export function bootGame(hooks = {}) {
         meteorLastZ: 0,
         cloakTimer: 0,
         grappleX: 0,
-        grappleZ: 0
+        grappleZ: 0,
+        skillStats: {},
+        weaponStats: {},
+        padUses: 0,
+        absorbHits: 0,
+        edgeClutches: 0,
+        bountyKos: 0,
+        lastPadBounceAt: -99,
+        lastLeapSlamAt: -99,
+        lastLeapPeakY: 0,
+        secretTriggers: []
       };
+      syncLocalCrownVisual();
 
       const syntheticRoom = {
         id: matchId,
@@ -14068,6 +14246,7 @@ export function bootGame(hooks = {}) {
 
     return {
       applyServerInit,
+      setProgressionContext,
       getCurrentTier: () => currentGameLevel,
       getCurrentTheme: () => currentThemeKey,
       getDailyDay: () => DAILY_NUM,

@@ -14,7 +14,8 @@ import {
   extractUsernameFromHeaders,
   sanitizeUsername,
 } from '../lib/store.js';
-import { awardSkillPoints, getPlayerSkills } from '../routes/skills.js';
+import { getPlayerSkills } from '../routes/skills.js';
+import { settleBrawlMatchProgression } from '../routes/progression.js';
 import { getPlayerBrawlRank, recordBrawlMatchRank } from '../routes/brawlRank.js';
 import { BrawlMatchmaker } from './matchmaker.js';
 
@@ -120,6 +121,7 @@ export function attachBrawlWebSocketServer(
 
     void (async () => {
       const skillUpdates = new Map<string, number | null>();
+      const rewardUpdates = new Map<string, unknown>();
       for (const h of participants) {
         const conns = userConns.get(h.username);
         if (conns) {
@@ -130,16 +132,33 @@ export function attachBrawlWebSocketServer(
         matchmaker.setOnline(h.username, 'lobby');
         const rowIdx = annotatedResults.findIndex((r) => r.name === h.username || r.id === h.username);
         const row = rowIdx >= 0 ? annotatedResults[rowIdx] : null;
-        const earned = Math.max(1, Math.min(5, Math.round(Number(row?.skillPointsEarned) || 1)));
         const placement = row?.placement ?? annotatedResults.length;
         const ko = row?.ko ?? 0;
         const isWinner = row !== null && winnerTeamId !== null && row.teamId === winnerTeamId;
 
-        const [skills, rankRes] = await Promise.all([
-          awardSkillPoints(opts.redis, h.username, earned),
+        const [reward, rankRes] = await Promise.all([
+          settleBrawlMatchProgression(
+            { redis: opts.redis, now: () => Date.now() },
+            h.username,
+            {
+              matchId: room.matchId,
+              mode: room.mode,
+              theme: room.theme,
+              placement,
+              totalPlayers: Math.max(2, annotatedResults.length),
+              ko,
+              survivedSec: row?.survivedSec ?? 0,
+              score: row?.score ?? 0,
+              isWinner,
+            },
+          ),
           recordBrawlMatchRank(opts.redis, h.username, placement, Math.max(2, annotatedResults.length), ko, isWinner),
         ]);
-        skillUpdates.set(h.username, skills?.skillPoints ?? null);
+        if (reward) {
+          skillUpdates.set(h.username, reward.snapshot.skillPoints);
+          rewardUpdates.set(h.username, reward);
+          if (row) row.skillPointsEarned = reward.spDelta;
+        }
         if (row && rankRes) {
           row.ratingDelta = rankRes.ratingDelta;
           row.newRating = rankRes.rating;
@@ -157,6 +176,7 @@ export function attachBrawlWebSocketServer(
           winnerTeamId,
           results: annotatedResults,
           skillPoints: skillUpdates.get(h.username) ?? null,
+          reward: rewardUpdates.get(h.username) ?? null,
         });
       }
       broadcastPresence();
@@ -477,18 +497,54 @@ export function attachBrawlWebSocketServer(
 
       if (type === 'brawl_player_finished' && conn.matchId) {
         const oldMatchId = conn.matchId;
+        const oldRoom = activeRooms.get(oldMatchId);
         const totalPlayers = Math.max(2, Math.min(16, Math.round(Number(msg.totalPlayers) || 8)));
         const placement = Math.max(1, Math.min(totalPlayers, Math.round(Number(msg.placement) || totalPlayers)));
-        const half = Math.ceil(totalPlayers / 2);
-        const earned = placement === 1 ? 3 : placement <= half ? 2 : 1;
+        const ko = Math.max(0, Math.min(30, Math.round(Number(msg.ko) || 0)));
+        const survivedSec = Math.max(0, Math.min(600, Number(msg.survivedSec) || 0));
+        const score = Math.max(0, Math.round(Number(msg.score) || 0));
+        const bountyKos = Math.max(0, Math.min(10, Math.round(Number(msg.bountyKos) || 0)));
+        const padUses = Math.max(0, Math.min(40, Math.round(Number(msg.padUses) || 0)));
+        const absorbHits = Math.max(0, Math.min(40, Math.round(Number(msg.absorbHits) || 0)));
+        const edgeClutches = Math.max(0, Math.min(20, Math.round(Number(msg.edgeClutches) || 0)));
+        const noShieldLost = Boolean(msg.noShieldLost);
+        const skillStats = msg.skillStats && typeof msg.skillStats === 'object' ? (msg.skillStats as Record<string, number>) : undefined;
+        const weaponStats = msg.weaponStats && typeof msg.weaponStats === 'object' ? (msg.weaponStats as Record<string, number>) : undefined;
+        const secretTriggers = Array.isArray(msg.secretTriggers) ? (msg.secretTriggers as any[]) : undefined;
+        const theme = oldRoom?.theme ?? (typeof msg.theme === 'string' && (THEME_KEYS as readonly string[]).includes(msg.theme) ? (msg.theme as ThemeKey) : 'slate');
+        const mode = oldRoom?.mode ?? 'solos';
+
         conn.matchId = null;
         removeUserFromBrawlRoom(oldMatchId, username);
         matchmaker.setOnline(username, 'lobby');
         broadcastPresence();
-        void awardSkillPoints(opts.redis, username, earned).then((skills) => {
+        void settleBrawlMatchProgression(
+          { redis: opts.redis, now: () => Date.now() },
+          username,
+          {
+            matchId: oldMatchId,
+            mode,
+            theme,
+            placement,
+            totalPlayers,
+            ko,
+            survivedSec,
+            score,
+            isWinner: placement === 1,
+            bountyKos,
+            skillStats,
+            weaponStats,
+            padUses,
+            absorbHits,
+            edgeClutches,
+            noShieldLost,
+            secretTriggers,
+          },
+        ).then((reward) => {
           sendToUser(username, {
             type: 'brawl_sp_sync',
-            skillPoints: skills?.skillPoints ?? null,
+            skillPoints: reward?.snapshot.skillPoints ?? null,
+            reward: reward ?? null,
           });
         });
         return;

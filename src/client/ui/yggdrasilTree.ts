@@ -116,6 +116,8 @@ export class YggdrasilSkillTreeController {
   };
   private theme: ThemeKey = 'slate';
   private selectedSkill: BrawlSkillId = 'hulk_leap';
+  private coins = 0;
+  private level = 1;
   private feedbackMsg: string | null = null;
   private feedbackTone: 'ok' | 'err' = 'ok';
   private feedbackTimer: number | null = null;
@@ -183,6 +185,15 @@ export class YggdrasilSkillTreeController {
   setSkillPoints(sp: number): void {
     this.state = { ...this.state, skillPoints: Math.max(0, Math.floor(sp)) };
     this.callbacks.onSkillsChanged(this.state);
+    if (this.isOpen()) this.renderUi();
+  }
+
+  setEconomySummary(coins: number, level: number, sp?: number): void {
+    this.coins = Math.max(0, Math.floor(coins));
+    this.level = Math.max(1, Math.floor(level));
+    if (typeof sp === 'number') {
+      this.state = { ...this.state, skillPoints: Math.max(0, Math.floor(sp)) };
+    }
     if (this.isOpen()) this.renderUi();
   }
 
@@ -1148,6 +1159,13 @@ export class YggdrasilSkillTreeController {
 
     const hudHtml = `
       <h1 class="ygg-ui-title">Skill tree</h1>
+      <div class="ygg-eco-pill" aria-label="Skill Points, Level, and Coins">
+        <span><strong>${this.state.skillPoints}</strong> SP</span>
+        <span>·</span>
+        <span>LV ${this.level}</span>
+        <span>·</span>
+        <span><strong>${this.coins.toLocaleString()}</strong> COINS</span>
+      </div>
       <button type="button" class="ygg-leave-btn" id="btn-ygg-close">Leave</button>
       <div class="ygg-detail-card">
         <div class="ygg-loadout-bar" aria-label="Equipped skill slots">${loadoutBarHtml}</div>

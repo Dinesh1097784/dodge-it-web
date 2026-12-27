@@ -116,6 +116,9 @@ export interface InitResponse {
   dailyAttempted?: boolean;
   dailyAttemptedByTier?: DailyAttemptedByTier;
   yesterdayWinner?: YesterdayWinnerInfo | null;
+  skillPoints?: number;
+  coins?: number;
+  level?: number;
   nowMs: number;
 }
 
@@ -172,6 +175,7 @@ export interface RunSubmitResponse {
   personalBests?: BestByTier;
   day?: number;
   currentDay?: number;
+  progressionReward?: MatchRewardSummary;
 }
 
 export interface LeaderboardRow {
@@ -762,5 +766,196 @@ export interface BrawlInputMessage {
   fire: boolean;
   skillSlot: 0 | 1 | 2 | null;
   seq: number;
+}
+
+// ============================================================================
+// Unified Economy (SP, Coins, XP, Level) & 12 Retention / Progression Hooks
+// ============================================================================
+
+export type WorldDropEventId =
+  | 'double_sp'
+  | 'high_bounce'
+  | 'all_rockets'
+  | 'fast_shrink'
+  | 'golden_crown';
+
+export interface WorldDropEventState {
+  id: WorldDropEventId;
+  label: string;
+  description: string;
+  epoch: number;
+  endsAtMs: number;
+  secondsRemaining: number;
+  isRare: boolean;
+}
+
+export type CosmeticCategory = 'crown' | 'trail' | 'stamp';
+export type CosmeticRarity = 'common' | 'rare' | 'epic' | 'secret';
+
+export interface CosmeticDef {
+  id: string;
+  name: string;
+  category: CosmeticCategory;
+  cost: number;
+  rarity: CosmeticRarity;
+  colorHex: string;
+  description: string;
+  crateOnly?: boolean;
+}
+
+export type MasteryTier = 'none' | 'bronze' | 'silver' | 'gold' | 'obsidian';
+
+export interface MasteryEntry {
+  id: string;
+  kind: 'skill' | 'weapon';
+  points: number;
+  tier: MasteryTier;
+  label: string;
+  nextThreshold: number | null;
+  progressPct: number;
+  trimHex: string | null;
+  coreHex: string | null;
+}
+
+export type DailyBountyMetric =
+  | 'ko'
+  | 'survive_sec'
+  | 'theme_run'
+  | 'pad_or_leap'
+  | 'absorb_hits'
+  | 'grazes'
+  | 'brawl_top3';
+
+export interface DailyBountyDef {
+  id: string;
+  metric: DailyBountyMetric;
+  title: string;
+  target: number;
+  spReward: number;
+  coinReward: number;
+  theme?: ThemeKey;
+}
+
+export interface DailyBountyProgress extends DailyBountyDef {
+  progress: number;
+  completed: boolean;
+}
+
+export interface ArenaPassportEntry {
+  theme: ThemeKey;
+  runs: number;
+  wins: number;
+  bestScore: number;
+  stamped: boolean;
+}
+
+export type SecretAchievementId =
+  | 'sky_dunk'
+  | 'uno_reverse'
+  | 'edge_clutch'
+  | 'untouchable'
+  | 'bounty_hunter'
+  | 'hat_trick';
+
+export interface SecretAchievementDef {
+  id: SecretAchievementId;
+  name: string;
+  description: string;
+  spReward: number;
+  coinReward: number;
+}
+
+export interface UnlockedSecretAchievement extends SecretAchievementDef {
+  unlockedAtMs: number;
+}
+
+export type CrateTier = 'common' | 'rare' | 'epic' | 'secret';
+
+export interface CrateRewardResult {
+  tier: CrateTier;
+  label: string;
+  coinsDelta: number;
+  spDelta: number;
+  cosmeticId?: string;
+  cosmeticName?: string;
+  streakFreezeGranted?: boolean;
+}
+
+export interface SoCloseHighlight {
+  label: string;
+  current: number;
+  target: number;
+  pct: number;
+  rewardHint: string;
+}
+
+export interface ProgressionSnapshot {
+  username: string | null;
+  skillPoints: number;
+  coins: number;
+  xp: number;
+  level: number;
+  currentLevelXp: number;
+  nextLevelXp: number;
+  levelProgressPct: number;
+  careerScore: number;
+  streak: number;
+  streakMultiplier: number;
+  streakFreezes: number;
+  winStreak: number;
+  bestWinStreak: number;
+  isDailyWinner: boolean;
+  worldDrop: WorldDropEventState;
+  bounties: DailyBountyProgress[];
+  vaultReady: boolean;
+  vaultClaimed: boolean;
+  ownedCosmetics: string[];
+  equippedCrown: string | null;
+  equippedTrail: string | null;
+  equippedStamp: string | null;
+  trialOffer: CosmeticDef | null;
+  activeTrialCosmeticId: string | null;
+  mastery: Record<string, MasteryEntry>;
+  passport: ArenaPassportEntry[];
+  secretAchievements: UnlockedSecretAchievement[];
+  soClose: SoCloseHighlight | null;
+}
+
+export interface MatchRewardTelemetry {
+  matchId?: string;
+  mode?: BrawlQueueMode;
+  theme: ThemeKey;
+  placement?: number;
+  totalPlayers?: number;
+  ko: number;
+  survivedSec: number;
+  score: number;
+  isWinner: boolean;
+  grazes?: number;
+  bountyKos?: number;
+  skillStats?: Record<string, number>;
+  weaponStats?: Record<string, number>;
+  padUses?: number;
+  absorbHits?: number;
+  edgeClutches?: number;
+  noShieldLost?: boolean;
+  secretTriggers?: SecretAchievementId[];
+}
+
+export interface MatchRewardSummary {
+  xpDelta: number;
+  spDelta: number;
+  coinsDelta: number;
+  leveledUp: boolean;
+  newLevel: number;
+  levelUpSpBonus: number;
+  levelUpCoinsBonus: number;
+  streakMultiplier: number;
+  streakFreezeUsed: boolean;
+  completedBounties: string[];
+  newlyUnlockedSecrets: SecretAchievementDef[];
+  crate: CrateRewardResult | null;
+  soClose: SoCloseHighlight | null;
+  snapshot: ProgressionSnapshot;
 }
 

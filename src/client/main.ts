@@ -31,6 +31,7 @@ import { wsClient } from './net/wsClient';
 import { BrawlLobbyController } from './ui/brawlLobby';
 import { CoopController } from './ui/coop';
 import { LeaderboardController } from './ui/leaderboard';
+import { ProgressionController } from './ui/progressionHud';
 import { YggdrasilSkillTreeController } from './ui/yggdrasilTree';
 
 function showToastMessage(msg: string): void {
@@ -192,16 +193,30 @@ function bootstrap(): void {
   });
 
   let brawlLobby: BrawlLobbyController;
+  let progression: ProgressionController;
 
   const skillTree = new YggdrasilSkillTreeController({
     onToast: showToastMessage,
-    onSkillsChanged: () => {
+    onSkillsChanged: (st) => {
       brawlLobby.notifySkillsChanged();
+      const snap = progression?.getSnapshot();
+      if (snap) {
+        skillTree.setEconomySummary(snap.coins, snap.level, st.skillPoints);
+      }
     },
     requireUsername: () => brawlLobby.requireUsername(),
     ensureSignedIn: async () => {
       if (brawlLobby.requireUsername()) return true;
       return brawlLobby.openAuth();
+    },
+  });
+
+  progression = new ProgressionController({
+    onToast: showToastMessage,
+    requireUsername: () => brawlLobby.requireUsername(),
+    onSnapshotUpdated: (snap) => {
+      skillTree.setEconomySummary(snap.coins, snap.level, snap.skillPoints);
+      gameRef?.setProgressionContext(progression.getEngineContext());
     },
   });
 
@@ -214,7 +229,7 @@ function bootstrap(): void {
       userPill.classList.toggle('guest-pill', !username);
     }
     if (username) {
-      await skillTree.refreshFromServer();
+      await Promise.all([skillTree.refreshFromServer(), progression.refreshFromServer()]);
       await syncRolloverFromServer();
     }
   };
@@ -248,6 +263,9 @@ function bootstrap(): void {
     },
     onSkillPointsUpdated: (sp) => {
       skillTree.setSkillPoints(sp);
+    },
+    onMatchReward: (containerId, reward) => {
+      progression.renderRewardBox(containerId, reward);
     },
     onCycleSpectate: () => {
       gameRef?.cycleBrawlSpectate();
@@ -372,6 +390,9 @@ function bootstrap(): void {
         }
       }
       if (res?.ok) {
+        if (res.progressionReward) {
+          progression.renderRewardBox('solo-reward-box', res.progressionReward);
+        }
         if (typeof res.currentDay === 'number' && res.currentDay !== currentDay) {
           await syncRolloverFromServer();
         }
@@ -382,9 +403,11 @@ function bootstrap(): void {
     onShareRun: async (body) => shareRunOnServer(body),
     isLeaderboardOpen: () => leaderboard.isOpen(),
     closeLeaderboard: () => leaderboard.closeModal(),
-    isCoopOpen: () => coop.isOpen() || brawlLobby.isOpen() || skillTree.isOpen(),
+    isCoopOpen: () =>
+      coop.isOpen() || brawlLobby.isOpen() || skillTree.isOpen() || progression.isOpen(),
     closeCoop: () => {
-      if (skillTree.isOpen()) skillTree.close();
+      if (progression.isOpen()) progression.close();
+      else if (skillTree.isOpen()) skillTree.close();
       else if (brawlLobby.isOpen()) brawlLobby.closeFromEscape();
       else coop.closeFromEscape();
     },
@@ -429,11 +452,23 @@ function bootstrap(): void {
     },
     onBrawlPersonalResult: (result) => {
       if (!activeCustomRoomId) {
+        const tel = result.telemetry;
         wsClient.send({
           type: 'brawl_player_finished',
           placement: result.placement,
           totalPlayers: result.totalPlayers,
           ko: result.ko,
+          theme: tel?.theme ?? result.theme,
+          survivedSec: tel?.survivedSec ?? result.survivedSec,
+          score: tel?.score ?? result.score,
+          bountyKos: tel?.bountyKos ?? 0,
+          skillStats: tel?.skillStats,
+          weaponStats: tel?.weaponStats,
+          padUses: tel?.padUses ?? 0,
+          absorbHits: tel?.absorbHits ?? 0,
+          edgeClutches: tel?.edgeClutches ?? 0,
+          noShieldLost: tel?.noShieldLost ?? false,
+          secretTriggers: tel?.secretTriggers,
         });
       }
       document.body.classList.add('brawl-personal-open');
@@ -476,6 +511,7 @@ function bootstrap(): void {
     initSettled = true;
     if (initData) {
       serverClockOffsetMs = initData.nowMs - Date.now();
+      progression.syncClockOffset(initData.nowMs);
       game.applyServerInit(initData);
       coop.setUsername(initData.username);
       brawlLobby.setUsername(initData.username);
@@ -490,6 +526,9 @@ function bootstrap(): void {
       });
       if (initData.username) {
         void skillTree.refreshFromServer();
+        void progression.refreshFromServer();
+      } else {
+        void progression.refreshFromServer();
       }
     }
     if (roomCodeParam && roomCodeParam.trim().length > 0) {

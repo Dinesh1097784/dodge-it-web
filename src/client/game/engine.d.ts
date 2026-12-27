@@ -11,6 +11,8 @@ import type {
   CoopRoomState,
   CoopSnapshotPayload,
   InitResponse,
+  MatchRewardTelemetry,
+  MasteryEntry,
   PovMode,
   RunSubmitBody,
   RunSubmitResponse,
@@ -18,6 +20,7 @@ import type {
   ShareRunResponse,
   ThemeKey,
   Tier,
+  WorldDropEventId,
 } from '@shared/types';
 import type { ClientRunStartResult } from '../net/api';
 
@@ -46,6 +49,18 @@ export interface BrawlPersonalResult {
   score: number;
   damageDealt: number;
   playerColorHex: string;
+  telemetry?: MatchRewardTelemetry;
+}
+
+export interface ProgressionEngineContext {
+  worldDropId: WorldDropEventId | null;
+  equippedCrown: string | null;
+  equippedTrail: string | null;
+  equippedStamp: string | null;
+  activeTrialCosmeticId: string | null;
+  isDailyWinner: boolean;
+  winStreak: number;
+  mastery: Record<string, MasteryEntry>;
 }
 
 export interface BrawlStartMatchOptions {
@@ -113,6 +128,7 @@ export interface GameEngineHooks {
 
 export interface GameEngineHandle {
   applyServerInit: (initData: InitResponse) => void;
+  setProgressionContext: (ctx: Partial<ProgressionEngineContext>) => void;
   getCurrentTier: () => Tier;
   getCurrentTheme: () => ThemeKey;
   getDailyDay: () => number;

@@ -160,6 +160,36 @@ export function computeNextStreak(
   return { streak: 1, lastDay: currentUtcDayIndex };
 }
 
+export function computeNextStreakWithFreeze(
+  prevStreak: number,
+  prevLastDay: number,
+  currentUtcDayIndex: number,
+  streakFreezes: number,
+): { streak: number; lastDay: number; freezeUsed: boolean } {
+  if (prevLastDay === currentUtcDayIndex) {
+    return {
+      streak: Math.max(1, prevStreak),
+      lastDay: currentUtcDayIndex,
+      freezeUsed: false,
+    };
+  }
+  if (prevLastDay === currentUtcDayIndex - 1) {
+    return {
+      streak: Math.max(0, prevStreak) + 1,
+      lastDay: currentUtcDayIndex,
+      freezeUsed: false,
+    };
+  }
+  if (prevStreak > 0 && streakFreezes > 0 && prevLastDay === currentUtcDayIndex - 2) {
+    return {
+      streak: prevStreak + 1,
+      lastDay: currentUtcDayIndex,
+      freezeUsed: true,
+    };
+  }
+  return { streak: 1, lastDay: currentUtcDayIndex, freezeUsed: false };
+}
+
 export function getActiveStreak(
   storedStreak: number,
   storedLastDay: number,
