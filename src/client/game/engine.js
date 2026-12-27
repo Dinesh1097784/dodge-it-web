@@ -8,6 +8,7 @@ import {
   buildVoxelCrown,
   createAnchorWeightsVisual,
   createChronoAnchorVisual,
+  createOverclockRigVisual,
   createTectonicWallVisual,
   createVortexOrbVisual,
   createBumperDroneVisual,
@@ -4617,6 +4618,7 @@ export function bootGame(hooks = {}) {
     const surfVisual = createMeteorBoardVisual(THREE, playerGroup);
     const reflectVisual = createReflectorPlatesVisual(THREE, playerGroup);
     const frostSkatesVisual = createFrostSkatesVisual(THREE, playerMesh.userData.r);
+    const overclockRigVisual = createOverclockRigVisual(THREE, playerMesh.userData.r);
     let mountedWeaponId = null;
     let mountedWeaponMesh = null;
     let fpWeaponMesh = null;
@@ -12010,6 +12012,7 @@ export function bootGame(hooks = {}) {
       surfVisual.visible = false;
       reflectVisual.update(0, 0, false);
       frostSkatesVisual.setVisible(false);
+      overclockRigVisual.setVisible(false);
       playerMat.transparent = false;
       playerMat.opacity = 1.0;
       playerMat.emissiveIntensity = 0.38;
@@ -12625,26 +12628,31 @@ export function bootGame(hooks = {}) {
         if (brawlSession.chronoAnchor) {
           const ax = brawlSession.chronoAnchor.x;
           const az = brawlSession.chronoAnchor.z;
-          vfx.spawnImpactEffect('chrono_blink', player.x, player.z, 2.8, 0x38BDF8);
+          const fromX = player.x;
+          const fromZ = player.z;
           player.x = ax; player.z = az; player.y = Math.max(0, player.y);
           player.vx = 0; player.vy = 0; player.vz = 0;
           player.ledgeGraceTimer = LEDGE_GRACE_SEC;
           player.ledgeSaveUsed = false;
-          vfx.spawnImpactEffect('chrono_blink', ax, az, 3.2, 0x38BDF8);
+          vfx.spawnImpactEffect('chrono_blink', ax, az, 3.4, 0x38BDF8, { fromX, fromZ, yaw: playerMesh.rotation.y });
           spawnFloatPopup(ax, az, 'BLINK!', 'graze');
           sound.playDash();
-          if (brawlSession.chronoAnchor.mesh) brawlGroup.remove(brawlSession.chronoAnchor.mesh);
+          if (brawlSession.chronoAnchor.mesh) {
+            brawlGroup.remove(brawlSession.chronoAnchor.mesh);
+            vfx.disposeObject(brawlSession.chronoAnchor.mesh);
+          }
           brawlSession.chronoAnchor = null;
         }
       } else if (slot.id === 'overclock_surge') {
         brawlSession.overclockTimer = 0;
-        vfx.spawnImpactEffect('overclock_surge', player.x, player.z, 3.8 * spec.powerMult, 0x22C55E);
-        radialBrawlBlast(player.x, player.z, 3.8 * spec.powerMult, 20.0 * spec.powerMult, 0x22C55E, 'EXHAUST!', 'overclock_surge');
+        overclockRigVisual.setVisible(false);
+        vfx.spawnImpactEffect('overclock_surge', player.x, player.z, 4.0 * spec.powerMult, 0x22C55E, { exhaust: true, yaw: playerMesh.rotation.y });
+        radialBrawlBlast(player.x, player.z, 4.0 * spec.powerMult, 21.0 * spec.powerMult, 0x22C55E, 'EXHAUST!', 'overclock_surge');
       } else if (slot.id === 'vortex_swap') {
         const vo = brawlSession.vortexOrb;
         if (vo) {
           const mx = vo.x, mz = vo.z;
-          vfx.spawnImpactEffect('vortex_swap', mx, mz, 5.2 * spec.powerMult, 0xA855F7);
+          const p1x = player.x, p1z = player.z;
           const pdx = mx - player.x, pdz = mz - player.z;
           player.vx = pdx * 4.5; player.vz = pdz * 4.5;
           let nearest = null, bestD = 10.5;
@@ -12653,13 +12661,19 @@ export function bootGame(hooks = {}) {
             const d = Math.hypot(b.x - mx, b.z - mz);
             if (d < bestD) { bestD = d; nearest = b; }
           });
+          const p2x = nearest ? nearest.x : mx - pdx;
+          const p2z = nearest ? nearest.z : mz - pdz;
+          vfx.spawnImpactEffect('vortex_swap', mx, mz, 5.2 * spec.powerMult, 0xA855F7, { p1x, p1z, p2x, p2z });
           if (nearest) {
             nearest.vx = (mx - nearest.x) * 5.8;
             nearest.vz = (mz - nearest.z) * 5.8;
             nearest.stunTimer = Math.max(nearest.stunTimer, 0.35);
             spawnFloatPopup(nearest.x, nearest.z, 'VORTEX!', 'bump');
           }
-          if (vo.mesh) brawlGroup.remove(vo.mesh);
+          if (vo.mesh) {
+            brawlGroup.remove(vo.mesh);
+            vfx.disposeObject(vo.mesh);
+          }
           brawlSession.vortexOrb = null;
           sound.playRingLock();
         }
@@ -12667,8 +12681,9 @@ export function bootGame(hooks = {}) {
         for (let i = brawlSession.gadgets.length - 1; i >= 0; i--) {
           const g = brawlSession.gadgets[i];
           if (g.kind === 'tectonic_wall') {
-            vfx.spawnImpactEffect('tectonic_wall', g.x, g.z, 3.2, 0xF59E0B);
+            vfx.spawnImpactEffect('tectonic_wall', g.x, g.z, 3.6, 0xF59E0B, { rotY: g.rotY, dirX: g.dirX, dirZ: g.dirZ, shatter: true });
             brawlGroup.remove(g.mesh);
+            vfx.disposeObject(g.mesh);
             brawlSession.gadgets.splice(i, 1);
           }
         }
@@ -12790,58 +12805,102 @@ export function bootGame(hooks = {}) {
         spawnFloatPopup(player.x, player.z, 'TETHER LOCKED!', 'bump');
         sound.playUpvote();
       } else if (slot.id === 'chrono_blink') {
-        if (brawlSession.chronoAnchor && brawlSession.chronoAnchor.mesh) brawlGroup.remove(brawlSession.chronoAnchor.mesh);
+        if (brawlSession.chronoAnchor && brawlSession.chronoAnchor.mesh) {
+          brawlGroup.remove(brawlSession.chronoAnchor.mesh);
+          vfx.disposeObject(brawlSession.chronoAnchor.mesh);
+        }
         const mesh = createChronoAnchorVisual(THREE);
         mesh.position.set(player.x, 0, player.z);
         brawlGroup.add(mesh);
-        brawlSession.chronoAnchor = { x: player.x, z: player.z, timer: spec.primeSec, mesh };
+        brawlSession.chronoAnchor = { x: player.x, z: player.z, timer: spec.primeSec, maxSec: spec.primeSec, mesh };
         spawnFloatPopup(player.x, player.z, 'ANCHOR SET', 'graze');
         sound.playUpvote();
       } else if (slot.id === 'shockwave_whip') {
         const aim = getBrawlAimDir(false);
-        const range = 6.6 * spec.powerMult;
-        vfx.spawnImpactEffect('shockwave_whip', player.x, player.z, range, 0xFB7185, { dirX: aim.x, dirZ: aim.z });
+        const range = 6.8 * spec.powerMult;
+        const slicedProjectiles = [];
         bots.forEach((b) => {
           if (!b.alive || b.falling || !isEnemyContender(b.teamId)) return;
           const dx = b.x - player.x, dz = b.z - player.z;
           const dist = Math.hypot(dx, dz) || 0.001;
           const dot = (dx / dist) * aim.x + (dz / dist) * aim.z;
-          if (dist < range && dot > 0.25) {
+          if (dist < range && dot > 0.15) {
             knockbackEnemyTarget(b, true, dx / dist, dz / dist, 24.0 * spec.powerMult, 0.45, 'WHIP!');
           }
         });
         for (let i = projectiles.length - 1; i >= 0; i--) {
           const pr = projectiles[i];
-          if (Math.hypot(pr.x - player.x, pr.z - player.z) < range) {
+          const dx = pr.x - player.x, dz = pr.z - player.z;
+          const dist = Math.hypot(dx, dz) || 0.001;
+          const dot = (dx / dist) * aim.x + (dz / dist) * aim.z;
+          if (dist < range && dot > 0.1) {
+            slicedProjectiles.push({ x: pr.x, z: pr.z });
             if (pr.mesh) hazardGroup.remove(pr.mesh);
             projectiles.splice(i, 1);
           }
         }
+        for (let i = brawlSession.shots.length - 1; i >= 0; i--) {
+          const sh = brawlSession.shots[i];
+          if (sh.ownerTeam === coopSession.localTeamId) continue;
+          const dx = sh.x - player.x, dz = sh.z - player.z;
+          const dist = Math.hypot(dx, dz) || 0.001;
+          const dot = (dx / dist) * aim.x + (dz / dist) * aim.z;
+          if (dist < range && dot > 0.1) {
+            slicedProjectiles.push({ x: sh.x, z: sh.z });
+            brawlGroup.remove(sh.mesh);
+            vfx.disposeObject(sh.mesh);
+            brawlSession.shots.splice(i, 1);
+          }
+        }
+        vfx.spawnImpactEffect('shockwave_whip', player.x, player.z, range, 0xFB7185, { dirX: aim.x, dirZ: aim.z, slicedProjectiles });
         slot.state = 'cooldown'; slot.timer = spec.cdSec; slot.maxSec = spec.cdSec; brawlSession.primedSlot = null;
-        spawnFloatPopup(player.x, player.z, 'WHIP!', 'bump');
+        spawnFloatPopup(player.x, player.z, slicedProjectiles.length > 0 ? 'SLICED!' : 'WHIP!', 'bump');
         sound.playBump(true);
       } else if (slot.id === 'tectonic_wall') {
         const aim = getBrawlAimDir(false);
-        const wx = player.x + aim.x * 2.8, wz = player.z + aim.z * 2.8;
+        const wx = player.x + aim.x * 3.1, wz = player.z + aim.z * 3.1;
+        const rotY = Math.atan2(aim.x, aim.z);
         const wMesh = createTectonicWallVisual(THREE);
-        wMesh.position.set(wx, 0, wz);
-        wMesh.rotation.y = Math.atan2(aim.x, aim.z);
+        wMesh.position.set(wx, -3.2, wz);
+        wMesh.rotation.y = rotY;
         brawlGroup.add(wMesh);
-        vfx.spawnImpactEffect('tectonic_wall', wx, wz, 2.8, 0xF59E0B);
-        brawlSession.gadgets.push({ id: ++brawlSession.seq, kind: 'tectonic_wall', x: wx, z: wz, dur: 3.5, age: 0, radius: 2.1, ownerTeam: coopSession.localTeamId, hitCooldown: 0, mesh: wMesh });
-        spawnFloatPopup(wx, wz, 'WALL UP!', 'bump');
+        vfx.spawnImpactEffect('tectonic_wall', wx, wz, 3.6, 0xF59E0B, { rotY, dirX: aim.x, dirZ: aim.z, shatter: false });
+        brawlSession.gadgets.push({
+          id: ++brawlSession.seq,
+          kind: 'tectonic_wall',
+          x: wx,
+          z: wz,
+          dur: 3.5,
+          age: 0,
+          riseAge: 0,
+          rotY,
+          dirX: aim.x,
+          dirZ: aim.z,
+          halfW: 2.85,
+          halfD: 0.85,
+          radius: 2.95,
+          flashTimer: 0,
+          ownerTeam: coopSession.localTeamId,
+          hitCooldown: 0,
+          mesh: wMesh
+        });
+        spawnFloatPopup(wx, wz, 'BASTION UP!', 'bump');
         sound.playRingLock();
       } else if (slot.id === 'overclock_surge') {
         player.dashCooldown = 0;
         brawlSession.overclockTimer = spec.primeSec;
-        vfx.spawnImpactEffect('overclock_surge', player.x, player.z, 2.8, 0x22C55E);
+        brawlSession.overclockRibbonTick = 0;
+        vfx.spawnImpactEffect('overclock_surge', player.x, player.z, 2.8, 0x22C55E, { exhaust: false });
         spawnFloatPopup(player.x, player.z, 'OVERCLOCK!', 'graze');
         sound.playUpvote();
       } else if (slot.id === 'vortex_swap') {
-        if (brawlSession.vortexOrb && brawlSession.vortexOrb.mesh) brawlGroup.remove(brawlSession.vortexOrb.mesh);
+        if (brawlSession.vortexOrb && brawlSession.vortexOrb.mesh) {
+          brawlGroup.remove(brawlSession.vortexOrb.mesh);
+          vfx.disposeObject(brawlSession.vortexOrb.mesh);
+        }
         const aim = getBrawlAimDir(false);
         const vMesh = createVortexOrbVisual(THREE);
-        vMesh.position.set(player.x + aim.x * 1.1, 0.9, player.z + aim.z * 1.1);
+        vMesh.position.set(player.x + aim.x * 1.4, 1.45, player.z + aim.z * 1.4);
         brawlGroup.add(vMesh);
         brawlSession.vortexOrb = { x: vMesh.position.x, z: vMesh.position.z, vx: aim.x * 9.5, vz: aim.z * 9.5, mesh: vMesh };
         spawnFloatPopup(player.x, player.z, 'VORTEX OUT!', 'bump');
@@ -12951,22 +13010,69 @@ export function bootGame(hooks = {}) {
       if (brawlSession.edgeImmunityTimer > 0) brawlSession.edgeImmunityTimer = Math.max(0, brawlSession.edgeImmunityTimer - dt);
       if (brawlSession.overclockTimer > 0) {
         brawlSession.overclockTimer = Math.max(0, brawlSession.overclockTimer - dt);
-        if (Math.hypot(player.vx, player.vz) > 1.2 && Math.random() < 0.45) {
-          vfx.spawnSparks(player.x, 0.35 + player.y, player.z, 0x22C55E, 1, 1.0, 2.0, { themed: false });
+        const pSpd = Math.hypot(player.vx, player.vz);
+        overclockRigVisual.update(elapsed, pSpd, localAlive && povMode !== 'first');
+        brawlSession.overclockRibbonTick = (brawlSession.overclockRibbonTick || 0) - dt;
+        if (localAlive && pSpd > 1.5 && brawlSession.overclockRibbonTick <= 0) {
+          brawlSession.overclockRibbonTick = 0.055;
+          vfx.spawnOverclockRibbon(player.x, player.y, player.z, player.vx, player.vz, pSpd);
         }
+      } else {
+        overclockRigVisual.setVisible(false);
       }
       if (brawlSession.chronoAnchor && brawlSession.chronoAnchor.mesh) {
         const ca = brawlSession.chronoAnchor;
-        ca.mesh.rotation.y += dt * 2.4;
-        if (ca.mesh.userData.gem) ca.mesh.userData.gem.position.y = 1.85 + Math.sin(elapsed * 5.0) * 0.14;
+        ca.timer = Math.max(0, (ca.timer || 0) - dt);
+        const cud = ca.mesh.userData;
+        if (cud.hourHand) cud.hourHand.rotation.y += dt * 1.4;
+        if (cud.minHand) cud.minHand.rotation.y += dt * 5.8;
+        if (cud.hourglassGrp) {
+          cud.hourglassGrp.rotation.y += dt * 1.1;
+          cud.hourglassGrp.position.y = 1.62 + Math.sin(elapsed * 3.8) * 0.12;
+        }
+        const frac = ca.maxSec > 0 ? Math.max(0.08, Math.min(1, ca.timer / ca.maxSec)) : 0.5;
+        if (cud.topSand) cud.topSand.scale.set(frac, frac, frac);
+        if (cud.botSand) cud.botSand.scale.set(1.12 - frac * 0.4, 1.12 - frac * 0.5, 1.12 - frac * 0.4);
+        if (Array.isArray(cud.sandMotes)) {
+          cud.sandMotes.forEach((sm) => {
+            const cyc = (elapsed * 2.2 + sm.phase) % 1;
+            sm.mesh.position.y = 0.05 - cyc * 0.62;
+            sm.mesh.scale.setScalar(Math.sin(cyc * Math.PI) * 1.05 + 0.15);
+          });
+        }
+        if (Array.isArray(cud.ripples)) {
+          cud.ripples.forEach((rp) => {
+            const cyc = (elapsed * 0.9 + rp.phase) % 1;
+            const sc = 0.72 + cyc * 1.15;
+            rp.mesh.scale.set(sc, sc, 1);
+            rp.mat.opacity = Math.sin(cyc * Math.PI) * 0.75;
+          });
+        }
       }
       if (brawlSession.vortexOrb && brawlSession.vortexOrb.mesh) {
         const vo = brawlSession.vortexOrb;
         vo.x += vo.vx * dt; vo.z += vo.vz * dt;
         vo.vx *= Math.pow(0.45, dt); vo.vz *= Math.pow(0.45, dt);
-        vo.mesh.position.set(vo.x, 0.9, vo.z);
-        if (vo.mesh.userData.halo) vo.mesh.userData.halo.rotation.z += dt * 4.5;
-        if (vo.mesh.userData.halo2) vo.mesh.userData.halo2.rotation.y -= dt * 5.2;
+        vo.mesh.position.set(vo.x, 1.45 + Math.sin(elapsed * 4.2) * 0.10, vo.z);
+        const vud = vo.mesh.userData;
+        if (vud.coreGrp) {
+          vud.coreGrp.rotation.y += dt * 2.8;
+          vud.coreGrp.rotation.x += dt * 0.9;
+        }
+        if (vud.ringA) { vud.ringA.rotation.y += dt * 4.6; vud.ringA.rotation.z += dt * 2.1; }
+        if (vud.ringB) { vud.ringB.rotation.x -= dt * 4.1; vud.ringB.rotation.y += dt * 2.4; }
+        if (vud.ringC) { vud.ringC.rotation.z -= dt * 5.0; vud.ringC.rotation.x += dt * 1.8; }
+        if (vud.ribbonA) vud.ribbonA.rotation.z += dt * 3.8;
+        if (vud.ribbonB) vud.ribbonB.rotation.z -= dt * 3.2;
+        if (Array.isArray(vud.accretionMotes)) {
+          vud.accretionMotes.forEach((am, mi) => {
+            am.ang += dt * 4.2;
+            const cyc = (elapsed * 1.3 + mi * 0.17) % 1;
+            const rr = am.startR * (1 - cyc * 0.72);
+            am.mesh.position.set(Math.cos(am.ang) * rr, am.yOff * (1 - cyc * 0.6), Math.sin(am.ang) * rr);
+            am.mesh.scale.setScalar(0.55 + (1 - cyc) * 0.65);
+          });
+        }
       }
       if (localAlive && (getCM().pickupMagnetRadius || 0) > 0 && player.y < 0.72) {
         const magR = 1.4 + getCM().pickupMagnetRadius;
@@ -12981,14 +13087,60 @@ export function bootGame(hooks = {}) {
       }
       brawlSession.gadgets.forEach((g) => {
         if (g.kind !== 'tectonic_wall') return;
+        g.riseAge = (g.riseAge || 0) + dt;
+        const riseU = Math.min(1, g.riseAge / 0.18);
+        const easeU = 1 - Math.pow(1 - riseU, 3);
+        if (g.mesh) {
+          g.mesh.position.y = -3.2 * (1 - easeU);
+          const wud = g.mesh.userData;
+          if (wud && wud.barrierMat) {
+            g.flashTimer = Math.max(0, (g.flashTimer || 0) - dt);
+            wud.barrierMat.opacity = g.flashTimer > 0
+              ? 0.96
+              : 0.66 + 0.14 * Math.sin(elapsed * 6.5);
+          }
+        }
+        const cosR = Math.cos(-(g.rotY || 0));
+        const sinR = Math.sin(-(g.rotY || 0));
+        const hw = g.halfW || 2.85;
+        const hd = g.halfD || 0.85;
+        const insideWallOBB = (px, pz, pad = 0.25) => {
+          const rx = px - g.x, rz = pz - g.z;
+          const lx = rx * cosR - rz * sinR;
+          const lz = rx * sinR + rz * cosR;
+          return Math.abs(lx) < hw + pad && Math.abs(lz) < hd + pad;
+        };
         for (let i = projectiles.length - 1; i >= 0; i--) {
           const pr = projectiles[i];
-          if (Math.hypot(pr.x - g.x, pr.z - g.z) < g.radius) {
-            vfx.spawnSparks(pr.x, 0.7, pr.z, 0xF59E0B, 6, 3.0, 4.0, { themed: false });
+          if (insideWallOBB(pr.x, pr.z, 0.35)) {
+            g.flashTimer = 0.24;
+            vfx.spawnSparks(pr.x, 1.1, pr.z, 0xFBBF24, 9, 4.2, 5.8, { themed: false });
             if (pr.mesh) hazardGroup.remove(pr.mesh);
             projectiles.splice(i, 1);
           }
         }
+        for (let i = brawlSession.shots.length - 1; i >= 0; i--) {
+          const sh = brawlSession.shots[i];
+          if (sh.ownerTeam === g.ownerTeam) continue;
+          if (insideWallOBB(sh.x, sh.z, 0.38)) {
+            g.flashTimer = 0.24;
+            vfx.spawnSparks(sh.x, 1.0, sh.z, 0xFDE047, 10, 4.8, 6.2, { themed: false });
+            brawlGroup.remove(sh.mesh);
+            vfx.disposeObject(sh.mesh);
+            brawlSession.shots.splice(i, 1);
+          }
+        }
+        bots.forEach((b) => {
+          if (!b.alive || b.falling || b.teamId === g.ownerTeam) return;
+          if (insideWallOBB(b.x, b.z, 0.55)) {
+            const dx = b.x - g.x, dz = b.z - g.z;
+            const sideSign = (dx * (g.dirX || 0) + dz * (g.dirZ || 1)) >= 0 ? 1 : -1;
+            b.x += (g.dirX || 0) * sideSign * 4.5 * dt;
+            b.z += (g.dirZ || 1) * sideSign * 4.5 * dt;
+            b.vx += (g.dirX || 0) * sideSign * 8.0 * dt;
+            b.vz += (g.dirZ || 1) * sideSign * 8.0 * dt;
+          }
+        });
       });
       if (localCrownMesh) {
         localCrownMesh.rotation.y += dt * 1.35;
@@ -13978,6 +14130,8 @@ export function bootGame(hooks = {}) {
         if (ringDropped || g.age >= g.dur) {
           if (!ringDropped && g.kind === 'gravity_well') {
             radialBrawlBlast(g.x, g.z, g.radius + 0.6, 25.5, 0x818CF8, 'VORTEX POP!', 'gravity_well');
+          } else if (!ringDropped && g.kind === 'tectonic_wall') {
+            vfx.spawnImpactEffect('tectonic_wall', g.x, g.z, 3.6, 0xF59E0B, { rotY: g.rotY, dirX: g.dirX, dirZ: g.dirZ, shatter: true });
           }
           brawlGroup.remove(g.mesh);
           vfx.disposeObject(g.mesh);

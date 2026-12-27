@@ -1073,6 +1073,44 @@ export function createStylizedVfx(THREE, scene) {
     activeSpecialFx.push({ grp, age: 0, dur, updateFn });
   }
 
+  function spawnOverclockRibbon(x, y, z, vx, vz, speed = 10) {
+    const yaw = Math.atan2(vx, vz);
+    const len = Math.max(0.85, Math.min(1.9, speed * 0.14));
+    const grp = new THREE.Group();
+    grp.position.set(x, y, z);
+    grp.rotation.y = yaw;
+    const ribGeo = new THREE.BoxGeometry(0.11, 0.08, len);
+    const ribMatA = new THREE.MeshBasicMaterial({
+      color: 0x4ADE80,
+      transparent: true,
+      opacity: 0.78,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false
+    });
+    const ribMatB = new THREE.MeshBasicMaterial({
+      color: 0xDCFCE7,
+      transparent: true,
+      opacity: 0.65,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false
+    });
+    const rL = new THREE.Mesh(ribGeo, ribMatA);
+    rL.position.set(-0.34, 0.92, -len * 0.55);
+    const rR = new THREE.Mesh(ribGeo, ribMatA);
+    rR.position.set(0.34, 0.92, -len * 0.55);
+    const hL = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.05, len * 0.75), ribMatB);
+    hL.position.set(-0.20, 0.16, -len * 0.45);
+    const hR = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.05, len * 0.75), ribMatB);
+    hR.position.set(0.20, 0.16, -len * 0.45);
+    grp.add(rL, rR, hL, hR);
+    pushSpecialFx(grp, 0.24, (p) => {
+      const f = Math.max(0, 1 - p);
+      ribMatA.opacity = 0.78 * f;
+      ribMatB.opacity = 0.65 * f;
+      grp.scale.set(1 - p * 0.35, 1, 1 + p * 0.45);
+    });
+  }
+
   // Refined stylized-tactical voxel collision/impact VFX (zero childish shapes; crisp layered contrast)
   function spawnImpactEffect(style, x, z, radius = 3.2, colorHex = 0xFACC15, opts = {}) {
     const clampR = typeof opts.clampRadius === 'number' ? opts.clampRadius : null;
@@ -1081,86 +1119,528 @@ export function createStylizedVfx(THREE, scene) {
     const aimYaw = Math.atan2(dirX, dirZ);
 
     if (style === 'chrono_blink') {
-      spawnShockwave(x, z, 0x38BDF8, radius * 1.1, { heavy: false, themed: false });
-      spawnSparks(x, 0.7, z, 0x7DD3FC, 18, 6.2, 8.5, { themed: false });
-      const grp = new THREE.Group();
-      grp.position.set(x, 0.1, z);
-      const beamMat = new THREE.MeshBasicMaterial({
-        color: 0x38BDF8,
+      const fromX = Number.isFinite(opts.fromX) ? opts.fromX : x;
+      const fromZ = Number.isFinite(opts.fromZ) ? opts.fromZ : z;
+      const dist = Math.hypot(x - fromX, z - fromZ);
+      const travelYaw = dist > 0.2 ? Math.atan2(x - fromX, z - fromZ) : (opts.yaw || 0);
+
+      // Departure compass ring flash
+      if (dist > 0.4) {
+        spawnShockwave(fromX, fromZ, 0x38BDF8, 1.8, { heavy: false, themed: false });
+        // 6 curved translucent cyan-white voxel runner ghost afterimage silhouettes
+        const ghostCount = 6;
+        const gMatBase = new THREE.MeshBasicMaterial({
+          color: 0x7DD3FC,
+          transparent: true,
+          opacity: 0.56,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false
+        });
+        const gWireMat = new THREE.MeshBasicMaterial({
+          color: 0xE0F2FE,
+          transparent: true,
+          opacity: 0.72,
+          wireframe: true,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false
+        });
+        const sideX = Math.cos(travelYaw);
+        const sideZ = -Math.sin(travelYaw);
+        for (let gi = 0; gi < ghostCount; gi++) {
+          const u = gi / (ghostCount - 1);
+          const arcOff = Math.sin(u * Math.PI) * Math.min(1.6, dist * 0.28);
+          const gx = fromX + (x - fromX) * u + sideX * arcOff;
+          const gz = fromZ + (z - fromZ) * u + sideZ * arcOff;
+          const gy = Math.sin(u * Math.PI) * 0.55;
+          const gg = new THREE.Group();
+          gg.position.set(gx, gy, gz);
+          gg.rotation.y = travelYaw;
+          const gm = gMatBase.clone();
+          const wm = gWireMat.clone();
+          const addPart = (w, h, d, px, py, pz, rx = 0) => {
+            const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), gm);
+            m.position.set(px, py, pz);
+            m.rotation.x = rx;
+            const wmMesh = new THREE.Mesh(new THREE.BoxGeometry(w * 1.03, h * 1.03, d * 1.03), wm);
+            m.add(wmMesh);
+            gg.add(m);
+          };
+          const stride = gi % 2 === 0 ? 0.45 : -0.45;
+          addPart(0.56, 0.52, 0.46, 0, 1.56, 0); // head
+          addPart(0.64, 0.68, 0.34, 0, 0.96, 0); // torso
+          addPart(0.20, 0.58, 0.20, -0.42, 0.92, 0, -stride); // armL
+          addPart(0.20, 0.58, 0.20, 0.42, 0.92, 0, stride); // armR
+          addPart(0.24, 0.58, 0.24, -0.18, 0.34, 0, stride); // legL
+          addPart(0.24, 0.58, 0.24, 0.18, 0.34, 0, -stride); // legR
+          const delay = u * 0.22;
+          pushSpecialFx(gg, 0.58 + delay, (p) => {
+            const localP = Math.max(0, (p * (0.58 + delay) - delay) / 0.58);
+            const alpha = Math.max(0, (1 - localP) * (0.28 + 0.45 * u));
+            gm.opacity = alpha * 0.62;
+            wm.opacity = alpha * 0.85;
+            gg.position.y = gy + localP * 0.25;
+          });
+        }
+        gMatBase.dispose();
+        gWireMat.dispose();
+      }
+
+      // Arrival segmented pixel ring burst + flying obsidian/brass/cyan clock-dial arc shards
+      spawnShockwave(x, z, 0x7DD3FC, Math.max(2.6, radius * 0.95), { heavy: false, themed: false });
+      spawnSparks(x, 0.65, z, 0xE0F2FE, 22, 6.8, 9.2, { themed: false });
+
+      const arrivalGrp = new THREE.Group();
+      arrivalGrp.position.set(x, 0.18, z);
+      const ringMat = new THREE.MeshBasicMaterial({
+        color: 0xE0F2FE,
         transparent: true,
-        opacity: 0.72,
+        opacity: 0.95,
         blending: THREE.AdditiveBlending,
         depthWrite: false
       });
-      const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.88, 4.4, 8, 1, true), beamMat);
-      beam.position.y = 2.2;
-      grp.add(beam);
-      pushSpecialFx(grp, 0.42, (p) => {
-        beam.scale.set(1 + p * 0.6, Math.max(0.1, 1 - p * 0.5), 1 + p * 0.6);
-        beamMat.opacity = Math.max(0, 0.72 * (1 - p));
+      const ringSegs = [];
+      for (let i = 0; i < 16; i++) {
+        const a = (i / 16) * Math.PI * 2;
+        const seg = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.10, 0.20), ringMat);
+        seg.position.set(Math.cos(a) * 1.4, 0, Math.sin(a) * 1.4);
+        seg.rotation.y = -a + Math.PI / 2;
+        arrivalGrp.add(seg);
+        ringSegs.push({ mesh: seg, ang: a });
+      }
+      const shardMats = [
+        new THREE.MeshStandardMaterial({ color: 0x1E293B, roughness: 0.5, metalness: 0.6, flatShading: true }),
+        new THREE.MeshStandardMaterial({ color: 0xD9A441, roughness: 0.35, metalness: 0.72, flatShading: true }),
+        new THREE.MeshBasicMaterial({ color: 0x38BDF8 })
+      ];
+      const shards = [];
+      for (let si = 0; si < 14; si++) {
+        const a = (si / 14) * Math.PI * 2 + (Math.random() - 0.5) * 0.3;
+        const spd = 4.2 + Math.random() * 4.0;
+        const sm = new THREE.Mesh(
+          new THREE.BoxGeometry(0.32 + Math.random() * 0.26, 0.16, 0.28 + Math.random() * 0.18),
+          shardMats[si % shardMats.length]
+        );
+        sm.position.set(Math.cos(a) * 1.1, 0.25, Math.sin(a) * 1.1);
+        arrivalGrp.add(sm);
+        shards.push({
+          mesh: sm,
+          vx: Math.cos(a) * spd,
+          vy: 3.4 + Math.random() * 3.8,
+          vz: Math.sin(a) * spd,
+          rx: (Math.random() - 0.5) * 9,
+          rz: (Math.random() - 0.5) * 9,
+          x: sm.position.x,
+          y: sm.position.y,
+          z: sm.position.z
+        });
+      }
+      let lastP = 0;
+      pushSpecialFx(arrivalGrp, 0.62, (p) => {
+        const stepDt = Math.max(0, (p - lastP) * 0.62);
+        lastP = p;
+        const rr = 1.1 + p * radius * 0.95;
+        ringSegs.forEach((rs) => {
+          rs.mesh.position.set(Math.cos(rs.ang) * rr, p * 0.18, Math.sin(rs.ang) * rr);
+          rs.mesh.scale.set(1 + p * 0.35, Math.max(0.1, 1 - p * 0.8), 1);
+        });
+        ringMat.opacity = Math.max(0, 0.95 * (1 - p));
+        shards.forEach((sh) => {
+          sh.vy -= 18 * stepDt;
+          sh.x += sh.vx * stepDt;
+          sh.y = Math.max(0.06, sh.y + sh.vy * stepDt);
+          sh.z += sh.vz * stepDt;
+          sh.mesh.position.set(sh.x, sh.y, sh.z);
+          sh.mesh.rotation.x += sh.rx * stepDt;
+          sh.mesh.rotation.z += sh.rz * stepDt;
+          sh.mesh.scale.setScalar(Math.max(0.08, 1 - p * 0.85));
+        });
       });
       return;
     }
 
     if (style === 'shockwave_whip') {
-      spawnSparks(x, 0.65, z, 0xFB7185, 22, 9.5, 11.0, { themed: false });
+      const whipR = Math.max(4.6, radius);
       const grp = new THREE.Group();
-      grp.position.set(x, 0.62, z);
+      grp.position.set(x, 0.92, z);
       grp.rotation.y = aimYaw;
-      const arcGeo = new THREE.RingGeometry(1.1, Math.max(3.6, radius), 24, 1, -Math.PI * 0.4, Math.PI * 0.8);
-      arcGeo.rotateX(-Math.PI / 2);
-      arcGeo.rotateY(Math.PI / 2);
-      const arcMat = new THREE.MeshBasicMaterial({
-        color: 0xFB7185,
+
+      // 14 interlocking articulated coral-rose, crimson & hot-white voxel chain segments
+      const segCount = 14;
+      const segFrameMat = new THREE.MeshStandardMaterial({
+        color: 0xE11D48,
+        emissive: 0xFB7185,
+        emissiveIntensity: 0.95,
+        roughness: 0.25,
+        flatShading: true,
         transparent: true,
-        opacity: 0.92,
+        opacity: 0.96
+      });
+      const segCoreMat = new THREE.MeshBasicMaterial({
+        color: 0xFFF1F2,
+        transparent: true,
+        opacity: 0.98
+      });
+      const trailMatA = new THREE.MeshBasicMaterial({
+        color: 0xFDA4AF,
+        transparent: true,
+        opacity: 0.82,
         side: THREE.DoubleSide,
         blending: THREE.AdditiveBlending,
         depthWrite: false
       });
-      const arc = new THREE.Mesh(arcGeo, arcMat);
-      grp.add(arc);
-      pushSpecialFx(grp, 0.28, (p) => {
-        arc.scale.setScalar(0.55 + p * 0.85);
-        arc.rotation.y = -0.35 + p * 0.7;
-        arcMat.opacity = Math.max(0, 0.92 * (1 - p));
+      const trailMatB = new THREE.MeshBasicMaterial({
+        color: 0xF43F5E,
+        transparent: true,
+        opacity: 0.68,
+        side: THREE.DoubleSide,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false
       });
+
+      const lashSegs = [];
+      for (let i = 0; i < segCount; i++) {
+        const u = i / (segCount - 1);
+        const sg = new THREE.Group();
+        const isTip = i === segCount - 1;
+        const thick = isTip ? 0.42 : 0.34 + Math.sin(u * Math.PI) * 0.16;
+        const outer = new THREE.Mesh(
+          isTip ? new THREE.OctahedronGeometry(0.42, 0) : new THREE.BoxGeometry(thick, thick * 0.9, thick * 1.15),
+          segFrameMat
+        );
+        if (isTip) outer.scale.set(0.68, 0.62, 1.85);
+        const inner = new THREE.Mesh(new THREE.BoxGeometry(thick * 0.48, thick * 0.42, thick * 1.38), segCoreMat);
+        sg.add(outer, inner);
+        grp.add(sg);
+        lashSegs.push({ grp: sg, u });
+      }
+
+      // 2 staggered trailing kinetic slash ribbon arcs
+      const arcGeoA = new THREE.RingGeometry(whipR * 0.66, whipR * 0.96, 26, 1, -Math.PI * 0.38, Math.PI * 0.76);
+      arcGeoA.rotateX(-Math.PI / 2);
+      arcGeoA.rotateY(Math.PI / 2);
+      const arcA = new THREE.Mesh(arcGeoA, trailMatA);
+      arcA.position.y = -0.10;
+      const arcGeoB = new THREE.RingGeometry(whipR * 0.48, whipR * 0.78, 24, 1, -Math.PI * 0.34, Math.PI * 0.68);
+      arcGeoB.rotateX(-Math.PI / 2);
+      arcGeoB.rotateY(Math.PI / 2);
+      const arcB = new THREE.Mesh(arcGeoB, trailMatB);
+      arcB.position.y = -0.22;
+      grp.add(arcA, arcB);
+
+      spawnSparks(x + dirX * whipR * 0.6, 0.9, z + dirZ * whipR * 0.6, 0xFFF1F2, 22, 10.5, 12.0, { themed: false });
+      spawnDebris(x + dirX * whipR * 0.55, 0.3, z + dirZ * whipR * 0.55, 0x64748B, 10, 6.2, 5.2, { themed: false });
+      spawnDustPlume(x + dirX * whipR * 0.45, z + dirZ * whipR * 0.45, 2.2, 0xCBD5E1, false, { themed: false });
+
+      pushSpecialFx(grp, 0.38, (p) => {
+        const sweepStart = -1.16 + p * 1.4;
+        lashSegs.forEach((ls) => {
+          const ang = -1.12 + ls.u * 2.15 * Math.min(1, p * 2.4) + (p > 0.42 ? (p - 0.42) * 0.9 : 0);
+          const rr = 0.75 + ls.u * whipR * 0.88;
+          const waveY = Math.sin(ls.u * Math.PI) * 0.16;
+          ls.grp.position.set(Math.sin(ang) * rr, waveY - p * 0.18, Math.cos(ang) * rr);
+          ls.grp.rotation.y = ang;
+          ls.grp.scale.setScalar(Math.max(0.05, p < 0.18 ? p / 0.18 : 1 - (p - 0.18) * 1.05));
+        });
+        arcA.scale.setScalar(0.62 + p * 0.52);
+        arcA.rotation.y = sweepStart * 0.32;
+        arcB.scale.setScalar(0.55 + p * 0.56);
+        arcB.rotation.y = sweepStart * 0.32 - 0.24;
+        const fade = Math.max(0, 1 - Math.max(0, p - 0.25) / 0.75);
+        segFrameMat.opacity = 0.96 * fade;
+        segCoreMat.opacity = 0.98 * fade;
+        trailMatA.opacity = 0.82 * Math.max(0, 1 - p * 1.15);
+        trailMatB.opacity = 0.68 * Math.max(0, 1 - p * 1.25);
+      });
+
+      // Split-core slice burst on cleared projectiles
+      if (Array.isArray(opts.slicedProjectiles)) {
+        opts.slicedProjectiles.forEach((sp) => {
+          const sGrp = new THREE.Group();
+          sGrp.position.set(sp.x, 0.88, sp.z);
+          const halfMat = new THREE.MeshStandardMaterial({
+            color: 0x38BDF8,
+            emissive: 0xFB923C,
+            emissiveIntensity: 0.9,
+            flatShading: true,
+            transparent: true,
+            opacity: 1
+          });
+          const h1 = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.22, 0.42), halfMat);
+          const h2 = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.22, 0.42), halfMat);
+          h1.position.y = 0.14;
+          h2.position.y = -0.14;
+          sGrp.add(h1, h2);
+          spawnSparks(sp.x, 0.88, sp.z, 0xFDE047, 10, 6.5, 8.0, { themed: false });
+          pushSpecialFx(sGrp, 0.42, (p) => {
+            h1.position.set(p * 0.75, 0.14 + p * 0.95, 0);
+            h1.rotation.z += 0.22;
+            h2.position.set(-p * 0.75, -0.14 - p * 0.35, 0);
+            h2.rotation.z -= 0.22;
+            halfMat.opacity = Math.max(0, 1 - p);
+          });
+        });
+      }
       return;
     }
 
     if (style === 'tectonic_wall') {
-      spawnGroundCrack(x, z, radius * 0.85, 0xF59E0B, { clampRadius: clampR });
-      spawnDebris(x, 0.4, z, 0x78716C, 16, 8.2, 7.6, { themed: false });
-      spawnDustPlume(x, z, radius * 0.9, 0xCBD5E1, false, { themed: false });
+      if (!opts.shatter) {
+        spawnGroundCrack(x, z, radius * 0.82, 0xF59E0B, { clampRadius: clampR });
+        spawnDustPlume(x, z, radius * 0.95, 0xCBD5E1, false, { themed: false });
+        return;
+      }
+      // Violent forward basalt slab avalanche + glowing molten amber fissures
+      spawnGroundCrack(x, z, Math.max(3.6, radius * 1.15), 0xFB923C, { clampRadius: clampR });
+      spawnDustPlume(x + dirX * 1.1, z + dirZ * 1.1, radius * 1.15, 0xD6D3D1, true, { themed: false });
+      spawnSparks(x, 1.4, z, 0xFDE047, 26, 9.0, 10.5, { themed: false });
+
+      const shGrp = new THREE.Group();
+      shGrp.position.set(x, 0, z);
+      const basaltMat = new THREE.MeshStandardMaterial({ color: 0x44403C, roughness: 0.82, metalness: 0.12, flatShading: true });
+      const magmaMat = new THREE.MeshBasicMaterial({ color: 0xFB923C, transparent: true, opacity: 0.95 });
+      const fRot = Number.isFinite(opts.rotY) ? opts.rotY : aimYaw;
+      const chunks = [];
+      for (let i = 0; i < 24; i++) {
+        const isMagma = i % 3 === 0;
+        const bw = isMagma ? 0.34 : 0.42 + Math.random() * 0.44;
+        const bh = isMagma ? 0.34 : 0.38 + Math.random() * 0.36;
+        const bd = isMagma ? 0.34 : 0.36 + Math.random() * 0.34;
+        const cm = new THREE.Mesh(new THREE.BoxGeometry(bw, bh, bd), isMagma ? magmaMat : basaltMat);
+        const sideSpread = (Math.random() - 0.5) * 4.6;
+        const sy = 0.5 + Math.random() * 2.5;
+        const cosR = Math.cos(fRot), sinR = Math.sin(fRot);
+        cm.position.set(sideSpread * cosR, sy, -sideSpread * sinR);
+        shGrp.add(cm);
+        const fwdSpd = 5.5 + Math.random() * 7.5;
+        const latSpd = (Math.random() - 0.5) * 4.8;
+        chunks.push({
+          mesh: cm,
+          vx: dirX * fwdSpd + cosR * latSpd,
+          vy: 3.2 + Math.random() * 6.5,
+          vz: dirZ * fwdSpd - sinR * latSpd,
+          rx: (Math.random() - 0.5) * 10,
+          ry: (Math.random() - 0.5) * 10,
+          x: cm.position.x,
+          y: cm.position.y,
+          z: cm.position.z
+        });
+      }
+      // Radiating molten floor crack lines
+      const fMat = new THREE.MeshBasicMaterial({
+        color: 0xFBBF24,
+        transparent: true,
+        opacity: 0.92,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false
+      });
+      for (let fi = 0; fi < 6; fi++) {
+        const ang = fRot + (fi - 2.5) * 0.42;
+        const flen = 2.6 + Math.random() * 2.2;
+        const fMesh = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.05, flen), fMat);
+        fMesh.position.set(Math.sin(ang) * flen * 0.5, 0.11, Math.cos(ang) * flen * 0.5);
+        fMesh.rotation.y = ang;
+        shGrp.add(fMesh);
+      }
+      let lastPt = 0;
+      pushSpecialFx(shGrp, 0.85, (p) => {
+        const sDt = Math.max(0, (p - lastPt) * 0.85);
+        lastPt = p;
+        chunks.forEach((ch) => {
+          ch.vy -= 22.0 * sDt;
+          ch.x += ch.vx * sDt;
+          ch.y += ch.vy * sDt;
+          ch.z += ch.vz * sDt;
+          if (ch.y < 0.2) {
+            ch.y = 0.2;
+            ch.vy = Math.abs(ch.vy) * 0.32;
+            ch.vx *= 0.72;
+            ch.vz *= 0.72;
+          }
+          ch.mesh.position.set(ch.x, ch.y, ch.z);
+          ch.mesh.rotation.x += ch.rx * sDt;
+          ch.mesh.rotation.y += ch.ry * sDt;
+          ch.mesh.scale.setScalar(Math.max(0.05, p < 0.6 ? 1 : 1 - (p - 0.6) / 0.4));
+        });
+        fMat.opacity = Math.max(0, 0.92 * (1 - p));
+        magmaMat.opacity = Math.max(0, 0.95 * (1 - p * 0.9));
+      });
       return;
     }
 
     if (style === 'overclock_surge') {
-      spawnShockwave(x, z, 0x22C55E, radius * 1.15, { heavy: false, themed: false });
-      spawnSparks(x, 0.55, z, 0x86EFAC, 20, 8.0, 10.5, { themed: false });
+      if (!opts.exhaust) {
+        spawnShockwave(x, z, 0x4ADE80, radius * 1.05, { heavy: false, themed: false });
+        spawnSparks(x, 0.85, z, 0xDCFCE7, 18, 6.2, 8.8, { themed: false });
+        return;
+      }
+      // Stage 2: 4-way directional low-floor ionized exhaust blast (X-pattern chevron jet cones + mint vapor billows)
+      spawnSparks(x, 0.55, z, 0xDCFCE7, 26, 9.5, 11.0, { themed: false });
+      const eGrp = new THREE.Group();
+      eGrp.position.set(x, 0.28, z);
+      const baseYaw = Number.isFinite(opts.yaw) ? opts.yaw : aimYaw;
+      const coneMat = new THREE.MeshBasicMaterial({
+        color: 0x4ADE80,
+        transparent: true,
+        opacity: 0.86,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false
+      });
+      const coreConeMat = new THREE.MeshBasicMaterial({
+        color: 0xECFDF5,
+        transparent: true,
+        opacity: 0.92,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false
+      });
+      const vaporMat = new THREE.MeshStandardMaterial({
+        color: 0xBBF7D0,
+        emissive: 0x22C55E,
+        emissiveIntensity: 0.35,
+        roughness: 0.9,
+        transparent: true,
+        opacity: 0.68,
+        flatShading: true
+      });
+      const jets = [];
+      for (let ji = 0; ji < 4; ji++) {
+        const ang = baseYaw + Math.PI / 4 + ji * (Math.PI / 2);
+        const jg = new THREE.Group();
+        jg.rotation.y = ang;
+        const outerCone = new THREE.Mesh(new THREE.ConeGeometry(0.68, 2.8, 4), coneMat);
+        outerCone.rotation.x = Math.PI / 2;
+        outerCone.position.z = 1.6;
+        const innerCone = new THREE.Mesh(new THREE.ConeGeometry(0.32, 2.2, 4), coreConeMat);
+        innerCone.rotation.x = Math.PI / 2;
+        innerCone.position.z = 1.45;
+        const puffs = [];
+        for (let pi = 0; pi < 3; pi++) {
+          const pf = new THREE.Mesh(new THREE.IcosahedronGeometry(0.45 + pi * 0.14, 0), vaporMat);
+          pf.position.set((pi - 1) * 0.38, 0.15 + pi * 0.1, 2.1 + pi * 0.45);
+          jg.add(pf);
+          puffs.push(pf);
+        }
+        jg.add(outerCone, innerCone);
+        eGrp.add(jg);
+        jets.push({ grp: jg, outerCone, innerCone, puffs });
+      }
+      pushSpecialFx(eGrp, 0.48, (p) => {
+        const reach = 0.65 + p * (radius * 0.34);
+        jets.forEach((jt) => {
+          jt.outerCone.position.z = 1.1 + p * radius * 0.55;
+          jt.outerCone.scale.set(0.7 + p * 0.75, 0.8 + p * 0.4, 0.7 + p * 0.75);
+          jt.innerCone.position.z = 0.95 + p * radius * 0.52;
+          jt.puffs.forEach((pf, idx) => {
+            pf.position.z = (1.6 + idx * 0.4) * reach + p * 1.1;
+            pf.position.y = 0.15 + p * (0.65 + idx * 0.25);
+            pf.scale.setScalar(0.7 + p * 1.15);
+          });
+        });
+        const f = Math.max(0, 1 - p);
+        coneMat.opacity = 0.86 * f;
+        coreConeMat.opacity = 0.92 * f;
+        vaporMat.opacity = 0.68 * Math.max(0, 1 - p * 1.08);
+      });
       return;
     }
 
     if (style === 'vortex_swap') {
-      spawnShockwave(x, z, 0xA855F7, radius * 1.1, { heavy: false, themed: false });
-      spawnSparks(x, 0.75, z, 0xE879F9, 22, 8.5, 11.0, { themed: false });
-      const grp = new THREE.Group();
-      grp.position.set(x, 0.7, z);
-      const rMat = new THREE.MeshBasicMaterial({
+      const p1x = Number.isFinite(opts.p1x) ? opts.p1x : x - 2.5;
+      const p1z = Number.isFinite(opts.p1z) ? opts.p1z : z;
+      const p2x = Number.isFinite(opts.p2x) ? opts.p2x : x + 2.5;
+      const p2z = Number.isFinite(opts.p2z) ? opts.p2z : z;
+
+      spawnShockwave(x, z, 0xA855F7, radius * 1.05, { heavy: false, themed: false });
+      spawnSparks(x, 1.15, z, 0xE879F9, 26, 9.0, 11.5, { themed: false });
+
+      // Two opposing curved purple-and-cyan gravity tether ribbons
+      const vGrp = new THREE.Group();
+      const tetherMatP = new THREE.MeshBasicMaterial({
         color: 0xC084FC,
         transparent: true,
-        opacity: 0.9,
+        opacity: 0.92,
         blending: THREE.AdditiveBlending,
         depthWrite: false
       });
-      const r1 = new THREE.Mesh(new THREE.TorusGeometry(radius * 0.45, 0.11, 6, 16), rMat);
-      r1.rotation.x = Math.PI / 2;
-      grp.add(r1);
-      pushSpecialFx(grp, 0.36, (p) => {
-        const s = 1.6 - p * 1.15;
-        r1.scale.setScalar(Math.max(0.2, s));
-        r1.rotation.z += 0.25;
-        rMat.opacity = Math.max(0, 0.9 * (1 - p));
+      const tetherMatC = new THREE.MeshBasicMaterial({
+        color: 0x22D3EE,
+        transparent: true,
+        opacity: 0.88,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false
+      });
+      [
+        [p1x, p1z, 1, tetherMatP],
+        [p2x, p2z, -1, tetherMatC]
+      ].forEach(([sx, sz, sign, mat]) => {
+        const dx = x - sx, dz = z - sz;
+        const midX = (sx + x) * 0.5 - dz * 0.22 * sign;
+        const midZ = (sz + z) * 0.5 + dx * 0.22 * sign;
+        const curve = new THREE.QuadraticBezierCurve3(
+          new THREE.Vector3(sx, 1.05, sz),
+          new THREE.Vector3(midX, 2.05, midZ),
+          new THREE.Vector3(x, 1.25, z)
+        );
+        const tube = new THREE.Mesh(new THREE.TubeGeometry(curve, 16, 0.13, 6, false), mat);
+        vGrp.add(tube);
+      });
+
+      // Geometric star-fracture implosion dome + angular violet shards
+      const domeMat = new THREE.MeshBasicMaterial({
+        color: 0xA855F7,
+        transparent: true,
+        opacity: 0.42,
+        wireframe: false,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false
+      });
+      const domeWireMat = new THREE.MeshBasicMaterial({
+        color: 0x67E8F9,
+        transparent: true,
+        opacity: 0.86,
+        wireframe: true,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false
+      });
+      const dome = new THREE.Mesh(new THREE.IcosahedronGeometry(1.55, 0), domeMat);
+      dome.position.set(x, 1.25, z);
+      const domeWire = new THREE.Mesh(new THREE.IcosahedronGeometry(1.62, 0), domeWireMat);
+      domeWire.position.set(x, 1.25, z);
+      vGrp.add(dome, domeWire);
+
+      const plateMat = new THREE.MeshStandardMaterial({
+        color: 0x6D28D9,
+        emissive: 0xC084FC,
+        emissiveIntensity: 0.85,
+        flatShading: true,
+        transparent: true,
+        opacity: 0.92
+      });
+      const plates = [];
+      for (let pi = 0; pi < 10; pi++) {
+        const a = (pi / 10) * Math.PI * 2;
+        const pl = new THREE.Mesh(new THREE.OctahedronGeometry(0.32, 0), plateMat);
+        pl.scale.set(1.2, 0.25, 0.9);
+        pl.position.set(x + Math.cos(a) * 1.4, 1.25 + (Math.random() - 0.5) * 0.9, z + Math.sin(a) * 1.4);
+        vGrp.add(pl);
+        plates.push({ mesh: pl, ang: a, y0: pl.position.y });
+      }
+      pushSpecialFx(vGrp, 0.50, (p) => {
+        const ds = p < 0.35 ? 1.45 - p * 1.8 : 0.82 + (p - 0.35) * 1.25;
+        dome.scale.setScalar(Math.max(0.25, ds));
+        domeWire.scale.setScalar(Math.max(0.25, ds * 1.04));
+        dome.rotation.y += 0.14;
+        domeWire.rotation.x -= 0.18;
+        const f = Math.max(0, 1 - p);
+        domeMat.opacity = 0.42 * f;
+        domeWireMat.opacity = 0.86 * f;
+        tetherMatP.opacity = 0.92 * Math.max(0, 1 - p * 1.35);
+        tetherMatC.opacity = 0.88 * Math.max(0, 1 - p * 1.35);
+        plateMat.opacity = 0.92 * f;
+        plates.forEach((pl) => {
+          const rr = 0.65 + p * radius * 0.55;
+          pl.mesh.position.set(x + Math.cos(pl.ang + p * 1.8) * rr, pl.y0 + p * 0.6, z + Math.sin(pl.ang + p * 1.8) * rr);
+          pl.mesh.rotation.x += 0.25;
+        });
       });
       return;
     }
@@ -3029,6 +3509,7 @@ export function createStylizedVfx(THREE, scene) {
     spawnGroundCrack,
     spawnDustPlume,
     spawnImpactEffect,
+    spawnOverclockRibbon,
     spawnProjectileTrail,
     spawnSignatureStamp,
     createFresnelHalo,
@@ -3227,95 +3708,427 @@ export function applyMasteryFinish(THREE, rootObj, tier) {
 
 export function createChronoAnchorVisual(THREE) {
   const grp = new THREE.Group();
-  const baseMat = new THREE.MeshBasicMaterial({
-    color: 0x38BDF8,
+  const obsMat = new THREE.MeshStandardMaterial({ color: 0x1E293B, roughness: 0.48, metalness: 0.62, flatShading: true });
+  const slateMat = new THREE.MeshStandardMaterial({ color: 0x0F172A, roughness: 0.62, metalness: 0.35, flatShading: true });
+  const brassMat = new THREE.MeshStandardMaterial({ color: 0xD4A24C, roughness: 0.34, metalness: 0.72, flatShading: true });
+  const cyanGlowMat = new THREE.MeshBasicMaterial({ color: 0x38BDF8 });
+  const cyanBrightMat = new THREE.MeshBasicMaterial({ color: 0xE0F2FE });
+  const glassMat = new THREE.MeshStandardMaterial({
+    color: 0x7DD3FC,
+    emissive: 0x0EA5E9,
+    emissiveIntensity: 0.45,
     transparent: true,
-    opacity: 0.85,
-    blending: THREE.AdditiveBlending,
-    depthWrite: false
+    opacity: 0.38,
+    roughness: 0.12,
+    flatShading: true
   });
-  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.68, 0.07, 6, 16), baseMat);
-  ring.rotation.x = Math.PI / 2;
-  ring.position.y = 0.22;
-  const pillar = new THREE.Mesh(
-    new THREE.BoxGeometry(0.32, 1.5, 0.32),
-    new THREE.MeshBasicMaterial({
-      color: 0x7DD3FC,
+  const sandMat = new THREE.MeshBasicMaterial({ color: 0xE0F2FE });
+
+  // ── Compass Dial Base (y = 0.08..0.24) ──
+  const outerBase = new THREE.Mesh(new THREE.CylinderGeometry(1.32, 1.42, 0.16, 16), obsMat);
+  outerBase.position.y = 0.08;
+  const innerFace = new THREE.Mesh(new THREE.CylinderGeometry(1.06, 1.06, 0.18, 16), slateMat);
+  innerFace.position.y = 0.09;
+  const faceGlowRing = new THREE.Mesh(new THREE.TorusGeometry(0.96, 0.04, 6, 20), cyanGlowMat);
+  faceGlowRing.rotation.x = Math.PI / 2;
+  faceGlowRing.position.y = 0.19;
+  grp.add(outerBase, innerFace, faceGlowRing);
+
+  // 8 brass corner lugs around the dial rim (4 cardinal lugs glow cyan)
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2;
+    const lug = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.24, 0.24), brassMat);
+    lug.position.set(Math.cos(a) * 1.32, 0.12, Math.sin(a) * 1.32);
+    lug.rotation.y = -a + Math.PI / 2;
+    grp.add(lug);
+    if (i % 2 === 0) {
+      const rune = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.12, 0.28), cyanGlowMat);
+      rune.position.copy(lug.position);
+      rune.rotation.y = lug.rotation.y;
+      grp.add(rune);
+    }
+  }
+  // 12 cyan glowing voxel tick bars
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2;
+    const isCard = i % 3 === 0;
+    const tick = new THREE.Mesh(
+      new THREE.BoxGeometry(isCard ? 0.09 : 0.05, 0.04, isCard ? 0.24 : 0.14),
+      isCard ? cyanBrightMat : cyanGlowMat
+    );
+    tick.position.set(Math.sin(a) * 0.80, 0.19, Math.cos(a) * 0.80);
+    tick.rotation.y = a;
+    grp.add(tick);
+  }
+  // Two rotating pixel clock hands
+  const hourHand = new THREE.Group();
+  hourHand.position.y = 0.22;
+  const hhBar = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.05, 0.56), cyanGlowMat);
+  hhBar.position.z = 0.26;
+  hourHand.add(hhBar);
+
+  const minHand = new THREE.Group();
+  minHand.position.y = 0.25;
+  const mhBar = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.05, 0.84), cyanBrightMat);
+  mhBar.position.z = 0.40;
+  minHand.add(mhBar);
+
+  const centerPin = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.10, 0.18), brassMat);
+  centerPin.position.y = 0.22;
+  grp.add(hourHand, minHand, centerPin);
+
+  // ── Hovering Voxel Hourglass Rig ──
+  const hourglassGrp = new THREE.Group();
+  hourglassGrp.position.y = 1.62;
+  const capTop = new THREE.Mesh(new THREE.CylinderGeometry(0.60, 0.52, 0.16, 8), brassMat);
+  capTop.position.y = 0.84;
+  const capTopObs = new THREE.Mesh(new THREE.CylinderGeometry(0.48, 0.48, 0.18, 8), obsMat);
+  capTopObs.position.y = 0.90;
+  const capBot = new THREE.Mesh(new THREE.CylinderGeometry(0.52, 0.60, 0.16, 8), brassMat);
+  capBot.position.y = -0.84;
+  const capBotObs = new THREE.Mesh(new THREE.CylinderGeometry(0.48, 0.48, 0.18, 8), obsMat);
+  capBotObs.position.y = -0.90;
+  hourglassGrp.add(capTop, capTopObs, capBot, capBotObs);
+
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
+    const strut = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.62, 0.12), obsMat);
+    strut.position.set(Math.cos(a) * 0.48, 0, Math.sin(a) * 0.48);
+    const band = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.16, 0.16), cyanGlowMat);
+    band.position.set(Math.cos(a) * 0.48, 0, Math.sin(a) * 0.48);
+    hourglassGrp.add(strut, band);
+  }
+  const topBulb = new THREE.Mesh(new THREE.CylinderGeometry(0.40, 0.08, 0.72, 8), glassMat);
+  topBulb.position.y = 0.39;
+  const botBulb = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.40, 0.72, 8), glassMat);
+  botBulb.position.y = -0.39;
+  const topSand = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.05, 0.42, 8), sandMat);
+  topSand.position.y = 0.25;
+  const botSand = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.34, 0.40, 8), sandMat);
+  botSand.position.y = -0.54;
+  hourglassGrp.add(topBulb, botBulb, topSand, botSand);
+
+  const sandMotes = [];
+  for (let si = 0; si < 10; si++) {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 0.06), sandMat);
+    m.position.set((Math.random() - 0.5) * 0.08, -0.05 - si * 0.05, (Math.random() - 0.5) * 0.08);
+    hourglassGrp.add(m);
+    sandMotes.push({ mesh: m, phase: si * 0.31 });
+  }
+  grp.add(hourglassGrp);
+
+  // Two pulsing concentric time-ripple rings around waist
+  const ripples = [];
+  for (let ri = 0; ri < 2; ri++) {
+    const rMat = new THREE.MeshBasicMaterial({
+      color: 0x38BDF8,
       transparent: true,
-      opacity: 0.55,
+      opacity: 0.72,
       blending: THREE.AdditiveBlending,
       depthWrite: false
-    })
-  );
-  pillar.position.y = 0.85;
-  const gem = new THREE.Mesh(
-    new THREE.OctahedronGeometry(0.24, 0),
-    new THREE.MeshBasicMaterial({ color: 0xFFFFFF })
-  );
-  gem.position.y = 1.85;
-  grp.add(ring, pillar, gem);
-  grp.userData = { ring, gem };
+    });
+    const rm = new THREE.Mesh(new THREE.TorusGeometry(0.95, 0.032, 6, 20), rMat);
+    rm.rotation.x = Math.PI / 2;
+    rm.position.y = 1.62;
+    grp.add(rm);
+    ripples.push({ mesh: rm, mat: rMat, phase: ri * 0.5 });
+  }
+
+  grp.userData = { hourHand, minHand, hourglassGrp, topSand, botSand, sandMotes, ripples };
   return grp;
 }
 
 export function createTectonicWallVisual(THREE) {
   const grp = new THREE.Group();
-  const stoneMat = new THREE.MeshStandardMaterial({
-    color: 0x57534E,
-    roughness: 0.78,
-    metalness: 0.15,
-    flatShading: true
+  const basaltDark = new THREE.MeshStandardMaterial({ color: 0x2F2D2B, roughness: 0.86, metalness: 0.12, flatShading: true });
+  const basaltMid = new THREE.MeshStandardMaterial({ color: 0x4A4540, roughness: 0.80, metalness: 0.14, flatShading: true });
+  const basaltLight = new THREE.MeshStandardMaterial({ color: 0x625B54, roughness: 0.76, metalness: 0.10, flatShading: true });
+  const crackMats = [
+    new THREE.MeshBasicMaterial({ color: 0xFB923C }),
+    new THREE.MeshBasicMaterial({ color: 0xFDE047 })
+  ];
+
+  // Procedural glowing Voronoi-style amber barrier web texture
+  const bCanvas = document.createElement('canvas');
+  bCanvas.width = 256;
+  bCanvas.height = 192;
+  const ctx = bCanvas.getContext('2d');
+  if (ctx) {
+    ctx.fillStyle = 'rgba(249, 115, 22, 0.22)';
+    ctx.fillRect(0, 0, 256, 192);
+    ctx.strokeStyle = 'rgba(253, 224, 71, 0.78)';
+    ctx.lineWidth = 3;
+    const pts = [
+      [0, 0], [64, 18], [128, 6], [192, 22], [256, 0],
+      [14, 62], [82, 58], [148, 72], [218, 56], [256, 68],
+      [0, 128], [68, 122], [134, 136], [202, 120], [256, 132],
+      [0, 192], [72, 178], [140, 192], [204, 180], [256, 192]
+    ];
+    for (let r = 0; r < 3; r++) {
+      for (let c = 0; c < 4; c++) {
+        const a = pts[r * 5 + c];
+        const b = pts[r * 5 + c + 1];
+        const d = pts[(r + 1) * 5 + c];
+        ctx.beginPath();
+        ctx.moveTo(a[0], a[1]);
+        ctx.lineTo(b[0], b[1]);
+        ctx.lineTo(pts[(r + 1) * 5 + c + 1][0], pts[(r + 1) * 5 + c + 1][1]);
+        ctx.lineTo(d[0], d[1]);
+        ctx.closePath();
+        ctx.stroke();
+      }
+    }
+    ctx.strokeStyle = 'rgba(251, 146, 60, 0.95)';
+    ctx.lineWidth = 10;
+    ctx.strokeRect(4, 4, 248, 184);
+  }
+  const barrierTex = new THREE.CanvasTexture(bCanvas);
+  const barrierMat = new THREE.MeshBasicMaterial({
+    map: barrierTex,
+    transparent: true,
+    opacity: 0.72,
+    side: THREE.DoubleSide,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false
   });
-  const amberMat = new THREE.MeshStandardMaterial({
-    color: 0xF59E0B,
-    emissive: 0xB45309,
-    emissiveIntensity: 0.48,
-    roughness: 0.32,
-    metalness: 0.45,
-    flatShading: true
+
+  // Central monolith wall (~5.4 wide × 3.25 tall)
+  const core = new THREE.Mesh(new THREE.BoxGeometry(4.4, 2.72, 0.78), basaltMid);
+  core.position.y = 1.36;
+  const plinth = new THREE.Mesh(new THREE.BoxGeometry(4.8, 0.34, 1.08), basaltDark);
+  plinth.position.y = 0.17;
+  const lintel = new THREE.Mesh(new THREE.BoxGeometry(4.6, 0.28, 0.96), basaltLight);
+  lintel.position.y = 2.76;
+  grp.add(core, plinth, lintel);
+
+  // 6 jagged crenellated crest teeth along the top ridge
+  for (let i = 0; i < 6; i++) {
+    const toothH = 0.32 + (i % 2) * 0.18;
+    const tooth = new THREE.Mesh(new THREE.BoxGeometry(0.46, toothH, 0.84), basaltLight);
+    tooth.position.set(-1.65 + i * 0.66, 2.90 + toothH * 0.5, 0);
+    tooth.rotation.z = (i % 2 === 0 ? 1 : -1) * 0.06;
+    grp.add(tooth);
+  }
+
+  // Front & back glowing amber barrier brace
+  const barrierFront = new THREE.Mesh(new THREE.PlaneGeometry(4.15, 2.38), barrierMat);
+  barrierFront.position.set(0, 1.48, 0.42);
+  const barrierBack = new THREE.Mesh(new THREE.PlaneGeometry(4.15, 2.38), barrierMat);
+  barrierBack.position.set(0, 1.48, -0.42);
+  grp.add(barrierFront, barrierBack);
+
+  // Heavy flank bastion towers (x = ±2.42) + angled buttress ribs + molten fissure cracks
+  [-1, 1].forEach((side) => {
+    const tx = side * 2.42;
+    const tower = new THREE.Mesh(new THREE.BoxGeometry(0.96, 3.05, 1.18), basaltMid);
+    tower.position.set(tx, 1.52, 0);
+    const tPlinth = new THREE.Mesh(new THREE.BoxGeometry(1.24, 0.50, 1.48), basaltDark);
+    tPlinth.position.set(tx, 0.25, 0);
+    const tCrown = new THREE.Mesh(new THREE.BoxGeometry(1.16, 0.36, 1.38), basaltLight);
+    tCrown.position.set(tx, 3.05, 0);
+    // Angled side buttress rib bracing the tower outward
+    const buttress = new THREE.Mesh(new THREE.BoxGeometry(0.36, 2.05, 0.68), basaltDark);
+    buttress.position.set(tx + side * 0.52, 0.92, 0);
+    buttress.rotation.z = side * 0.38;
+    // Angled rear buttress brace
+    const rearRib = new THREE.Mesh(new THREE.BoxGeometry(0.42, 1.95, 0.42), basaltDark);
+    rearRib.position.set(tx, 0.88, -0.68);
+    rearRib.rotation.x = -0.38;
+    // Molten-amber vertical fissure cracks
+    const crackV = new THREE.Mesh(new THREE.BoxGeometry(0.11, 2.15, 1.24), crackMats[0]);
+    crackV.position.set(tx - side * 0.14, 1.52, 0);
+    const crackH = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.09, 1.26), crackMats[1]);
+    crackH.position.set(tx, 1.65, 0);
+    crackH.rotation.z = side * 0.22;
+    grp.add(tower, tPlinth, tCrown, buttress, rearRib, crackV, crackH);
   });
-  const core = new THREE.Mesh(new THREE.BoxGeometry(3.6, 1.9, 0.85), stoneMat);
-  core.position.y = 0.95;
-  const leftPillar = new THREE.Mesh(new THREE.BoxGeometry(0.7, 2.35, 1.0), stoneMat);
-  leftPillar.position.set(-1.5, 1.17, 0);
-  const rightPillar = new THREE.Mesh(new THREE.BoxGeometry(0.7, 2.35, 1.0), stoneMat);
-  rightPillar.position.set(1.5, 1.17, 0);
-  const cap = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.2, 0.95), amberMat);
-  cap.position.y = 1.98;
-  const stripe = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.22, 0.92), amberMat);
-  stripe.position.y = 1.0;
-  grp.add(core, leftPillar, rightPillar, cap, stripe);
+
+  grp.userData = { barrierMat, crackMats, baseY: 0 };
   return grp;
 }
 
 export function createVortexOrbVisual(THREE) {
   const grp = new THREE.Group();
-  const core = new THREE.Mesh(
-    new THREE.OctahedronGeometry(0.42, 0),
-    new THREE.MeshBasicMaterial({ color: 0x1E1B4B })
-  );
-  const halo = new THREE.Mesh(
-    new THREE.TorusGeometry(0.68, 0.08, 6, 14),
-    new THREE.MeshBasicMaterial({
-      color: 0xC084FC,
-      transparent: true,
-      opacity: 0.9,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false
-    })
-  );
-  const halo2 = new THREE.Mesh(
-    new THREE.TorusGeometry(0.55, 0.06, 6, 14),
-    new THREE.MeshBasicMaterial({
-      color: 0x22D3EE,
-      transparent: true,
-      opacity: 0.85,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false
-    })
-  );
-  halo2.rotation.x = Math.PI / 2;
-  grp.add(core, halo, halo2);
-  grp.userData = { halo, halo2 };
+
+  // Faceted obsidian-void singularity prism core with white-violet interior fracture seams
+  const coreGrp = new THREE.Group();
+  const prismMat = new THREE.MeshStandardMaterial({
+    color: 0x0F0B24,
+    emissive: 0x3B0764,
+    emissiveIntensity: 0.65,
+    roughness: 0.22,
+    metalness: 0.72,
+    flatShading: true
+  });
+  const prism = new THREE.Mesh(new THREE.OctahedronGeometry(0.64, 0), prismMat);
+  prism.scale.set(0.84, 1.32, 0.84);
+  const seamMat = new THREE.MeshBasicMaterial({ color: 0xF5D0FE });
+  const seamA = new THREE.Mesh(new THREE.BoxGeometry(0.09, 1.28, 0.92), seamMat);
+  seamA.rotation.z = 0.24;
+  const seamB = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.10, 0.09), seamMat);
+  seamB.rotation.z = -0.35;
+  coreGrp.add(prism, seamA, seamB);
+  grp.add(coreGrp);
+
+  // Helper to build segmented chunky voxel orbital rings
+  const makeVoxelRing = (radius, segs, colorHex, boxSize) => {
+    const rg = new THREE.Group();
+    const rMat = new THREE.MeshStandardMaterial({
+      color: colorHex,
+      emissive: colorHex,
+      emissiveIntensity: 0.68,
+      roughness: 0.28,
+      flatShading: true
+    });
+    for (let i = 0; i < segs; i++) {
+      const a = (i / segs) * Math.PI * 2;
+      const b = new THREE.Mesh(new THREE.BoxGeometry(boxSize, boxSize * 0.72, boxSize * 1.15), rMat);
+      b.position.set(Math.cos(a) * radius, 0, Math.sin(a) * radius);
+      b.rotation.y = -a + Math.PI / 2;
+      rg.add(b);
+    }
+    return rg;
+  };
+
+  const ringA = makeVoxelRing(1.06, 18, 0xF472B6, 0.22); // magenta
+  ringA.rotation.set(0.55, 0.2, 0.45);
+  const ringB = makeVoxelRing(1.22, 20, 0x8B5CF6, 0.20); // violet
+  ringB.rotation.set(-0.62, 0.4, -0.35);
+  const ringC = makeVoxelRing(1.36, 22, 0x22D3EE, 0.19); // electric cyan
+  ringC.rotation.set(1.18, -0.25, 0.12);
+  grp.add(ringA, ringB, ringC);
+
+  // Two translucent pixel accretion ribbons
+  const ribMatA = new THREE.MeshBasicMaterial({
+    color: 0xC084FC,
+    transparent: true,
+    opacity: 0.46,
+    side: THREE.DoubleSide,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false
+  });
+  const ribMatB = new THREE.MeshBasicMaterial({
+    color: 0x67E8F9,
+    transparent: true,
+    opacity: 0.42,
+    side: THREE.DoubleSide,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false
+  });
+  const ribbonA = new THREE.Mesh(new THREE.RingGeometry(1.42, 1.72, 20, 1, 0, Math.PI * 1.35), ribMatA);
+  ribbonA.rotation.x = Math.PI * 0.36;
+  const ribbonB = new THREE.Mesh(new THREE.RingGeometry(1.50, 1.78, 20, 1, Math.PI * 0.6, Math.PI * 1.2), ribMatB);
+  ribbonB.rotation.x = -Math.PI * 0.38;
+  grp.add(ribbonA, ribbonB);
+
+  // 12 spiraling dust flecks
+  const moteMat = new THREE.MeshBasicMaterial({ color: 0xE2E8F0 });
+  const accretionMotes = [];
+  for (let mi = 0; mi < 12; mi++) {
+    const mm = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.11, 0.11), moteMat);
+    grp.add(mm);
+    accretionMotes.push({
+      mesh: mm,
+      ang: (mi / 12) * Math.PI * 2,
+      yOff: (Math.random() - 0.5) * 0.85,
+      startR: 1.85 + Math.random() * 0.65
+    });
+  }
+
+  grp.userData = { coreGrp, ringA, ringB, ringC, ribbonA, ribbonB, accretionMotes };
   return grp;
+}
+
+export function createOverclockRigVisual(THREE, runnerRig) {
+  const grp = new THREE.Group();
+  grp.visible = false;
+  grp.position.set(0, 0.04, -0.34);
+
+  const frameMat = new THREE.MeshStandardMaterial({ color: 0x1E293B, roughness: 0.46, metalness: 0.62, flatShading: true });
+  const trimMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.38, metalness: 0.55, flatShading: true });
+  const limeMat = new THREE.MeshBasicMaterial({ color: 0x4ADE80 });
+  const mintMat = new THREE.MeshBasicMaterial({ color: 0xDCFCE7 });
+
+  // Armored spine chassis + shoulder straps
+  const spine = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.92, 0.30), frameMat);
+  const coreBar = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.64, 0.34), limeMat);
+  const strapL = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.14, 0.48), trimMat);
+  strapL.position.set(-0.32, 0.44, 0.16);
+  const strapR = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.14, 0.48), trimMat);
+  strapR.position.set(0.32, 0.44, 0.16);
+  grp.add(spine, coreBar, strapL, strapR);
+
+  // Two angled glowing lime-emerald capacitor wing fins
+  const finCores = [];
+  [-1, 1].forEach((side) => {
+    const finGrp = new THREE.Group();
+    finGrp.position.set(side * 0.44, 0.42, -0.14);
+    finGrp.rotation.set(-0.28, 0, -side * 0.48);
+    const housing = new THREE.Mesh(new THREE.BoxGeometry(0.22, 1.12, 0.34), frameMat);
+    housing.position.y = 0.50;
+    const blade = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.88, 0.18), limeMat);
+    blade.position.set(0, 0.54, -0.12);
+    const tip = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.24, 0.22), mintMat);
+    tip.position.set(0, 1.04, -0.06);
+    finGrp.add(housing, blade, tip);
+    grp.add(finGrp);
+    finCores.push(blade);
+  });
+
+  // Two lower thruster vent pods with spinning chevron vent rings
+  const ventRings = [];
+  [-1, 1].forEach((side) => {
+    const pod = new THREE.Group();
+    pod.position.set(side * 0.44, -0.20, -0.22);
+    const cowl = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.30, 0.36, 8), frameMat);
+    cowl.rotation.x = Math.PI / 2;
+    const core = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.40, 8), mintMat);
+    core.rotation.x = Math.PI / 2;
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.04, 5, 8), limeMat);
+    ring.position.z = -0.20;
+    pod.add(cowl, core, ring);
+    grp.add(pod);
+    ventRings.push(ring);
+  });
+
+  // 4 crackling electric mint shoulder arcs
+  const arcMat = new THREE.LineBasicMaterial({ color: 0x86EFAC, transparent: true, opacity: 0.9 });
+  const arcs = [];
+  for (let i = 0; i < 4; i++) {
+    const side = i < 2 ? -1 : 1;
+    const pts = [
+      new THREE.Vector3(side * 0.32, 0.45, 0.12),
+      new THREE.Vector3(side * 0.62, 0.68, 0.04),
+      new THREE.Vector3(side * 0.52, 0.92, -0.10),
+      new THREE.Vector3(side * 0.72, 1.12, -0.14)
+    ];
+    const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), arcMat);
+    grp.add(line);
+    arcs.push({ line, side, seed: i * 1.9 });
+  }
+
+  if (runnerRig && runnerRig.torso) {
+    runnerRig.torso.add(grp);
+  }
+
+  return {
+    grp,
+    setVisible(v) {
+      grp.visible = Boolean(v);
+    },
+    update(timeSec, speed, visible) {
+      grp.visible = Boolean(visible);
+      if (!visible) return;
+      const spinSpd = 6.0 + Math.min(12.0, speed * 0.9);
+      ventRings.forEach((vr, idx) => {
+        vr.rotation.z = timeSec * spinSpd * (idx === 0 ? 1 : -1);
+      });
+      const pulse = 0.88 + 0.18 * Math.sin(timeSec * 16.0);
+      finCores.forEach((fc) => fc.scale.set(pulse, 1, 1));
+      arcs.forEach((ar) => {
+        ar.line.visible = Math.sin(timeSec * 28.0 + ar.seed) > -0.15;
+        ar.line.rotation.z = Math.sin(timeSec * 21.0 + ar.seed) * 0.22;
+      });
+    }
+  };
 }

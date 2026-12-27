@@ -126,6 +126,60 @@ const LOCK_ICON_SVG = '<svg viewBox="0 0 24 24" class="rune-lock-svg" aria-hidde
 const STAR_ICON_SVG = '<svg viewBox="0 0 24 24" class="prestige-star-svg" aria-hidden="true"><path d="M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.3l-5.9 3.2 1.2-6.5L2.5 9.4l6.6-.9L12 2.5z" fill="currentColor"/></svg>';
 const FLAG_SVG = '<svg viewBox="0 0 42 54" class="prestige-flag-svg" aria-hidden="true"><rect x="34" y="2" width="3.5" height="52" fill="#f8fafc"/><path d="M34 5H4l8 9-8 9h30z" fill="#f5d96f" stroke="#c89f2c" stroke-width="1.5"/></svg>';
 
+const MH_XP_ICON = `
+<svg viewBox="0 0 48 48" class="mh-icon" aria-hidden="true">
+  <polygon points="24,4 40,24 24,44 8,24" fill="#5ec26f" stroke="#16281c" stroke-width="3.2" stroke-linejoin="round"/>
+  <polygon points="24,10 31,24 24,38 17,24" fill="#86efac" opacity="0.45"/>
+</svg>`;
+
+const MH_SP_ICON = `
+<svg viewBox="0 0 48 48" class="mh-icon" aria-hidden="true">
+  <polygon points="24,5 29.8,17.2 43,18.9 33.4,28.1 35.8,41.2 24,34.8 12.2,41.2 14.6,28.1 5,18.9 18.2,17.2" fill="#55a6f7" stroke="#16281c" stroke-width="3.2" stroke-linejoin="round"/>
+  <polygon points="24,11 27.6,18.8 36,19.9 29.8,25.8 31.4,34.2 24,30" fill="#93c5fd" opacity="0.42"/>
+</svg>`;
+
+const MH_COIN_ICON = `
+<svg viewBox="0 0 48 48" class="mh-icon" aria-hidden="true">
+  <polygon points="16,6 32,6 42,16 42,32 32,42 16,42 6,32 6,16" fill="#f2c94c" stroke="#16281c" stroke-width="3.2" stroke-linejoin="round"/>
+  <polygon points="18,10 30,10 38,18 38,30 30,38 18,38 10,30 10,18" fill="none" stroke="#c8961c" stroke-width="2"/>
+  <rect x="20" y="15" width="8" height="18" rx="1.5" fill="#fff3b0" stroke="#16281c" stroke-width="2.8"/>
+</svg>`;
+
+const MH_MATERIAL_ICONS: Record<ThemeKey, string> = {
+  // Full cylindrical wooden log (complete full-length log with bark grain and end-ring cap)
+  forest: `
+<svg viewBox="0 0 56 48" class="mh-icon is-wide" aria-hidden="true">
+  <path d="M10,14 H44 C49,14 52,18.5 52,24 C52,29.5 49,34 44,34 H10 C5,34 3,29.5 3,24 C3,18.5 5,14 10,14 Z" fill="#9c6234" stroke="#16281c" stroke-width="3.2" stroke-linejoin="round"/>
+  <line x1="12" y1="20" x2="29" y2="20" stroke="#16281c" stroke-width="2.4" stroke-linecap="round"/>
+  <line x1="19" y1="27" x2="36" y2="27" stroke="#16281c" stroke-width="2.4" stroke-linecap="round"/>
+  <line x1="9" y1="24" x2="15" y2="24" stroke="#6b3e1d" stroke-width="2" stroke-linecap="round"/>
+  <ellipse cx="44" cy="24" rx="6.5" ry="10" fill="#d9a066" stroke="#16281c" stroke-width="3"/>
+  <ellipse cx="44" cy="24" rx="3.2" ry="5" fill="none" stroke="#7c4a21" stroke-width="2"/>
+  <circle cx="44" cy="24" r="1.2" fill="#5c3416"/>
+</svg>`,
+  slate: `
+<svg viewBox="0 0 48 48" class="mh-icon" aria-hidden="true">
+  <polygon points="18,6 34,8 40,22 30,42 12,38 8,20" fill="#60a5fa" stroke="#16281c" stroke-width="3.2" stroke-linejoin="round"/>
+  <path d="M18,16 H28 V24 M22,24 V34" fill="none" stroke="#e0f2fe" stroke-width="2.8" stroke-linecap="round"/>
+</svg>`,
+  sunset: `
+<svg viewBox="0 0 48 48" class="mh-icon" aria-hidden="true">
+  <path d="M24,5 C28,14 38,18 38,29 C38,37 32,43 24,43 C16,43 10,37 10,29 C10,21 17,17 19,12 C21,16 23,14 24,5 Z" fill="#fb923c" stroke="#16281c" stroke-width="3.2" stroke-linejoin="round"/>
+  <path d="M24,18 C27,23 31,26 31,32 C31,36 28,39 24,39 C20,39 17,36 17,32 C17,27 21,24 24,18 Z" fill="#fde047" stroke="#16281c" stroke-width="2.2"/>
+</svg>`,
+  office: `
+<svg viewBox="0 0 48 48" class="mh-icon" aria-hidden="true">
+  <path d="M20,6 H28 L30,11 L35,13 L40,10 L44,15 L41,20 L42,26 L44,31 L39,36 L34,33 L29,36 L28,42 H20 L19,36 L14,33 L9,36 L4,31 L7,26 L6,20 L4,15 L8,10 L13,13 L18,11 Z" fill="#eab308" stroke="#16281c" stroke-width="3" stroke-linejoin="round"/>
+  <circle cx="24" cy="24" r="7" fill="#f5f1e6" stroke="#16281c" stroke-width="3"/>
+</svg>`,
+  city: `
+<svg viewBox="0 0 48 48" class="mh-icon" aria-hidden="true">
+  <polygon points="24,5 40,14 40,34 24,43 8,34 8,14" fill="#a855f7" stroke="#16281c" stroke-width="3.2" stroke-linejoin="round"/>
+  <polygon points="24,13 33,18.5 33,29.5 24,35 15,29.5 15,18.5" fill="#e879f9" stroke="#16281c" stroke-width="2.4"/>
+  <circle cx="24" cy="24" r="3.5" fill="#fff"/>
+</svg>`,
+};
+
 const COSMETIC_ICONS: Record<CosmeticCategory, string> = {
   crown: '<path d="M4 17L6 8l4 4 2-5 2 5 4-4 2 9H4z" stroke="currentColor" stroke-width="1.9" fill="none" stroke-linejoin="round"/>',
   trail: '<path d="M4 16l5-5 3 3 8-8M14 6h6v6" stroke="currentColor" stroke-width="1.9" fill="none" stroke-linecap="round" stroke-linejoin="round"/>',
@@ -1027,29 +1081,99 @@ export class ProgressionController {
       this.showSecretToast(reward.newlyUnlockedSecrets);
     }
 
-    const lvlHtml = reward.leveledUp
-      ? `<span class="rew-pill levelup">LEVEL ${reward.newLevel}!</span>`
+    const lvlRibbonHtml = reward.leveledUp
+      ? `<div class="mh-lvl-ribbon">LEVEL ${reward.newLevel}!</div>`
       : '';
     const freezeHtml = reward.streakFreezeUsed
-      ? `<span class="rew-pill freeze">STREAK SAVED</span>`
+      ? `<span class="mh-freeze-pill">STREAK SAVED</span>`
       : '';
 
-    const soCloseHtml = reward.soClose
+    const primaryMat =
+      Array.isArray(reward.materialDrops) && reward.materialDrops.length > 0
+        ? reward.materialDrops[0]
+        : null;
+    const matColHtml = primaryMat
       ? `
-      <div class="rew-soclose">
-        <div class="rew-soclose-head">
-          <span>${reward.soClose.label}</span>
-          <span>${reward.soClose.pct}%</span>
+      <div class="mh-col">
+        <div class="mh-icon-wrap">${MH_MATERIAL_ICONS[primaryMat.theme] ?? MH_MATERIAL_ICONS.forest}</div>
+        <div class="mh-bar"></div>
+        <div class="mh-val">+${primaryMat.amount}</div>
+        <div class="mh-lbl">${primaryMat.name}</div>
+      </div>`
+      : '';
+
+    const extraMatsHtml =
+      Array.isArray(reward.materialDrops) && reward.materialDrops.length > 1
+        ? `<div class="mh-extra-mats">${reward.materialDrops
+            .slice(1)
+            .map((m) => `<span class="rew-pill mat">+${m.amount} ${m.name}</span>`)
+            .join('')}</div>`
+        : '';
+
+    // Resolve bottom dark-green mastery bar (prefer server soClose, fall back to closest mastery entry)
+    let mastTitle = '';
+    let mastPct = 0;
+    let mastHint = '';
+    let mastIconSvg = WEAPON_ICONS.knockback_pistol;
+    if (reward.soClose) {
+      mastTitle = reward.soClose.label;
+      mastPct = Math.max(0, Math.min(100, Math.round(reward.soClose.pct)));
+      mastHint = reward.soClose.rewardHint;
+      const lower = mastTitle.toLowerCase();
+      for (const [wid, wdef] of Object.entries(BRAWL_WEAPONS)) {
+        if (lower.includes(wdef.name.toLowerCase())) {
+          mastIconSvg = WEAPON_ICONS[wid] ?? mastIconSvg;
+          break;
+        }
+      }
+      for (const [sid, sdef] of Object.entries(BRAWL_SKILLS)) {
+        if (lower.includes(sdef.name.toLowerCase()) || lower.includes(sdef.shortName.toLowerCase())) {
+          mastIconSvg = SKILL_ICONS[sid] ?? mastIconSvg;
+          break;
+        }
+      }
+    } else if (reward.snapshot?.mastery) {
+      const candidates = Object.values(reward.snapshot.mastery).filter((m) => m.nextThreshold !== null);
+      candidates.sort((a, b) => b.progressPct - a.progressPct);
+      const best = candidates[0];
+      if (best) {
+        const name =
+          best.kind === 'weapon'
+            ? BRAWL_WEAPONS[best.id as BrawlWeaponId]?.name ?? best.id
+            : BRAWL_SKILLS[best.id as BrawlSkillId]?.name ?? best.id;
+        mastTitle = `${name} Mastery`;
+        mastPct = Math.max(0, Math.min(100, Math.round(best.progressPct)));
+        mastHint = best.kind === 'weapon' ? 'Next 3D Weapon Finish' : 'Next Mastery Tier';
+        mastIconSvg =
+          best.kind === 'weapon'
+            ? WEAPON_ICONS[best.id] ?? WEAPON_ICONS.knockback_pistol
+            : SKILL_ICONS[best.id] ?? SKILL_ICONS.hulk_leap;
+      }
+    }
+
+    const filledSegs = Math.round(mastPct / 10);
+    const mastSegsHtml = Array.from({ length: 10 }, (_, idx) => `<span class="mh-seg${idx < filledSegs ? ' on' : ''}"></span>`).join('');
+    const masteryHtml = mastTitle
+      ? `
+      <div class="mh-mastery">
+        <div class="mh-mast-icon">
+          <svg viewBox="0 0 24 24" aria-hidden="true">${mastIconSvg}</svg>
         </div>
-        <div class="prog-bar"><div class="prog-bar-fill" style="width:${reward.soClose.pct}%"></div></div>
-        <div class="rew-soclose-hint">${reward.soClose.rewardHint}</div>
+        <div class="mh-mast-body">
+          <div class="mh-mast-head">
+            <span>${mastTitle}</span>
+            <span>${mastPct}%</span>
+          </div>
+          <div class="mh-segs" aria-hidden="true">${mastSegsHtml}</div>
+          <div class="mh-mast-hint">${mastHint}</div>
+        </div>
       </div>`
       : '';
 
     const crate = reward.crate;
     const crateHtml = crate
       ? `
-      <div class="rew-crate tier-${crate.tier}" data-crate-box>
+      <div class="rew-crate mh-crate tier-${crate.tier}" data-crate-box>
         <button type="button" class="rew-crate-btn" data-crate-open>
           OPEN ${crate.label}
         </button>
@@ -1061,24 +1185,39 @@ export class ProgressionController {
       </div>`
       : '';
 
-    const matDropsHtml = Array.isArray(reward.materialDrops) && reward.materialDrops.length > 0
-      ? reward.materialDrops
-          .map((m) => `<span class="rew-pill mat">+${m.amount} ${m.name}</span>`)
-          .join('')
-      : '';
-
     el.style.display = 'block';
     el.innerHTML = `
-      <div class="rew-deltas">
-        <span class="rew-pill xp">+${reward.xpDelta} XP</span>
-        <span class="rew-pill sp">+${reward.spDelta} SP</span>
-        <span class="rew-pill coins">+${reward.coinsDelta} COINS</span>
-        ${matDropsHtml}
-        ${lvlHtml}
-        ${freezeHtml}
+      <div class="mh-card">
+        ${lvlRibbonHtml}
+        <div class="mh-top-row">
+          <span class="mh-kicker">MATCH HAUL</span>
+          ${freezeHtml}
+        </div>
+        <div class="mh-grid${primaryMat ? ' cols-4' : ' cols-3'}">
+          <div class="mh-col">
+            <div class="mh-icon-wrap">${MH_XP_ICON}</div>
+            <div class="mh-bar"></div>
+            <div class="mh-val">+${reward.xpDelta}</div>
+            <div class="mh-lbl">XP</div>
+          </div>
+          <div class="mh-col">
+            <div class="mh-icon-wrap">${MH_SP_ICON}</div>
+            <div class="mh-bar"></div>
+            <div class="mh-val">+${reward.spDelta}</div>
+            <div class="mh-lbl">SP</div>
+          </div>
+          <div class="mh-col">
+            <div class="mh-icon-wrap">${MH_COIN_ICON}</div>
+            <div class="mh-bar"></div>
+            <div class="mh-val">+${reward.coinsDelta}</div>
+            <div class="mh-lbl">Coins</div>
+          </div>
+          ${matColHtml}
+        </div>
+        ${extraMatsHtml}
+        ${masteryHtml}
+        ${crateHtml}
       </div>
-      ${soCloseHtml}
-      ${crateHtml}
     `;
 
     const openBtn = el.querySelector<HTMLButtonElement>('[data-crate-open]');

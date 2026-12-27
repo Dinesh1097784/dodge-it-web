@@ -2171,16 +2171,211 @@ body.brawl-personal-open #pov-crosshair {
   border-color: #334155;
 }
 
-/* Reward Box (Post-match Podium & Solo End Card) */
+/* Reward Box Wrapper — cream editorial MATCH HAUL card renders identically everywhere */
 .rew-box {
   margin: 10px 0;
-  padding: 10px 12px;
-  border: 2px solid #0f172a;
-  background: #fffbeb;
-  color: #0f172a;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: #16281c;
   display: flex;
   flex-direction: column;
   gap: 8px;
+}
+
+.mh-card {
+  position: relative;
+  background: #f4f1e6;
+  border: 4px solid #1e4228;
+  padding: 18px 20px 18px;
+  color: #16281c;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  overflow: visible;
+}
+
+.mh-top-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.mh-kicker {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  color: #16281c;
+}
+
+.mh-freeze-pill {
+  padding: 2px 8px;
+  background: #38bdf8;
+  color: #0f172a;
+  border: 2px solid #16281c;
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 9.5px;
+  font-weight: 800;
+}
+
+.mh-lvl-ribbon {
+  position: absolute;
+  top: -2px;
+  right: 20px;
+  background: #d96226;
+  color: #fffdf7;
+  font-family: 'Bricolage Grotesque', sans-serif;
+  font-size: 17px;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  padding: 10px 16px 16px;
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 80%, 0 100%);
+  box-shadow: 0 3px 0 rgba(22, 40, 28, 0.22);
+}
+
+.mh-grid {
+  display: grid;
+  gap: 14px;
+  padding-top: 6px;
+}
+
+.mh-grid.cols-4 {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.mh-grid.cols-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.mh-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 6px;
+}
+
+.mh-icon-wrap {
+  height: 46px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.mh-icon {
+  width: 42px;
+  height: 42px;
+}
+
+.mh-icon.is-wide {
+  width: 52px;
+  height: 44px;
+}
+
+.mh-bar {
+  width: 100%;
+  height: 8px;
+  background: #1e4228;
+  border-bottom: 2px solid #0e2414;
+}
+
+.mh-val {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 20px;
+  font-weight: 800;
+  line-height: 1.05;
+  color: #16281c;
+}
+
+.mh-lbl {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #21402a;
+}
+
+.mh-extra-mats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  justify-content: center;
+}
+
+.mh-mastery {
+  background: #214b2e;
+  box-shadow: 0 4px 0 #0e2414;
+  padding: 12px 14px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  color: #f4f1e6;
+}
+
+.mh-mast-icon {
+  flex: 0 0 38px;
+  height: 38px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #e6c24d;
+}
+
+.mh-mast-icon svg {
+  width: 34px;
+  height: 34px;
+}
+
+.mh-mast-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.mh-mast-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 11px;
+  font-weight: 700;
+  color: #f4f1e6;
+}
+
+.mh-segs {
+  display: grid;
+  grid-template-columns: repeat(10, minmax(0, 1fr));
+  gap: 3px;
+}
+
+.mh-seg {
+  height: 14px;
+  background: #d8d3c3;
+}
+
+.mh-seg.on {
+  background: #3d8e4e;
+}
+
+.mh-mast-hint {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 10px;
+  font-weight: 600;
+  color: #d6e4d8;
+}
+
+.mh-crate {
+  border-color: #1e4228;
+  background: #ebe6d5;
+}
+
+@media (max-width: 580px) {
+  .mh-grid.cols-4,
+  .mh-grid.cols-3 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 .rew-deltas {
