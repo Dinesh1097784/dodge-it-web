@@ -12876,7 +12876,7 @@ export function bootGame(hooks = {}) {
     }
 
     function spawnFloorWeaponPickup(activeR, forcedWeaponId = null, forcedPos = null) {
-      if (!brawlSession || (!forcedWeaponId && brawlSession.pickups.length >= 3)) return;
+      if (!brawlSession || (!forcedWeaponId && brawlSession.pickups.length >= 6)) return;
       const pool = Array.isArray(brawlSession.enabledWeapons)
         ? BRAWL_WEAPON_POOL.filter((w) => brawlSession.enabledWeapons.includes(w.id))
         : BRAWL_WEAPON_POOL;
@@ -12897,11 +12897,17 @@ export function bootGame(hooks = {}) {
         x = forcedPos.x;
         z = forcedPos.z;
       } else {
-        const ang = rng() * Math.PI * 2;
         const maxR = Math.max(3.2, activeR * Math.cos(Math.PI / 8) - 2.0);
-        const rad = 2.6 + rng() * Math.max(1.0, maxR - 2.6);
-        x = Math.cos(ang) * rad;
-        z = Math.sin(ang) * rad;
+        for (let tries = 0; tries < 6; tries++) {
+          const ang = rng() * Math.PI * 2;
+          const rad = 2.6 + rng() * Math.max(1.0, maxR - 2.6);
+          const tx = Math.cos(ang) * rad;
+          const tz = Math.sin(ang) * rad;
+          x = tx;
+          z = tz;
+          const tooClose = brawlSession.pickups.some((p) => !p.falling && Math.hypot(p.x - tx, p.z - tz) < 3.4);
+          if (!tooClose) break;
+        }
       }
 
       const grpP = new THREE.Group();
@@ -13039,11 +13045,13 @@ export function bootGame(hooks = {}) {
         if (bountyRingMesh) bountyRingMesh.visible = false;
       }
 
-      // Weapon pickup spawner
+      // Weapon pickup spawner (waves of 3, capped at 6 on the floor)
       brawlSession.nextPickupAt -= dt;
       if (brawlSession.nextPickupAt <= 0) {
-        brawlSession.nextPickupAt = 9.2;
-        spawnFloorWeaponPickup(activeR);
+        brawlSession.nextPickupAt = 8.5;
+        for (let k = 0; k < 3; k++) {
+          spawnFloorWeaponPickup(activeR);
+        }
       }
 
       // Animate & collect floor weapon pickups (1 active weapon at a time; drop cleanly with falling rings!)
@@ -14123,7 +14131,7 @@ export function bootGame(hooks = {}) {
         pickups: [],
         shots: [],
         gadgets: [],
-        nextPickupAt: 3.5,
+        nextPickupAt: 3.0,
         enabledWeapons: Array.isArray(enabledWeapons) ? enabledWeapons.slice() : null,
         isCustomRoom: Boolean(isCustomRoom),
         hudEmitAcc: 0,
