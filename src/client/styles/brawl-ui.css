@@ -2306,3 +2306,755 @@ body.brawl-personal-open #pov-crosshair {
   font-size: 11px;
   color: #86efac;
 }
+
+
+/* ============================================================================
+   Reference-Matched Layouts: Main Menu Stack, Brawl Header & 4 Vault Tabs
+   (Existing DODGE IT Dark-Navy / Warm-Cream / Gold / Cyan / Coral Palette)
+   ============================================================================ */
+
+/* Main Menu top-left compact LV/XP/SP/Coins + Next Drop bar */
+.menu-prog-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  width: 248px;
+  max-width: 100%;
+  margin-top: 2px;
+}
+
+.menu-eco-strip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 5px 9px;
+  border: 1.5px solid rgba(148, 163, 184, 0.35);
+  background: rgba(15, 23, 42, 0.86);
+  color: #f8fafc;
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 10.5px;
+  font-weight: 700;
+  cursor: pointer;
+  pointer-events: auto;
+  position: relative;
+}
+
+.menu-eco-strip .eco-xp-track.wide {
+  flex: 1;
+  min-width: 50px;
+  width: auto;
+  height: 7px;
+  background: rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+}
+
+.menu-eco-strip .eco-sp strong { color: #facc15; }
+.menu-eco-strip .eco-coins strong { color: #7dd3fc; }
+
+.menu-drop-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  padding: 4px 10px;
+  border: 1.5px solid #0f172a;
+  background: #f5d87a;
+  color: #0f172a;
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 10px;
+  font-weight: 700;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.menu-drop-strip.is-rare {
+  background: #fdba74;
+  border-color: #c2410c;
+}
+
+.menu-drop-strip strong {
+  font-size: 11px;
+  font-weight: 800;
+}
+
+/* Vault & Passport Modal Frame + Angled Trapezoid Tabs */
+.prog-card {
+  width: min(940px, 96vw) !important;
+  max-height: 90vh !important;
+  background: #141a2b !important;
+  border: 2px solid #2b3552 !important;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.65) !important;
+  padding: 24px 28px 22px !important;
+  gap: 14px !important;
+}
+
+.prog-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.prog-modal-title {
+  font-family: 'Bricolage Grotesque', sans-serif;
+  font-size: 28px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  color: #f8fafc;
+  line-height: 1.05;
+}
+
+.prog-modal-sub {
+  font-family: 'IBM Plex Sans', sans-serif;
+  font-size: 12.5px;
+  color: #94a3b8;
+  margin-top: 3px;
+}
+
+.prog-close-btn {
+  padding: 8px 16px;
+  border: 1.5px solid #334155;
+  background: #222a40;
+  color: #e2e8f0;
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.prog-close-btn:hover {
+  background: #2e3956;
+  color: #fff;
+}
+
+.prog-tabs {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+  margin: 2px 0 4px;
+}
+
+.prog-tab-btn {
+  padding: 9px 26px;
+  border: none;
+  background: #252e47;
+  color: #cbd5e1;
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transform: skewX(-16deg);
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.prog-tab-btn span {
+  display: inline-block;
+  transform: skewX(16deg);
+}
+
+.prog-tab-btn:hover {
+  background: #313d5d;
+  color: #fff;
+}
+
+.prog-tab-btn.active {
+  background: #f5da74;
+  color: #0f172a;
+}
+
+/* Shared Center Heading */
+.prog-center-heading {
+  text-align: center;
+  font-family: 'Bricolage Grotesque', sans-serif;
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: #f8fafc;
+  margin: 8px 0 2px;
+}
+
+/* Bounties Tab: Diagonal-Striped World Drop Banner */
+.striped-drop-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 18px 22px;
+  background: repeating-linear-gradient(
+    -45deg,
+    #f5d96f,
+    #f5d96f 18px,
+    #ebd060 18px,
+    #ebd060 36px
+  );
+  color: #141a2b;
+  border: 2px solid #0f172a;
+}
+
+.striped-drop-banner.is-rare {
+  background: repeating-linear-gradient(
+    -45deg,
+    #fb923c,
+    #fb923c 18px,
+    #f97316 18px,
+    #f97316 36px
+  );
+  color: #0f172a;
+}
+
+.sdb-kicker {
+  font-family: 'IBM Plex Sans', sans-serif;
+  font-size: 11.5px;
+  font-weight: 700;
+  opacity: 0.85;
+}
+
+.sdb-title {
+  font-family: 'Bricolage Grotesque', sans-serif;
+  font-size: 32px;
+  font-weight: 800;
+  line-height: 1.05;
+  letter-spacing: 0.02em;
+}
+
+.sdb-desc {
+  font-family: 'IBM Plex Sans', sans-serif;
+  font-size: 12.5px;
+  font-weight: 600;
+  margin-top: 2px;
+}
+
+.sdb-timer-box {
+  min-width: 170px;
+  padding: 12px 18px;
+  background: #141a2b;
+  color: #f8fafc;
+  text-align: center;
+  flex-shrink: 0;
+}
+
+.sdb-timer-lbl {
+  font-family: 'IBM Plex Sans', sans-serif;
+  font-size: 11px;
+  font-weight: 600;
+  color: #cbd5e1;
+}
+
+.sdb-timer-val {
+  font-family: 'Bricolage Grotesque', sans-serif;
+  font-size: 30px;
+  font-weight: 800;
+  color: #f8fafc;
+  line-height: 1.1;
+  margin-top: 2px;
+}
+
+/* Bounties Tab: 3 Tilted Cream WANTED Postcard Posters */
+.wanted-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 20px;
+  padding: 8px 6px 10px;
+}
+
+.wanted-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding: 26px 16px 20px;
+  background: #efe6c7;
+  color: #2c2419;
+  border: 2px solid #d2c69e;
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.35);
+  gap: 8px;
+}
+
+.wanted-card.tilt-l { transform: rotate(-1.5deg); }
+.wanted-card.tilt-c { transform: rotate(0.4deg); }
+.wanted-card.tilt-r { transform: rotate(1.3deg); }
+
+.wanted-card.done {
+  background: #e2f3d8;
+  border-color: #4ade80;
+}
+
+.wanted-pin {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: #c84b31;
+  box-shadow: 0 2px 3px rgba(0, 0, 0, 0.35);
+}
+
+.wanted-head {
+  font-family: 'Bricolage Grotesque', sans-serif;
+  font-size: 26px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: #2c2419;
+}
+
+.wanted-ico {
+  width: 48px;
+  height: 48px;
+  color: #2c2419;
+  margin: 4px 0;
+}
+
+.wanted-ico svg {
+  width: 100%;
+  height: 100%;
+}
+
+.wanted-title {
+  font-family: 'IBM Plex Sans', sans-serif;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #2c2419;
+}
+
+.wanted-prog {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #3f3526;
+}
+
+.wanted-rew {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 12px;
+  font-weight: 800;
+  color: #b45309;
+}
+
+.wanted-stamp {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  padding: 2px 7px;
+  border: 2px solid #15803d;
+  color: #15803d;
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 9.5px;
+  font-weight: 800;
+  transform: rotate(10deg);
+}
+
+/* Bounties Tab: Bottom Streak & Freeze Cards + Wide Claim Button */
+.prog-streak-card {
+  padding: 14px 16px;
+  background: #1d253b;
+  border: 1.5px solid #2e3957;
+  color: #f8fafc;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.prog-streak-kicker {
+  font-family: 'IBM Plex Sans', sans-serif;
+  font-size: 12px;
+  font-weight: 700;
+  color: #cbd5e1;
+}
+
+.prog-streak-big {
+  font-family: 'Bricolage Grotesque', sans-serif;
+  font-size: 28px;
+  font-weight: 800;
+  color: #f59e0b;
+  line-height: 1.05;
+}
+
+.prog-streak-sub {
+  font-size: 11.5px;
+  color: #94a3b8;
+}
+
+.prog-freeze-btn {
+  margin-top: 6px;
+  width: 100%;
+  padding: 10px 14px;
+  border: none;
+  background: #f5d96f;
+  color: #141a2b;
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.prog-freeze-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.vault-claim-wide,
+.vault-claimed-bar {
+  width: 100%;
+  padding: 13px 16px;
+  text-align: center;
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 12.5px;
+  font-weight: 800;
+  border: 1.5px solid #2e3957;
+  background: #232c44;
+  color: #94a3b8;
+}
+
+.vault-claim-wide:not(:disabled) {
+  background: #f5d96f;
+  color: #141a2b;
+  border-color: #f5d96f;
+  cursor: pointer;
+}
+
+.vault-claimed-bar {
+  background: #14532d;
+  color: #bbf7d0;
+  border-color: #22c55e;
+}
+
+/* Octagonal Badges (Shared by Mastery & Armory) */
+.oct-badge-wrap {
+  position: relative;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  margin-bottom: 6px;
+}
+
+.oct-badge {
+  width: 82px;
+  height: 82px;
+  padding: 5px;
+  clip-path: polygon(30% 0%, 70% 0%, 100% 30%, 100% 70%, 70% 100%, 30% 100%, 0% 70%, 0% 30%);
+  background: #f5d96f;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.oct-badge.is-gold { background: #f5d96f; }
+.oct-badge.is-cyan { background: #7dd3fc; }
+
+.oct-badge-inner {
+  width: 100%;
+  height: 100%;
+  clip-path: polygon(30% 0%, 70% 0%, 100% 30%, 100% 70%, 70% 100%, 30% 100%, 0% 70%, 0% 30%);
+  background: #141a2b;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #f8fafc;
+}
+
+.oct-badge-inner svg {
+  width: 34px;
+  height: 34px;
+}
+
+.oct-tier-pill {
+  position: relative;
+  margin-top: -12px;
+  padding: 2px 10px;
+  background: #2b3552;
+  color: #e2e8f0;
+  font-family: 'IBM Plex Sans', sans-serif;
+  font-size: 10px;
+  font-weight: 700;
+  border: 1px solid #141a2b;
+  text-transform: capitalize;
+}
+
+.oct-tier-pill.tier-bronze, .oct-tier-pill.rarity-common { background: #92400e; color: #fed7aa; }
+.oct-tier-pill.tier-silver, .oct-tier-pill.rarity-rare { background: #334155; color: #e0f2fe; }
+.oct-tier-pill.tier-gold, .oct-tier-pill.rarity-epic { background: #eab308; color: #0f172a; }
+.oct-tier-pill.tier-obsidian, .oct-tier-pill.rarity-secret { background: #1e1b4b; color: #22d3ee; }
+
+/* Mastery Tab Grids */
+.mast-oct-grid {
+  display: grid;
+  gap: 16px 12px;
+  justify-items: center;
+  margin-bottom: 10px;
+}
+
+.mast-oct-grid.is-weapon {
+  grid-template-columns: repeat(4, 1fr);
+}
+
+.mast-oct-grid.is-skill {
+  grid-template-columns: repeat(6, 1fr);
+}
+
+.mast-oct-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 4px;
+}
+
+.mast-oct-name {
+  font-family: 'IBM Plex Sans', sans-serif;
+  font-size: 12px;
+  font-weight: 700;
+  color: #f8fafc;
+}
+
+.mast-segs {
+  display: flex;
+  gap: 4px;
+  margin: 2px 0;
+}
+
+.mast-seg {
+  width: 22px;
+  height: 4px;
+  background: #252e47;
+}
+
+.mast-segs.is-gold .mast-seg.on { background: #f5d96f; }
+.mast-segs.is-cyan .mast-seg.on { background: #7dd3fc; }
+
+.mast-oct-uses {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 10.5px;
+  color: #94a3b8;
+}
+
+/* Armory Tab */
+.armory-trial-cta {
+  padding: 11px 18px;
+  border: 2px solid #0f172a;
+  background: #141a2b;
+  color: #f5d96f;
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.armory-trial-cta:disabled {
+  opacity: 0.65;
+  cursor: default;
+}
+
+.armory-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 12px;
+  margin-bottom: 8px;
+}
+
+.armory-item-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 7px;
+  padding: 14px 10px 12px;
+  background: #1d253b;
+  border: 1.5px solid #2e3957;
+}
+
+.armory-item-card.is-active {
+  border-color: #f5d96f;
+  background: #222b45;
+}
+
+.armory-item-name {
+  font-family: 'IBM Plex Sans', sans-serif;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #f8fafc;
+}
+
+.armory-act-btn {
+  width: 100%;
+  padding: 6px 8px;
+  border: 1.5px solid #f5d96f;
+  background: transparent;
+  color: #f5d96f;
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 10.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.armory-act-btn.is-eq {
+  background: #f5d96f;
+  color: #141a2b;
+}
+
+.armory-act-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.armory-crate-tag {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 10px;
+  font-weight: 700;
+  color: #7dd3fc;
+  padding: 5px 8px;
+}
+
+/* Passport Tab: Open Two-Page Editorial Book */
+.passport-book {
+  display: grid;
+  grid-template-columns: 1fr 10px 1fr;
+  background: #efe5c6;
+  border: 10px solid #59202a;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.45);
+  color: #2c2419;
+}
+
+.passport-spine {
+  background: linear-gradient(90deg, rgba(60, 42, 24, 0.25), rgba(60, 42, 24, 0.08), rgba(60, 42, 24, 0.25));
+}
+
+.passport-page {
+  padding: 20px 18px 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.passport-page-title {
+  text-align: center;
+  font-family: 'Bricolage Grotesque', sans-serif;
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  color: #1f1912;
+}
+
+.pass-arena-grid,
+.pass-secret-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px 12px;
+  justify-items: center;
+}
+
+.pass-arena-item,
+.pass-secret-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 3px;
+}
+
+.pass-arena-ring {
+  width: 96px;
+  height: 96px;
+  padding: 4px;
+  border-radius: 50%;
+  border: 2.5px dashed #8a7852;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.pass-arena-item.is-stamped .pass-arena-ring {
+  border-color: #b91c1c;
+}
+
+.pass-arena-disc {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  background-color: #5c5346;
+  background-size: cover;
+  background-position: center;
+  filter: grayscale(0.88) sepia(0.28) contrast(0.92);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+}
+
+.pass-arena-item.is-stamped .pass-arena-disc {
+  filter: none;
+}
+
+.pass-ink-stamp {
+  padding: 2px 6px;
+  border: 2px solid #b91c1c;
+  background: rgba(254, 242, 242, 0.85);
+  color: #b91c1c;
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 9px;
+  font-weight: 800;
+  transform: rotate(-14deg);
+}
+
+.pass-arena-name,
+.pass-secret-name {
+  font-family: 'Bricolage Grotesque', sans-serif;
+  font-size: 13.5px;
+  font-weight: 800;
+  color: #1f1912;
+  margin-top: 2px;
+}
+
+.pass-arena-meta,
+.pass-secret-meta {
+  font-family: 'IBM Plex Sans', sans-serif;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: #5c503a;
+  max-width: 165px;
+}
+
+.pass-wax-seal {
+  width: 68px;
+  height: 68px;
+  border-radius: 50%;
+  background: #8e2424;
+  border: 4px solid #a93232;
+  box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.35), 0 4px 10px rgba(0, 0, 0, 0.2);
+  color: #fde8e8;
+  font-family: 'Bricolage Grotesque', sans-serif;
+  font-size: 18px;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 4px;
+}
+
+.pass-wax-seal.unlocked {
+  background: #ca8a04;
+  border-color: #facc15;
+  color: #0f172a;
+}
+
+.pass-secret-rew {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 10.5px;
+  font-weight: 800;
+  color: #b45309;
+}
+
+/* Responsive adjustments */
+@media (max-width: 780px) {
+  .wanted-grid { grid-template-columns: 1fr; }
+  .mast-oct-grid.is-weapon { grid-template-columns: repeat(2, 1fr); }
+  .mast-oct-grid.is-skill { grid-template-columns: repeat(3, 1fr); }
+  .armory-grid { grid-template-columns: repeat(2, 1fr); }
+  .passport-book { grid-template-columns: 1fr; }
+  .passport-spine { display: none; }
+}

@@ -2960,46 +2960,140 @@ export function createStylizedVfx(THREE, scene) {
 export function buildVoxelCrown(THREE, variant = 'crown_gold') {
   const grp = new THREE.Group();
   const palettes = {
-    crown_gold: { base: 0xFACC15, gem: 0xF97316 },
-    crown_emerald: { base: 0x34D399, gem: 0xA7F3D0 },
-    crown_neon: { base: 0xE879F9, gem: 0x22D3EE },
-    crown_obsidian: { base: 0x1E1B4B, gem: 0x22D3EE }
+    crown_gold: { base: 0xFACC15, emissive: 0xF59E0B, gem: 0xFFFBEB, halo: 0xFDE047, mote: 0xFEF08A },
+    crown_emerald: { base: 0x34D399, emissive: 0x10B981, gem: 0xECFDF5, halo: 0x6EE7B7, mote: 0xA7F3D0 },
+    crown_neon: { base: 0xE879F9, emissive: 0xD946EF, gem: 0x22D3EE, halo: 0xF0ABFC, mote: 0x67E8F9 },
+    crown_obsidian: { base: 0x312E81, emissive: 0x06B6D4, gem: 0x67E8F9, halo: 0x22D3EE, mote: 0xA5F3FC }
   };
   const pal = palettes[variant] || palettes.crown_gold;
   const bandMat = new THREE.MeshStandardMaterial({
     color: pal.base,
-    emissive: pal.base,
-    emissiveIntensity: 0.28,
-    roughness: 0.28,
-    metalness: 0.55,
+    emissive: pal.emissive,
+    emissiveIntensity: 0.85,
+    roughness: 0.2,
+    metalness: 0.65,
     flatShading: true
   });
   const gemMat = new THREE.MeshBasicMaterial({ color: pal.gem });
+  const glowCoreMat = new THREE.MeshBasicMaterial({
+    color: pal.halo,
+    transparent: true,
+    opacity: 0.52,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false
+  });
 
-  const band = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.16, 0.68), bandMat);
-  grp.add(band);
-
-  const spireGeo = new THREE.BoxGeometry(0.16, 0.24, 0.16);
-  const spireCoords = [
-    [-0.26, 0.20, -0.26],
-    [0.26, 0.20, -0.26],
-    [-0.26, 0.20, 0.26],
-    [0.26, 0.20, 0.26],
-    [0, 0.28, -0.26],
-    [0, 0.28, 0.26],
-    [-0.26, 0.28, 0],
-    [0.26, 0.28, 0]
+  // Tapered 4-sided royal band (hollow look with glowing inner core)
+  const bandParts = [
+    [0, 0, 0.36, 0.84, 0.18, 0.12],
+    [0, 0, -0.36, 0.84, 0.18, 0.12],
+    [0.36, 0, 0, 0.12, 0.18, 0.64],
+    [-0.36, 0, 0, 0.12, 0.18, 0.64]
   ];
-  spireCoords.forEach(([sx, sy, sz], i) => {
-    const sp = new THREE.Mesh(spireGeo, bandMat);
+  bandParts.forEach(([x, y, z, w, h, d]) => {
+    const seg = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), bandMat);
+    seg.position.set(x, y, z);
+    grp.add(seg);
+  });
+
+  // Glowing inner energy core
+  const innerCore = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.14, 0.56), glowCoreMat);
+  innerCore.position.y = 0.04;
+  grp.add(innerCore);
+
+  // Stepped angled crown peaks (4 tall corner peaks + 4 central peaks)
+  const tallGeo = new THREE.BoxGeometry(0.18, 0.34, 0.18);
+  const tipGeo = new THREE.BoxGeometry(0.12, 0.14, 0.12);
+  const corners = [
+    [-0.33, 0.24, -0.33, -0.14, 0.14],
+    [0.33, 0.24, -0.33, -0.14, -0.14],
+    [-0.33, 0.24, 0.33, 0.14, 0.14],
+    [0.33, 0.24, 0.33, 0.14, -0.14]
+  ];
+  corners.forEach(([sx, sy, sz, rx, rz]) => {
+    const sp = new THREE.Mesh(tallGeo, bandMat);
     sp.position.set(sx, sy, sz);
-    if (i >= 4) sp.scale.set(0.95, 1.25, 0.95);
+    sp.rotation.set(rx, 0, rz);
+    grp.add(sp);
+    const tip = new THREE.Mesh(tipGeo, gemMat);
+    tip.position.set(sx * 1.08, sy + 0.21, sz * 1.08);
+    grp.add(tip);
+  });
+
+  const midGeo = new THREE.BoxGeometry(0.20, 0.26, 0.14);
+  const mids = [
+    [0, 0.20, 0.37, 0.12, 0],
+    [0, 0.20, -0.37, -0.12, 0],
+    [0.37, 0.20, 0, 0, -0.12],
+    [-0.37, 0.20, 0, 0, 0.12]
+  ];
+  mids.forEach(([sx, sy, sz, rx, rz], idx) => {
+    const sp = new THREE.Mesh(midGeo, bandMat);
+    sp.position.set(sx, sy, sz);
+    if (idx >= 2) sp.rotation.y = Math.PI / 2;
+    sp.rotation.x += rx;
+    sp.rotation.z += rz;
     grp.add(sp);
   });
 
-  const gem = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.14, 0.14), gemMat);
-  gem.position.set(0, 0.04, 0.34);
-  grp.add(gem);
+  // Faceted front/back/side crown gems
+  const gemGeo = new THREE.OctahedronGeometry(0.11, 0);
+  [[0, 0.02, 0.44], [0, 0.02, -0.44], [0.44, 0.02, 0], [-0.44, 0.02, 0]].forEach(([gx, gy, gz]) => {
+    const g = new THREE.Mesh(gemGeo, gemMat);
+    g.position.set(gx, gy, gz);
+    grp.add(g);
+  });
+
+  // Subtle additive halo ring floating beneath the crown
+  const haloGeo = new THREE.RingGeometry(0.46, 0.72, 16);
+  haloGeo.rotateX(-Math.PI / 2);
+  const haloMat = new THREE.MeshBasicMaterial({
+    color: pal.halo,
+    transparent: true,
+    opacity: 0.48,
+    side: THREE.DoubleSide,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false
+  });
+  const halo = new THREE.Mesh(haloGeo, haloMat);
+  halo.position.y = -0.16;
+  grp.add(halo);
+
+  // Soft outer rim glow torus around the crown
+  const rimGeo = new THREE.TorusGeometry(0.62, 0.035, 6, 16);
+  rimGeo.rotateX(Math.PI / 2);
+  const rimMat = new THREE.MeshBasicMaterial({
+    color: pal.halo,
+    transparent: true,
+    opacity: 0.62,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false
+  });
+  const rim = new THREE.Mesh(rimGeo, rimMat);
+  rim.position.y = -0.10;
+  grp.add(rim);
+
+  // 4 rising/orbiting voxel sparkle motes
+  const moteGeo = new THREE.BoxGeometry(0.09, 0.09, 0.09);
+  const motes = [];
+  for (let i = 0; i < 4; i++) {
+    const mMat = new THREE.MeshBasicMaterial({
+      color: pal.mote,
+      transparent: true,
+      opacity: 0.85,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false
+    });
+    const m = new THREE.Mesh(moteGeo, mMat);
+    grp.add(m);
+    motes.push({ mesh: m, mat: mMat, phase: (i / 4) * Math.PI * 2 });
+  }
+
+  grp.userData.halo = halo;
+  grp.userData.haloMat = haloMat;
+  grp.userData.rim = rim;
+  grp.userData.innerCore = innerCore;
+  grp.userData.motes = motes;
   return grp;
 }
 

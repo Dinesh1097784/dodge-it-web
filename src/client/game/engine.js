@@ -78,8 +78,9 @@ export function bootGame(hooks = {}) {
     }
     function syncLocalCrownVisual() {
       if (typeof playerMesh === 'undefined' || !playerMesh) return;
+      const inBrawl = Boolean(coopSession && coopSession.isBrawl);
       const activeCrown = resolveCosmeticId('crown');
-      const wantsCrown = Boolean(activeCrown || progressionCtx.isDailyWinner || (progressionCtx.winStreak || 0) >= 3);
+      const wantsCrown = inBrawl && Boolean(activeCrown || progressionCtx.isDailyWinner || (progressionCtx.winStreak || 0) >= 3);
       const variant = activeCrown || ((progressionCtx.winStreak || 0) >= 3 ? 'crown_neon' : 'crown_gold');
       if (!wantsCrown) {
         if (localCrownMesh) {
@@ -96,8 +97,8 @@ export function bootGame(hooks = {}) {
           vfx.disposeObject(localCrownMesh);
         }
         localCrownMesh = buildVoxelCrown(THREE, variant);
-        localCrownMesh.position.set(0, 2.38, 0);
-        localCrownMesh.scale.setScalar(0.86);
+        localCrownMesh.position.set(0, 4.28, 0);
+        localCrownMesh.scale.setScalar(1.05);
         playerMesh.add(localCrownMesh);
         localCrownVariant = variant;
       }
@@ -4863,6 +4864,10 @@ export function bootGame(hooks = {}) {
         } catch (e) {
           drawMiniMapThumb(cvs, k);
         }
+        try {
+          window.__arenaThumbUrls = window.__arenaThumbUrls || {};
+          window.__arenaThumbUrls[k] = cvs.toDataURL('image/png');
+        } catch (_) {}
       });
 
       bossGroup.visible = savedBossVis;
@@ -6413,6 +6418,7 @@ export function bootGame(hooks = {}) {
     }
 
     function startRun() {
+      syncLocalCrownVisual();
       runId++;
       disposeCoopRunners();
       brawlSession = null;
@@ -12768,8 +12774,26 @@ export function bootGame(hooks = {}) {
       if (!brawlSession || !coopSession || !coopSession.isBrawl) return;
       syncLocalCrownVisual();
       if (localCrownMesh) {
-        localCrownMesh.rotation.y += dt * 1.15;
-        localCrownMesh.position.y = 2.38 + Math.sin(elapsed * 3.4) * 0.08;
+        localCrownMesh.rotation.y += dt * 1.35;
+        localCrownMesh.position.y = 4.28 + Math.sin(elapsed * 3.4) * 0.14;
+        const cud = localCrownMesh.userData;
+        if (cud && cud.haloMat) {
+          cud.haloMat.opacity = 0.36 + 0.22 * (0.5 + 0.5 * Math.sin(elapsed * 5.2));
+        }
+        if (cud && cud.halo) {
+          cud.halo.scale.setScalar(0.95 + 0.1 * Math.sin(elapsed * 4.0));
+        }
+        if (cud && Array.isArray(cud.motes)) {
+          cud.motes.forEach((mt) => {
+            const cyc = (elapsed * 0.95 + mt.phase / (Math.PI * 2)) % 1;
+            const ang = elapsed * 2.1 + mt.phase;
+            const rr = 0.58 + 0.12 * Math.sin(ang * 2.0);
+            mt.mesh.position.set(Math.cos(ang) * rr, -0.05 + cyc * 0.85, Math.sin(ang) * rr);
+            mt.mat.opacity = Math.sin(cyc * Math.PI) * 0.9;
+            const sc = 0.65 + Math.sin(cyc * Math.PI) * 0.55;
+            mt.mesh.scale.setScalar(sc);
+          });
+        }
       }
       const activeTrail = resolveCosmeticId('trail');
       if ((activeTrail || (progressionCtx.winStreak || 0) >= 3) && Math.hypot(player.vx, player.vz) > 1.8) {
@@ -14082,6 +14106,7 @@ export function bootGame(hooks = {}) {
       if (coopSession) {
         exitCoopMatch();
       }
+      syncLocalCrownVisual();
     }
 
     if (window.location.hostname === 'localhost' && window.location.search.includes('devtest=1')) {
@@ -14240,6 +14265,11 @@ export function bootGame(hooks = {}) {
         setTheme(key) {
           applyTheme(key);
           return currentThemeKey;
+        },
+        setCrown(variant) {
+          progressionCtx.equippedCrown = variant || null;
+          syncLocalCrownVisual();
+          return Boolean(localCrownMesh && localCrownMesh.visible);
         }
       };
     }

@@ -12,6 +12,7 @@ import type {
   BrawlWeaponId,
   CosmeticCategory,
   CrateRewardResult,
+  DailyBountyMetric,
   MatchRewardSummary,
   ProgressionSnapshot,
   SecretAchievementDef,
@@ -28,11 +29,52 @@ const THEME_NAMES: Record<string, string> = {
   city: 'CITY',
 };
 
+const BOUNTY_ICONS: Record<DailyBountyMetric, string> = {
+  ko: '<path d="M5 5l14 14M19 5L5 19" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/>',
+  grazes: '<path d="M7 18L13 6M13 18L19 6" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/>',
+  theme_run: '<path d="M4 17h16M7 17a5 5 0 0 1 10 0M12 5v3M6.2 8.2l2 2M17.8 8.2l-2 2" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" fill="none"/>',
+  survive_sec: '<circle cx="12" cy="13" r="7" stroke="currentColor" stroke-width="2.2" fill="none"/><path d="M12 9v4l2.5 2M9 3h6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>',
+  pad_or_leap: '<path d="M12 18V7M7 12l5-5 5 5M6 20h12" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" fill="none"/>',
+  absorb_hits: '<path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6l7-3z" stroke="currentColor" stroke-width="2.2" fill="none"/>',
+  brawl_top3: '<path d="M8 20h8M12 16v4M7 5h10v5a5 5 0 0 1-10 0V5z" stroke="currentColor" stroke-width="2.2" fill="none"/>',
+};
+
+const WEAPON_ICONS: Record<string, string> = {
+  rocket_launcher: '<path d="M4 20l4-1 9-9-3-3-9 9-1 4zM14 7l3 3M6 18l-2 2M12 5l2-2 4 4-2 2" stroke="currentColor" stroke-width="1.9" fill="none" stroke-linejoin="round"/>',
+  knockback_pistol: '<path d="M4 9h14v4h-6l-1 6H7l1-6H4V9zM18 10h2v2h-2" stroke="currentColor" stroke-width="1.9" fill="none" stroke-linejoin="round"/>',
+  tile_breaker: '<rect x="5" y="5" width="14" height="14" stroke="currentColor" stroke-width="1.9" fill="none"/><path d="M13 5l-2 5 3 2-3 7" stroke="currentColor" stroke-width="1.9" fill="none" stroke-linejoin="round"/>',
+  bumper_drone: '<rect x="7" y="9" width="10" height="7" rx="1" stroke="currentColor" stroke-width="1.9" fill="none"/><path d="M4 6h5M15 6h5M6.5 6v3M17.5 6v3" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>',
+  lasso_swap: '<path d="M5 16c0-4 3-7 7-7s7 3 7 7M9 12l-3-3 3-3M15 6l3 3-3 3" stroke="currentColor" stroke-width="1.9" fill="none" stroke-linecap="round" stroke-linejoin="round"/>',
+  gravity_well: '<circle cx="12" cy="12" r="2.2" fill="currentColor"/><path d="M12 5a7 7 0 0 1 7 7M12 19a7 7 0 0 1-7-7M12 8a4 4 0 0 1 4 4" stroke="currentColor" stroke-width="1.9" fill="none" stroke-linecap="round"/>',
+  pinball_pad: '<circle cx="12" cy="7" r="2.5" stroke="currentColor" stroke-width="1.9" fill="none"/><path d="M5 18l7-6 7 6M6 20h12" stroke="currentColor" stroke-width="1.9" fill="none" stroke-linecap="round" stroke-linejoin="round"/>',
+  frost_skates: '<path d="M12 4v16M4 12h16M6.5 6.5l11 11M17.5 6.5l-11 11" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>',
+};
+
+const SKILL_ICONS: Record<string, string> = {
+  hulk_leap: '<path d="M12 19V7M7 11c2-4 8-4 10 0M5 17c2-2 12-2 14 0" stroke="currentColor" stroke-width="1.9" fill="none" stroke-linecap="round"/>',
+  anchor_slam: '<circle cx="12" cy="6" r="2" stroke="currentColor" stroke-width="1.9" fill="none"/><path d="M12 8v11M8 11h8M6 15a6 6 0 0 0 12 0" stroke="currentColor" stroke-width="1.9" fill="none" stroke-linecap="round"/>',
+  grapple_slingshot: '<path d="M7 5v5a5 5 0 0 0 10 0V5M12 15v5" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/>',
+  meteor_surf: '<circle cx="15" cy="15" r="4" stroke="currentColor" stroke-width="1.9" fill="none"/><path d="M5 7l6 6M8 5l4 4M4 11l4 4" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>',
+  kinetic_reflector: '<path d="M6 6l12 12M18 6L6 18M12 3v3M12 18v3" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>',
+  phantom_decoy: '<path d="M7 19V11a5 5 0 0 1 10 0v8l-2.5-2-2.5 2-2.5-2L7 19z" stroke="currentColor" stroke-width="1.9" fill="none" stroke-linejoin="round"/><circle cx="10.2" cy="11" r="1" fill="currentColor"/><circle cx="13.8" cy="11" r="1" fill="currentColor"/>',
+};
+
+const COSMETIC_ICONS: Record<CosmeticCategory, string> = {
+  crown: '<path d="M4 17L6 8l4 4 2-5 2 5 4-4 2 9H4z" stroke="currentColor" stroke-width="1.9" fill="none" stroke-linejoin="round"/>',
+  trail: '<path d="M4 16l5-5 3 3 8-8M14 6h6v6" stroke="currentColor" stroke-width="1.9" fill="none" stroke-linecap="round" stroke-linejoin="round"/>',
+  stamp: '<circle cx="12" cy="12" r="7" stroke="currentColor" stroke-width="1.9" stroke-dasharray="3 2" fill="none"/><path d="M9 9l6 6M15 9l-6 6" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>',
+};
+
 function fmtCountdown(sec: number): string {
   const s = Math.max(0, Math.ceil(sec));
   const m = Math.floor(s / 60);
   const r = s % 60;
   return `${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}`;
+}
+
+function getArenaThumbUrl(theme: string): string | null {
+  const urls = (window as unknown as { __arenaThumbUrls?: Record<string, string> }).__arenaThumbUrls;
+  return urls && urls[theme] ? urls[theme] : null;
 }
 
 export interface ProgressionHudCallbacks {
@@ -137,6 +179,7 @@ export class ProgressionController {
     document.getElementById('btn-vault')?.addEventListener('click', () => this.open('bounties'));
     document.getElementById('menu-economy-bar')?.addEventListener('click', () => this.open('bounties'));
     document.getElementById('brawl-lobby-economy')?.addEventListener('click', () => this.open('bounties'));
+    document.getElementById('menu-drop-bar')?.addEventListener('click', () => this.open('bounties'));
 
     document.querySelectorAll<HTMLButtonElement>('[data-prog-tab]').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -159,13 +202,32 @@ export class ProgressionController {
     const nowMs = Date.now() + this.serverOffsetMs;
     const drop = getWorldDropEvent(nowMs);
     const timeStr = fmtCountdown(drop.secondsRemaining);
-    const text = `NEXT DROP · ${timeStr} · ${drop.label}`;
+    const labelTitle = drop.label
+      .toLowerCase()
+      .replace(/\b\w/g, (ch) => ch.toUpperCase())
+      .replace(/\bSp\b/g, 'SP');
 
     document.querySelectorAll<HTMLElement>('[data-drop-pill]').forEach((el) => {
-      el.textContent = text;
+      el.textContent = `NEXT DROP · ${timeStr} · ${drop.label}`;
       el.title = drop.description;
       el.classList.toggle('is-rare', drop.isRare);
     });
+
+    document.querySelectorAll<HTMLElement>('[data-menu-drop-label]').forEach((el) => {
+      el.textContent = `Next drop: ${labelTitle}`;
+    });
+    document.querySelectorAll<HTMLElement>('[data-drop-clock]').forEach((el) => {
+      el.textContent = timeStr;
+    });
+    document.querySelectorAll<HTMLElement>('[data-drop-sub]').forEach((el) => {
+      el.textContent = `Next drop · ${labelTitle}`;
+    });
+
+    const menuDropEl = document.getElementById('menu-drop-bar');
+    if (menuDropEl) {
+      menuDropEl.classList.toggle('is-rare', drop.isRare);
+      menuDropEl.title = drop.description;
+    }
 
     if (this.lastEpoch !== -1 && drop.epoch !== this.lastEpoch) {
       this.lastEpoch = drop.epoch;
@@ -183,20 +245,26 @@ export class ProgressionController {
     const pct = s ? s.levelProgressPct : 0;
     const vaultDot = s?.vaultReady ? '<span class="eco-dot" title="Daily Vault Ready"></span>' : '';
 
-    const html = `
+    const menuHtml = `
+      <span class="eco-chip eco-lvl"><strong>LV ${lvl}</strong></span>
+      <span class="eco-xp-track wide"><span class="eco-xp-fill" style="width:${pct}%"></span></span>
       <span class="eco-chip eco-sp"><strong>${sp}</strong> SP</span>
-      <span class="eco-chip eco-lvl">
-        <strong>LV ${lvl}</strong>
-        <span class="eco-xp-track"><span class="eco-xp-fill" style="width:${pct}%"></span></span>
-      </span>
-      <span class="eco-chip eco-coins"><strong>${coins.toLocaleString()}</strong> COINS</span>
+      <span class="eco-chip eco-coins"><strong>${coins.toLocaleString()}</strong> Coins</span>
       ${vaultDot}
     `;
+    const menuEl = document.getElementById('menu-economy-bar');
+    if (menuEl) menuEl.innerHTML = menuHtml;
 
-    ['menu-economy-bar', 'brawl-lobby-economy'].forEach((id) => {
-      const el = document.getElementById(id);
-      if (el) el.innerHTML = html;
-    });
+    const brawlEl = document.getElementById('brawl-lobby-economy');
+    if (brawlEl) {
+      brawlEl.innerHTML = `
+        <span class="eco-chip eco-lvl"><strong>LV ${lvl}</strong></span>
+        <span class="eco-xp-track"><span class="eco-xp-fill" style="width:${pct}%"></span></span>
+        <span class="eco-chip eco-sp"><strong>${sp}</strong> SP</span>
+        <span class="eco-chip eco-coins"><strong>${coins.toLocaleString()}</strong> COINS</span>
+        ${vaultDot}
+      `;
+    }
 
     const vaultBtn = document.getElementById('btn-vault');
     if (vaultBtn) {
@@ -231,54 +299,65 @@ export class ProgressionController {
   private renderBounties(s: ProgressionSnapshot): void {
     if (!this.bodyEl) return;
     const drop = s.worldDrop;
-    const bountyRows = s.bounties
+    const dropPretty = drop.label
+      .toLowerCase()
+      .replace(/\b\w/g, (ch) => ch.toUpperCase())
+      .replace(/\bSp\b/g, 'SP');
+
+    const tilts = ['tilt-l', 'tilt-c', 'tilt-r'];
+    const wantedCards = s.bounties
       .map(
-        (b) => `
-      <div class="prog-bounty-row${b.completed ? ' done' : ''}">
-        <div class="prog-bounty-main">
-          <div class="prog-bounty-title">${b.title}</div>
-          <div class="prog-bar"><div class="prog-bar-fill" style="width:${Math.min(100, Math.round((b.progress / b.target) * 100))}%"></div></div>
+        (b, i) => `
+      <div class="wanted-card ${tilts[i % 3]}${b.completed ? ' done' : ''}">
+        <span class="wanted-pin" aria-hidden="true"></span>
+        <div class="wanted-head">WANTED</div>
+        <div class="wanted-ico">
+          <svg viewBox="0 0 24 24" aria-hidden="true">${BOUNTY_ICONS[b.metric] || BOUNTY_ICONS.ko}</svg>
         </div>
-        <div class="prog-bounty-meta">
-          <span class="prog-bounty-count">${b.progress}/${b.target}</span>
-          <span class="prog-bounty-rew">+${b.spReward} SP · +${b.coinReward} C</span>
-        </div>
+        <div class="wanted-title">${b.title}</div>
+        <div class="wanted-prog">${b.progress} / ${b.target}</div>
+        <div class="wanted-rew">+${b.spReward} SP · +${b.coinReward} C</div>
+        ${b.completed ? '<span class="wanted-stamp">DONE</span>' : ''}
       </div>`,
       )
       .join('');
 
     const vaultAction = s.vaultClaimed
-      ? `<span class="prog-badge done">CLAIMED TODAY</span>`
-      : `<button type="button" class="brawl-primary-btn" id="prog-claim-vault" ${s.vaultReady ? '' : 'disabled'}>CLAIM VAULT (+${DAILY_VAULT_SP_REWARD} SP · +${DAILY_VAULT_COIN_REWARD} C · CRATE)</button>`;
+      ? `<div class="vault-claimed-bar">Vault claimed today — resets at UTC midnight</div>`
+      : `<button type="button" class="vault-claim-wide" id="prog-claim-vault" ${s.vaultReady ? '' : 'disabled'}>Claim vault (+${DAILY_VAULT_SP_REWARD} SP · +${DAILY_VAULT_COIN_REWARD} C · Crate)</button>`;
 
     this.bodyEl.innerHTML = `
-      <div class="prog-drop-card${drop.isRare ? ' is-rare' : ''}">
-        <div>
-          <div class="prog-kicker">ACTIVE 5-MIN WORLD DROP</div>
-          <div class="prog-drop-title">${drop.label}</div>
-          <div class="prog-sub">${drop.description}</div>
+      <div class="striped-drop-banner${drop.isRare ? ' is-rare' : ''}">
+        <div class="sdb-left">
+          <div class="sdb-kicker">Active 5-min world drop</div>
+          <div class="sdb-title">${drop.label}</div>
+          <div class="sdb-desc">${drop.description}</div>
         </div>
-        <div class="prog-drop-timer" data-drop-pill>NEXT DROP · ${fmtCountdown(drop.secondsRemaining)} · ${drop.label}</div>
+        <div class="sdb-timer-box">
+          <div class="sdb-timer-lbl" data-drop-sub>Next drop · ${dropPretty}</div>
+          <div class="sdb-timer-val" data-drop-clock>${fmtCountdown(drop.secondsRemaining)}</div>
+        </div>
       </div>
+
+      <div class="prog-center-heading">DAILY MICRO-BOUNTIES</div>
+      <div class="wanted-grid">${wantedCards}</div>
 
       <div class="prog-streak-row">
-        <div class="prog-stat-card">
-          <div class="prog-kicker">DAILY STREAK</div>
-          <div class="prog-stat-big">${s.streak} DAY${s.streak === 1 ? '' : 'S'}</div>
-          <div class="prog-sub">${s.streakMultiplier.toFixed(1)}x SP &amp; Coins multiplier (max 1.5x)</div>
+        <div class="prog-streak-card">
+          <div class="prog-streak-kicker">Daily streak</div>
+          <div class="prog-streak-big">${s.streak} DAY${s.streak === 1 ? '' : 'S'}</div>
+          <div class="prog-streak-sub">${s.streakMultiplier.toFixed(1)}x SP &amp; Coins multiplier (max 1.5x)</div>
         </div>
-        <div class="prog-stat-card">
-          <div class="prog-kicker">STREAK FREEZE (${s.streakFreezes}/1)</div>
-          <div class="prog-sub">Automatically saves your streak if you miss 1 day.</div>
-          <button type="button" class="brawl-mini-btn" id="prog-buy-freeze" ${
+        <div class="prog-streak-card">
+          <div class="prog-streak-kicker">Streak freeze (${s.streakFreezes}/1)</div>
+          <div class="prog-streak-sub">Automatically saves your streak if you miss 1 day.</div>
+          <button type="button" class="prog-freeze-btn" id="prog-buy-freeze" ${
             s.streakFreezes >= 1 || s.coins < STREAK_FREEZE_COST ? 'disabled' : ''
-          }>${s.streakFreezes >= 1 ? 'FREEZE ARMED' : `BUY · ${STREAK_FREEZE_COST} COINS`}</button>
+          }>${s.streakFreezes >= 1 ? 'Freeze armed' : `Buy · ${STREAK_FREEZE_COST} coins`}</button>
         </div>
       </div>
 
-      <div class="prog-section-title">DAILY MICRO-BOUNTIES</div>
-      <div class="prog-bounty-list">${bountyRows}</div>
-      <div class="prog-vault-bar">${vaultAction}</div>
+      ${vaultAction}
     `;
 
     this.bodyEl.querySelector('#prog-claim-vault')?.addEventListener('click', () => void this.claimVault());
@@ -291,13 +370,13 @@ export class ProgressionController {
     const trialActive = Boolean(trial && s.activeTrialCosmeticId === trial.id);
     const trialHtml = trial
       ? `
-      <div class="prog-trial-card">
-        <div>
-          <div class="prog-kicker">1-MATCH FREE TRIAL</div>
-          <div class="prog-drop-title" style="color:${trial.colorHex}">${trial.name}</div>
-          <div class="prog-sub">${trial.description}</div>
+      <div class="striped-drop-banner armory-trial-banner">
+        <div class="sdb-left">
+          <div class="sdb-kicker">1-Match Free Trial</div>
+          <div class="sdb-title">${trial.name}</div>
+          <div class="sdb-desc">${trial.description}</div>
         </div>
-        <button type="button" class="brawl-primary-btn" id="prog-trial-btn" ${trialActive ? 'disabled' : ''}>
+        <button type="button" class="armory-trial-cta" id="prog-trial-btn" ${trialActive ? 'disabled' : ''}>
           ${trialActive ? 'TRIAL ACTIVE' : 'TRY FREE (1 MATCH)'}
         </button>
       </div>`
@@ -320,23 +399,29 @@ export class ProgressionController {
             let btnHtml = '';
             if (owned) {
               btnHtml = eq
-                ? `<button type="button" class="brawl-mini-btn active" data-prog-equip="${c.category}|">UNEQUIP</button>`
-                : `<button type="button" class="brawl-mini-btn" data-prog-equip="${c.category}|${c.id}">EQUIP</button>`;
+                ? `<button type="button" class="armory-act-btn is-eq" data-prog-equip="${c.category}|">Unequip</button>`
+                : `<button type="button" class="armory-act-btn" data-prog-equip="${c.category}|${c.id}">Equip</button>`;
             } else if (c.crateOnly) {
-              btnHtml = `<span class="prog-badge">CRATE DROP</span>`;
+              btnHtml = `<span class="armory-crate-tag">Crate drop</span>`;
             } else {
-              btnHtml = `<button type="button" class="brawl-mini-btn" data-prog-buy="${c.id}" ${s.coins < c.cost ? 'disabled' : ''}>BUY · ${c.cost} C</button>`;
+              btnHtml = `<button type="button" class="armory-act-btn" data-prog-buy="${c.id}" ${s.coins < c.cost ? 'disabled' : ''}>Buy · ${c.cost} C</button>`;
             }
             return `
-            <div class="prog-item-card${eq || isTrial ? ' is-active' : ''}">
-              <div class="prog-item-swatch" style="background:${c.colorHex}"></div>
-              <div class="prog-item-name">${c.name}</div>
-              <div class="prog-item-meta">${c.rarity.toUpperCase()}${isTrial ? ' · TRIAL' : ''}</div>
+            <div class="armory-item-card${eq || isTrial ? ' is-active' : ''}">
+              <div class="oct-badge-wrap">
+                <div class="oct-badge" style="background:${c.colorHex}">
+                  <div class="oct-badge-inner">
+                    <svg viewBox="0 0 24 24" style="color:${c.colorHex}" aria-hidden="true">${COSMETIC_ICONS[c.category]}</svg>
+                  </div>
+                </div>
+                <span class="oct-tier-pill rarity-${c.rarity}">${isTrial ? 'Trial' : c.rarity}</span>
+              </div>
+              <div class="armory-item-name">${c.name}</div>
               ${btnHtml}
             </div>`;
           })
           .join('');
-        return `<div class="prog-section-title">${cat.title}</div><div class="prog-item-grid">${cards}</div>`;
+        return `<div class="prog-center-heading">${cat.title}</div><div class="armory-grid">${cards}</div>`;
       })
       .join('');
 
@@ -356,7 +441,7 @@ export class ProgressionController {
   private renderMastery(s: ProgressionSnapshot): void {
     if (!this.bodyEl) return;
     const entries = Object.values(s.mastery);
-    const renderGroup = (kind: 'skill' | 'weapon', title: string) => {
+    const renderOctGrid = (kind: 'skill' | 'weapon', title: string, accent: 'gold' | 'cyan') => {
       const list = entries
         .filter((m) => m.kind === kind)
         .map((m) => {
@@ -364,36 +449,57 @@ export class ProgressionController {
             kind === 'skill'
               ? BRAWL_SKILLS[m.id as BrawlSkillId]?.name ?? m.id
               : BRAWL_WEAPONS[m.id as BrawlWeaponId]?.name ?? m.id;
+          const svg =
+            kind === 'skill'
+              ? SKILL_ICONS[m.id] ?? SKILL_ICONS.hulk_leap
+              : WEAPON_ICONS[m.id] ?? WEAPON_ICONS.rocket_launcher;
+          const filledSegs = Math.round((m.progressPct / 100) * 4);
+          const segsHtml = [0, 1, 2, 3]
+            .map((idx) => `<span class="mast-seg${idx < filledSegs ? ' on' : ''}"></span>`)
+            .join('');
+          const tierLabel = m.label.charAt(0) + m.label.slice(1).toLowerCase();
           return `
-          <div class="prog-mastery-card tier-${m.tier}">
-            <div class="prog-mastery-head">
-              <strong>${name}</strong>
-              <span class="prog-tier-pill tier-${m.tier}">${m.label}</span>
+          <div class="mast-oct-card tier-${m.tier}">
+            <div class="oct-badge-wrap">
+              <div class="oct-badge is-${accent}">
+                <div class="oct-badge-inner">
+                  <svg viewBox="0 0 24 24" aria-hidden="true">${svg}</svg>
+                </div>
+              </div>
+              <span class="oct-tier-pill tier-${m.tier}">${tierLabel}</span>
             </div>
-            <div class="prog-bar"><div class="prog-bar-fill" style="width:${m.progressPct}%"></div></div>
-            <div class="prog-sub">${m.nextThreshold ? `${m.points} / ${m.nextThreshold} uses` : `${m.points} uses · MAX`}</div>
+            <div class="mast-oct-name">${name}</div>
+            <div class="mast-segs is-${accent}">${segsHtml}</div>
+            <div class="mast-oct-uses">${m.nextThreshold ? `${m.points} / ${m.nextThreshold} uses` : `${m.points} uses · MAX`}</div>
           </div>`;
         })
         .join('');
-      return `<div class="prog-section-title">${title}</div><div class="prog-mastery-grid">${list}</div>`;
+      return `<div class="prog-center-heading">${title}</div><div class="mast-oct-grid is-${kind}">${list}</div>`;
     };
     this.bodyEl.innerHTML =
-      renderGroup('weapon', 'WEAPON MASTERY (UPGRADES 3D FINISH)') +
-      renderGroup('skill', 'BRAWL SKILL MASTERY');
+      renderOctGrid('weapon', 'WEAPON MASTERY', 'gold') +
+      renderOctGrid('skill', 'BRAWL SKILLS', 'cyan');
   }
 
   private renderPassport(s: ProgressionSnapshot): void {
     if (!this.bodyEl) return;
+    const stampedCount = s.passport.filter((p) => p.stamped).length;
     const stampsHtml = s.passport
-      .map(
-        (p) => `
-      <div class="prog-stamp-card${p.stamped ? ' stamped' : ''}">
-        <div class="prog-stamp-seal">${p.stamped ? 'STAMPED' : 'OPEN'}</div>
-        <div class="prog-stamp-theme">${THEME_NAMES[p.theme] ?? p.theme.toUpperCase()}</div>
-        <div class="prog-sub">${p.runs} runs · ${p.wins} wins</div>
-        <div class="prog-sub">Best ${p.bestScore.toLocaleString()}</div>
-      </div>`,
-      )
+      .map((p) => {
+        const thumbUrl = getArenaThumbUrl(p.theme);
+        const bgStyle = thumbUrl ? `background-image:url('${thumbUrl}')` : '';
+        return `
+        <div class="pass-arena-item${p.stamped ? ' is-stamped' : ''}">
+          <div class="pass-arena-ring">
+            <div class="pass-arena-disc" style="${bgStyle}">
+              ${p.stamped ? '<span class="pass-ink-stamp">STAMPED</span>' : ''}
+            </div>
+          </div>
+          <div class="pass-arena-name">${THEME_NAMES[p.theme] ?? p.theme.toUpperCase()}</div>
+          <div class="pass-arena-meta">${p.stamped ? 'Stamped' : 'Open'} · ${p.runs} runs · ${p.wins} wins</div>
+          <div class="pass-arena-meta">Best ${p.bestScore.toLocaleString()}</div>
+        </div>`;
+      })
       .join('');
 
     const unlockedMap = new Map(s.secretAchievements.map((a) => [a.id, a]));
@@ -401,24 +507,32 @@ export class ProgressionController {
       const a = unlockedMap.get(id);
       if (!a) {
         return `
-        <div class="prog-secret-card locked">
-          <strong>???</strong>
-          <div class="prog-sub">Hidden until discovered in battle.</div>
+        <div class="pass-secret-item is-locked">
+          <div class="pass-wax-seal">???</div>
+          <div class="pass-secret-meta">Hidden until discovered in battle.</div>
         </div>`;
       }
       return `
-      <div class="prog-secret-card unlocked">
-        <strong>${a.name}</strong>
-        <div class="prog-sub">${a.description}</div>
-        <div class="prog-bounty-rew">+${a.spReward} SP · +${a.coinReward} C</div>
+      <div class="pass-secret-item is-unlocked">
+        <div class="pass-wax-seal unlocked">OK</div>
+        <div class="pass-secret-name">${a.name}</div>
+        <div class="pass-secret-meta">${a.description}</div>
+        <div class="pass-secret-rew">+${a.spReward} SP · +${a.coinReward} C</div>
       </div>`;
     }).join('');
 
     this.bodyEl.innerHTML = `
-      <div class="prog-section-title">ARENA PASSPORT (${s.passport.filter((p) => p.stamped).length}/5)</div>
-      <div class="prog-passport-grid">${stampsHtml}</div>
-      <div class="prog-section-title">SECRET ACHIEVEMENTS (${s.secretAchievements.length}/${SECRET_ACHIEVEMENT_IDS.length})</div>
-      <div class="prog-secrets-grid">${secretsHtml}</div>
+      <div class="passport-book">
+        <div class="passport-page">
+          <div class="passport-page-title">ARENA PASSPORT ${stampedCount}/5</div>
+          <div class="pass-arena-grid">${stampsHtml}</div>
+        </div>
+        <div class="passport-spine" aria-hidden="true"></div>
+        <div class="passport-page">
+          <div class="passport-page-title">SECRET ACHIEVEMENTS ${s.secretAchievements.length}/${SECRET_ACHIEVEMENT_IDS.length}</div>
+          <div class="pass-secret-grid">${secretsHtml}</div>
+        </div>
+      </div>
     `;
   }
 

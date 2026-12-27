@@ -89,13 +89,17 @@
           </div>
           <span class="daily-meta-pill winner-pill is-hidden" id="daily-winner-pill"></span>
           <span class="daily-meta-pill daily-status-pill" id="daily-mode-status-pill">CURRENTLY PLAYING FOR DAILY POINTS</span>
-          <div class="daily-meta-row">
-            <button type="button" class="economy-pill" id="menu-economy-bar" title="Open Vault, Bounties &amp; Armory">
-              <span class="eco-chip eco-sp"><strong>3</strong> SP</span>
+          <div class="menu-prog-stack">
+            <button type="button" class="menu-eco-strip" id="menu-economy-bar" title="Open Vault, Bounties &amp; Armory">
               <span class="eco-chip eco-lvl"><strong>LV 1</strong></span>
-              <span class="eco-chip eco-coins"><strong>0</strong> COINS</span>
+              <span class="eco-xp-track wide"><span class="eco-xp-fill" style="width:0%"></span></span>
+              <span class="eco-chip eco-sp"><strong>3</strong> SP</span>
+              <span class="eco-chip eco-coins"><strong>0</strong> Coins</span>
             </button>
-            <span class="drop-pill" data-drop-pill>NEXT DROP · 05:00</span>
+            <button type="button" class="menu-drop-strip" id="menu-drop-bar" title="Active 5-min world drop">
+              <span data-menu-drop-label>Next drop: Double SP</span>
+              <strong data-drop-clock>05:00</strong>
+            </button>
           </div>
         </div>
       </div>
@@ -692,18 +696,18 @@
   <!-- Progression / Vault / Armory / Mastery / Passport Modal -->
   <div id="progression-modal" inert>
     <div class="brawl-card prog-card">
-      <div class="brawl-card-head">
+      <div class="prog-header">
         <div>
-          <div class="brawl-kicker">FREE PROGRESSION · ZERO PAY-TO-WIN</div>
-          <div class="brawl-title">VAULT &amp; PASSPORT</div>
+          <div class="prog-modal-title">VAULT &amp; PASSPORT</div>
+          <div class="prog-modal-sub">Free progression · Zero pay-to-win</div>
         </div>
-        <button type="button" class="brawl-close-btn" id="prog-close-btn">CLOSE</button>
+        <button type="button" class="prog-close-btn" id="prog-close-btn">Close</button>
       </div>
       <div class="prog-tabs" role="tablist">
-        <button type="button" class="brawl-mini-btn active" data-prog-tab="bounties">BOUNTIES</button>
-        <button type="button" class="brawl-mini-btn" data-prog-tab="armory">ARMORY</button>
-        <button type="button" class="brawl-mini-btn" data-prog-tab="mastery">MASTERY</button>
-        <button type="button" class="brawl-mini-btn" data-prog-tab="passport">PASSPORT</button>
+        <button type="button" class="prog-tab-btn active" data-prog-tab="bounties"><span>Bounties</span></button>
+        <button type="button" class="prog-tab-btn" data-prog-tab="armory"><span>Armory</span></button>
+        <button type="button" class="prog-tab-btn" data-prog-tab="mastery"><span>Mastery</span></button>
+        <button type="button" class="prog-tab-btn" data-prog-tab="passport"><span>Passport</span></button>
       </div>
       <div id="prog-modal-body" class="prog-body"></div>
     </div>
