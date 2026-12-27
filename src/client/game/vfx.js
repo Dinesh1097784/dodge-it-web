@@ -1259,34 +1259,31 @@ export function createStylizedVfx(THREE, scene) {
     }
 
     if (style === 'shockwave_whip') {
-      // Option C — Dual Cross-Slash Ribbon Whip (strictly forward along +Z, zero backward loops!)
-      const whipR = Math.max(4.8, radius);
+      // Option C — Dual Cross-Slash Ribbon Whip (NormalBlending saturated crimson/coral/gold, upright diagonal stepped voxel crescents along +Z)
+      const whipR = Math.max(5.0, radius);
       const grp = new THREE.Group();
       grp.position.set(x, 0.0, z);
       grp.rotation.y = aimYaw;
 
-      const crossZ = whipR * 0.54;
-      const tipZ = whipR * 0.88;
-      const crossY = 1.06;
+      const crossZ = Math.max(2.55, whipR * 0.44);
+      const tipZ = Math.max(4.7, whipR * 0.78);
+      const crossY = 1.25;
 
-      const matCrimson = new THREE.MeshBasicMaterial({ color: 0xF43F5E, transparent: true, opacity: 0.96, blending: THREE.AdditiveBlending, depthWrite: false });
-      const matCoral = new THREE.MeshBasicMaterial({ color: 0xFB7185, transparent: true, opacity: 0.96, blending: THREE.AdditiveBlending, depthWrite: false });
-      const matGold = new THREE.MeshBasicMaterial({ color: 0xFDE047, transparent: true, opacity: 0.96, blending: THREE.AdditiveBlending, depthWrite: false });
-      const matWhite = new THREE.MeshBasicMaterial({ color: 0xFFFBEB, transparent: true, opacity: 0.98, blending: THREE.AdditiveBlending, depthWrite: false });
-      const bladeOuterMat = new THREE.MeshBasicMaterial({ color: 0xFB7185, transparent: true, opacity: 0.86, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false });
-      const bladeMidMat = new THREE.MeshBasicMaterial({ color: 0xFDE047, transparent: true, opacity: 0.90, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false });
-      const bladeEdgeMat = new THREE.MeshBasicMaterial({ color: 0xFFFBEB, transparent: true, opacity: 0.98, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false });
+      // NormalBlending materials keep crimson/coral/gold rich and saturated (no additive whiteout blob!)
+      const matCrimson = new THREE.MeshBasicMaterial({ color: 0xE11D48, transparent: true, opacity: 1.0, toneMapped: false });
+      const matCoral = new THREE.MeshBasicMaterial({ color: 0xFB7185, transparent: true, opacity: 1.0, toneMapped: false });
+      const matGold = new THREE.MeshBasicMaterial({ color: 0xFBBF24, transparent: true, opacity: 1.0, toneMapped: false });
+      const matWhite = new THREE.MeshBasicMaterial({ color: 0xFFFBEB, transparent: true, opacity: 1.0, toneMapped: false });
 
-      // Two synchronized crossing voxel ribbon lashes anchored at left & right hands
-      const segsPerLash = 18;
+      // 1) Two crisp crossing voxel cord lashes anchored at left & right hands
+      const segsPerLash = 16;
       const lashes = [];
       [-1, 1].forEach((side) => {
-        // Curve bows outward from hand, converges through the center X-intersection, then fans into opposite diagonal crest
         const curve = new THREE.CubicBezierCurve3(
-          new THREE.Vector3(side * 0.46, 0.92, 0.32),
-          new THREE.Vector3(side * 1.15, side < 0 ? 0.56 : 1.38, crossZ * 0.52),
-          new THREE.Vector3(-side * 0.16, crossY, crossZ * 1.06),
-          new THREE.Vector3(-side * whipR * 0.42, side < 0 ? 2.08 : 0.36, tipZ)
+          new THREE.Vector3(side * 0.45, 1.0, 0.45),
+          new THREE.Vector3(side * 1.12, side < 0 ? 0.68 : 1.42, crossZ * 0.56),
+          new THREE.Vector3(-side * 0.08, crossY, crossZ),
+          new THREE.Vector3(-side * 1.85, side < 0 ? 2.25 : 0.42, tipZ * 0.92)
         );
         const segItems = [];
         for (let i = 0; i < segsPerLash; i++) {
@@ -1296,10 +1293,10 @@ export function createStylizedVfx(THREE, scene) {
           const segGrp = new THREE.Group();
           segGrp.position.copy(pos);
           segGrp.lookAt(pos.clone().add(tan));
-          const colMat = u < 0.32 ? matCrimson : u < 0.65 ? matCoral : u < 0.85 ? matGold : matWhite;
-          const sz = 0.16 + Math.sin(u * Math.PI) * 0.14;
-          const outer = new THREE.Mesh(new THREE.BoxGeometry(sz * 1.15, sz * 0.82, 0.46), colMat);
-          const core = new THREE.Mesh(new THREE.BoxGeometry(sz * 0.52, sz * 0.38, 0.52), matWhite);
+          const colMat = u < 0.34 ? matCrimson : u < 0.68 ? matCoral : matGold;
+          const sz = 0.14 + Math.sin(u * Math.PI) * 0.10;
+          const outer = new THREE.Mesh(new THREE.BoxGeometry(sz * 1.15, sz * 0.85, 0.36), colMat);
+          const core = new THREE.Mesh(new THREE.BoxGeometry(sz * 0.40, sz * 0.30, 0.40), matWhite);
           segGrp.add(outer, core);
           grp.add(segGrp);
           segItems.push({ grp: segGrp, u, basePos: pos.clone() });
@@ -1307,52 +1304,68 @@ export function createStylizedVfx(THREE, scene) {
         lashes.push(segItems);
       });
 
-      // Helper: build a forward-facing curved crescent blade strictly centered on +Z
-      const buildForwardCrescent = (innerR, outerR, spanRad, tiltZ, yOff, zOff) => {
+      // 2) Two true 3D upright/diagonal stepped voxel crescent blades (NO flat horizontal RingGeometry!)
+      const buildSteppedVoxelCrescent = (tiltZ, arcRadius) => {
         const cg = new THREE.Group();
-        cg.position.set(0, yOff, zOff);
+        cg.position.set(0, crossY + 0.10, crossZ + 0.45);
         cg.rotation.z = tiltZ;
-        // Build vertical-to-horizontal curved ribbon strictly around +Z (facing away from player!)
-        const makeArc = (r0, r1, mat, zShift) => {
-          const g = new THREE.RingGeometry(r0, r1, 22, 1, -spanRad * 0.5, spanRad);
-          // Rotate so arc center (+X) maps directly to +Z (forward)!
-          g.rotateX(-Math.PI / 2);
-          g.rotateY(-Math.PI / 2);
-          const m = new THREE.Mesh(g, mat);
-          m.position.z = zShift;
-          return m;
-        };
-        cg.add(
-          makeArc(innerR, outerR, bladeOuterMat, -0.06),
-          makeArc(innerR + (outerR - innerR) * 0.38, outerR * 1.01, bladeMidMat, 0.0),
-          makeArc(outerR * 0.82, outerR * 1.04, bladeEdgeMat, 0.06)
-        );
+        const count = 18;
+        const span = Math.PI * 0.70; // ~126° wide crescent
+        for (let i = 0; i < count; i++) {
+          const u = i / (count - 1);
+          const a = -span * 0.5 + u * span;
+          const taper = Math.max(0.28, Math.sin(u * Math.PI));
+          // Crescent lies in local X-Z curving forward (+Z) and tilted diagonally in 3D via rotation.z
+          const bx = Math.sin(a) * arcRadius;
+          const bz = (Math.cos(a) - 0.55) * arcRadius * 0.92;
+          const seg = new THREE.Group();
+          seg.position.set(bx, 0, bz);
+          seg.rotation.y = a;
+
+          // Stepped chunky crimson outer block
+          const outerBlock = new THREE.Mesh(
+            new THREE.BoxGeometry(0.42 * taper, 0.22 * taper, 0.52 * taper),
+            matCrimson
+          );
+          outerBlock.position.z = -0.14 * taper;
+          // Coral mid step
+          const midBlock = new THREE.Mesh(
+            new THREE.BoxGeometry(0.36 * taper, 0.18 * taper, 0.36 * taper),
+            matCoral
+          );
+          midBlock.position.z = 0.06 * taper;
+          // Warm gold inner step
+          const goldBlock = new THREE.Mesh(
+            new THREE.BoxGeometry(0.30 * taper, 0.14 * taper, 0.24 * taper),
+            matGold
+          );
+          goldBlock.position.z = 0.22 * taper;
+          // Thin hot-white leading front edge
+          const edgeBlock = new THREE.Mesh(
+            new THREE.BoxGeometry(0.26 * taper, 0.10 * taper, 0.12 * taper),
+            matWhite
+          );
+          edgeBlock.position.z = 0.34 * taper;
+
+          seg.add(outerBlock, midBlock, goldBlock, edgeBlock);
+          cg.add(seg);
+        }
         return cg;
       };
 
-      // Crossed X crescent shockwave blades pushing forward (+Z)
-      const cBladeA = buildForwardCrescent(whipR * 0.24, whipR * 0.58, Math.PI * 0.78, 0.62, crossY + 0.08, crossZ * 0.68);
-      const cBladeB = buildForwardCrescent(whipR * 0.24, whipR * 0.58, Math.PI * 0.78, -0.62, crossY + 0.08, crossZ * 0.68);
+      const cBladeA = buildSteppedVoxelCrescent(0.72, 2.25);  // +41° diagonal slash
+      const cBladeB = buildSteppedVoxelCrescent(-0.72, 2.25); // -41° diagonal slash
       grp.add(cBladeA, cBladeB);
 
-      // Hot-white X-intersection flare
-      const flareGrp = new THREE.Group();
-      flareGrp.position.set(0, crossY, crossZ * 1.02);
-      const flA = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.14, 0.16), matWhite);
-      flA.rotation.z = 0.72;
-      const flB = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.14, 0.16), matWhite);
-      flB.rotation.z = -0.72;
-      flareGrp.add(flA, flB);
-      grp.add(flareGrp);
-
-      // Fluttering crimson, coral & gold pixel embers streaming forward along the X-slash
+      // 3) Fluttering crimson, coral & gold pixel cube embers streaming forward along +Z
       const embers = [];
       for (let ei = 0; ei < 22; ei++) {
         const emMat = ei % 3 === 0 ? matGold : ei % 2 === 0 ? matCoral : matCrimson;
-        const em = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.14, 0.14), emMat);
-        const startZ = 0.6 + Math.random() * (tipZ - 0.5);
-        const startX = (Math.random() - 0.5) * 2.8;
-        const startY = 0.35 + Math.random() * 1.65;
+        const emSize = 0.11 + (ei % 3) * 0.04;
+        const em = new THREE.Mesh(new THREE.BoxGeometry(emSize, emSize, emSize), emMat);
+        const startZ = 1.6 + Math.random() * 2.8;
+        const startX = (Math.random() - 0.5) * 3.2;
+        const startY = 0.35 + Math.random() * 1.95;
         em.position.set(startX, startY, startZ);
         grp.add(em);
         embers.push({
@@ -1360,50 +1373,45 @@ export function createStylizedVfx(THREE, scene) {
           x: startX,
           y: startY,
           z: startZ,
-          vx: (Math.random() - 0.5) * 3.8,
-          vy: (Math.random() - 0.2) * 2.6,
-          vz: 2.8 + Math.random() * 4.5
+          vx: (Math.random() - 0.5) * 3.6,
+          vy: (Math.random() - 0.25) * 2.4,
+          vz: 3.4 + Math.random() * 4.4
         });
       }
 
-      spawnSparks(x + dirX * crossZ, 1.0, z + dirZ * crossZ, 0xFEF08A, 18, 9.5, 11.5, { themed: false });
-      spawnSparks(x + dirX * tipZ * 0.85, 0.9, z + dirZ * tipZ * 0.85, 0xFB7185, 16, 8.5, 10.5, { themed: false });
-      spawnDustPlume(x + dirX * crossZ * 0.8, z + dirZ * crossZ * 0.8, 2.0, 0xCBD5E1, false, { themed: false });
+      // Forward-only crisp gold/crimson sparks right at the slash front (zero dust blob on the runner!)
+      spawnSparks(x + dirX * (crossZ + 0.9), 1.15, z + dirZ * (crossZ + 0.9), 0xFBBF24, 14, 7.5, 9.5, { themed: false });
+      spawnSparks(x + dirX * (crossZ + 1.4), 1.0, z + dirZ * (crossZ + 1.4), 0xE11D48, 14, 7.0, 9.0, { themed: false });
 
       let lastP = 0;
-      pushSpecialFx(grp, 0.44, (p) => {
-        const sDt = Math.max(0, (p - lastP) * 0.44);
+      pushSpecialFx(grp, 0.46, (p) => {
+        const sDt = Math.max(0, (p - lastP) * 0.46);
         lastP = p;
-        // Rapid whip extend along both lashes from hand (u=0) to crossing tip (u=1)
-        const extend = Math.min(1, p * 3.4);
-        const fade = Math.max(0, 1 - Math.max(0, p - 0.28) / 0.72);
+        const extend = Math.min(1, p * 3.8);
+        const fade = Math.max(0, 1 - Math.max(0, p - 0.38) / 0.62);
+
+        // Extend both crossing voxel cords cleanly from hands through the X
         lashes.forEach((segItems) => {
           segItems.forEach((item) => {
-            const visibleAmt = Math.max(0, Math.min(1, (extend - item.u * 0.72) / 0.28));
-            item.grp.visible = visibleAmt > 0.01;
-            item.grp.scale.setScalar(Math.max(0.05, visibleAmt * (0.75 + 0.4 * fade)));
-            item.grp.position.z = item.basePos.z + p * 0.65 * item.u;
+            const vis = Math.max(0, Math.min(1, (extend - item.u * 0.62) / 0.25));
+            item.grp.visible = vis > 0.01;
+            item.grp.scale.setScalar(Math.max(0.05, vis));
+            item.grp.position.z = item.basePos.z + p * 0.55 * item.u;
           });
         });
 
-        // Crossed crescent blades surge forward along +Z
-        const bladeGrow = Math.min(1, Math.max(0, (p - 0.08) / 0.28));
-        const bSc = 0.55 + p * 0.92;
-        cBladeA.visible = cBladeB.visible = bladeGrow > 0.01;
-        cBladeA.scale.setScalar(bSc);
-        cBladeB.scale.setScalar(bSc);
-        cBladeA.position.z = crossZ * 0.68 + p * whipR * 0.42;
-        cBladeB.position.z = crossZ * 0.68 + p * whipR * 0.42;
+        // Both upright diagonal stepped voxel crescent blades surge forward from z=2.4 -> 5.2
+        const surgeZ = 2.4 + p * 2.8;
+        const bScale = 0.72 + p * 0.42;
+        cBladeA.position.z = surgeZ;
+        cBladeB.position.z = surgeZ;
+        cBladeA.scale.setScalar(bScale);
+        cBladeB.scale.setScalar(bScale);
 
-        // X-intersection flare flash
-        const flSc = p < 0.22 ? 0.3 + (p / 0.22) * 1.45 : Math.max(0.05, 1.75 * (1 - (p - 0.22) / 0.55));
-        flareGrp.scale.setScalar(flSc);
-        flareGrp.position.z = crossZ * 1.02 + p * 0.85;
-
-        // Drift fluttering pixel embers forward
+        // Stream fluttering pixel embers forward
         embers.forEach((em) => {
           em.x += em.vx * sDt;
-          em.y = Math.max(0.12, em.y + em.vy * sDt);
+          em.y = Math.max(0.14, em.y + em.vy * sDt);
           em.z += em.vz * sDt;
           em.mesh.position.set(em.x, em.y, em.z);
           em.mesh.rotation.x += 0.24;
@@ -1411,16 +1419,13 @@ export function createStylizedVfx(THREE, scene) {
           em.mesh.scale.setScalar(Math.max(0.05, fade));
         });
 
-        matCrimson.opacity = 0.96 * fade;
-        matCoral.opacity = 0.96 * fade;
-        matGold.opacity = 0.96 * fade;
-        matWhite.opacity = 0.98 * fade;
-        bladeOuterMat.opacity = 0.86 * Math.max(0, 1 - p * 1.15);
-        bladeMidMat.opacity = 0.90 * Math.max(0, 1 - p * 1.15);
-        bladeEdgeMat.opacity = 0.98 * Math.max(0, 1 - p * 1.1);
+        matCrimson.opacity = fade;
+        matCoral.opacity = fade;
+        matGold.opacity = fade;
+        matWhite.opacity = fade;
       });
 
-      // Split-core glowing projectile halves at the X intersection
+      // Split-core glowing projectile halves at cleared enemy projectiles
       if (Array.isArray(opts.slicedProjectiles)) {
         opts.slicedProjectiles.forEach((sp) => {
           const sGrp = new THREE.Group();

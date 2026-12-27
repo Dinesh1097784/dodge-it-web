@@ -11697,6 +11697,12 @@ export function bootGame(hooks = {}) {
         if (brawlSession && brawlSession.grappleState) {
           rr.armR.rotation.x = -1.55;
         }
+        if (brawlSession && brawlSession.whipArmTimer > 0) {
+          rr.armL.rotation.x = -1.38;
+          rr.armL.rotation.z = 0.16;
+          rr.armR.rotation.x = -1.38;
+          rr.armR.rotation.z = -0.16;
+        }
         fpWeaponAnchor.visible = Boolean(hasWeapon && fpWeaponMesh && povMode === 'first' && gameState === 'PLAYING');
         if (fpWeaponAnchor.visible) {
           fpWeaponAnchor.position.set(0.46, -0.36 + Math.sin(t * 5) * 0.01, -0.78 + recoil * 0.16);
@@ -12853,6 +12859,7 @@ export function bootGame(hooks = {}) {
           }
         }
         vfx.spawnImpactEffect('shockwave_whip', player.x, player.z, range, 0xFB7185, { dirX: aim.x, dirZ: aim.z, slicedProjectiles });
+        brawlSession.whipArmTimer = 0.28;
         slot.state = 'cooldown'; slot.timer = spec.cdSec; slot.maxSec = spec.cdSec; brawlSession.primedSlot = null;
         spawnFloatPopup(player.x, player.z, slicedProjectiles.length > 0 ? 'SLICED!' : 'WHIP!', 'bump');
         sound.playBump(true);
@@ -13008,6 +13015,7 @@ export function bootGame(hooks = {}) {
       const localAlive = Boolean(lh && lh.alive && !lh.falling);
       syncLocalCrownVisual();
       if (brawlSession.edgeImmunityTimer > 0) brawlSession.edgeImmunityTimer = Math.max(0, brawlSession.edgeImmunityTimer - dt);
+      if (brawlSession.whipArmTimer > 0) brawlSession.whipArmTimer = Math.max(0, brawlSession.whipArmTimer - dt);
       if (brawlSession.overclockTimer > 0) {
         brawlSession.overclockTimer = Math.max(0, brawlSession.overclockTimer - dt);
         const pSpd = Math.hypot(player.vx, player.vz);
