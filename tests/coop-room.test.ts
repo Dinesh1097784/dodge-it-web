@@ -774,4 +774,59 @@ describe('Co-op Multiplayer Rooms (/api/room/*)', () => {
     expect(lobbyRoom.status).toBe('lobby');
     expect(lobbyRoom.lastEnd).toBeNull();
   });
+
+  it('supports random map resolution and host weapon toggles on Custom rooms', async () => {
+    const h = createCoopHarness();
+    h.setUser('host_custom');
+    const createRes = await h.app.request('/api/room/create', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        config: makeConfig({
+          theme: 'random',
+          enabledWeapons: ['rocket_launcher', 'bumper_drone'],
+        }),
+      }),
+    });
+    expect(createRes.status).toBe(200);
+    const { room } = (await createRes.json()) as { room: CoopRoomState };
+    expect(room.config.theme).toBe('random');
+    expect(room.config.enabledWeapons).toEqual(['rocket_launcher', 'bumper_drone']);
+
+    const startRes = await h.app.request(`/api/room/${room.id}/start`, { method: 'POST' });
+    expect(startRes.status).toBe(200);
+    const { room: startedRoom } = (await startRes.json()) as { room: CoopRoomState };
+    expect(startedRoom.config.theme).toBe('random');
+    expect(THEME_KEYS).toContain(startedRoom.activeTheme);
+
+    const lobbyRes = await h.app.request(`/api/room/${room.id}/lobby`, { method: 'POST' });
+    expect(lobbyRes.status).toBe(200);
+    const { room: returnedRoom } = (await lobbyRes.json()) as { room: CoopRoomState };
+    expect(returnedRoom.activeTheme).toBeNull();
+
+    // Allow disabling all weapons cleanly (empty array)
+    const noWeaponsRes = await h.app.request(`/api/room/${room.id}/config`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        config: makeConfig({ theme: 'random', enabledWeapons: [] }),
+      }),
+    });
+    expect(noWeaponsRes.status).toBe(200);
+    const { room: noWeaponsRoom } = (await noWeaponsRes.json()) as { room: CoopRoomState };
+    expect(noWeaponsRoom.config.enabledWeapons).toEqual([]);
+
+    // Reject unknown weapon IDs
+    const badRes = await h.app.request('/api/room/create', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        config: {
+          ...makeConfig(),
+          enabledWeapons: ['not_a_weapon'],
+        },
+      }),
+    });
+    expect(badRes.status).toBe(400);
+  });
 });

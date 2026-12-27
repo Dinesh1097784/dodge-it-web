@@ -1,4 +1,5 @@
 import { randomInt } from 'node:crypto';
+import { BRAWL_WEAPON_IDS } from '@shared/brawlConstants.js';
 import {
   COOP_CODE_ALPHABET,
   COOP_CODE_LENGTH,
@@ -6,8 +7,10 @@ import {
   COOP_PLAYER_COLORS,
   COOP_PUBLIC_ROOM_STALE_MS,
   COOP_ROOM_TTL_SECONDS,
+  THEME_KEYS,
 } from '@shared/constants.js';
 import type {
+  BrawlWeaponId,
   CoopBumpIntent,
   CoopMatchEndSummary,
   CoopPlayerInfo,
@@ -18,6 +21,7 @@ import type {
   PublicRoomSummary,
   RoomStatus,
   RoomVisibility,
+  ThemeKey,
 } from '@shared/types.js';
 import { Hono } from 'hono';
 import type { ServerDeps } from '../lib/deps.js';
@@ -52,8 +56,25 @@ function validateRoomConfig(
   }
   const obj = raw as Record<string, unknown>;
 
-  if (!isValidTheme(obj.theme)) {
+  if (obj.theme !== 'random' && !isValidTheme(obj.theme)) {
     return { ok: false, error: 'Invalid boss/theme' };
+  }
+  let enabledWeapons: BrawlWeaponId[] = [...BRAWL_WEAPON_IDS];
+  if (obj.enabledWeapons !== undefined) {
+    if (!Array.isArray(obj.enabledWeapons)) {
+      return { ok: false, error: 'enabledWeapons must be an array' };
+    }
+    const validSet = new Set<string>(BRAWL_WEAPON_IDS);
+    const deduped: BrawlWeaponId[] = [];
+    for (const w of obj.enabledWeapons) {
+      if (typeof w !== 'string' || !validSet.has(w)) {
+        return { ok: false, error: `Invalid weapon id: ${String(w)}` };
+      }
+      if (!deduped.includes(w as BrawlWeaponId)) {
+        deduped.push(w as BrawlWeaponId);
+      }
+    }
+    enabledWeapons = deduped;
   }
   if (!isValidArenaLevel(obj.arenaLevel)) {
     return { ok: false, error: 'Invalid arenaLevel (expected 1..5)' };
@@ -106,6 +127,7 @@ function validateRoomConfig(
       botLevel: obj.botLevel,
       maxPlayers: obj.maxPlayers,
       visibility: obj.visibility,
+      enabledWeapons,
     },
   };
 }
@@ -198,6 +220,7 @@ function parseRoomState(
     players: parsePlayersHash(playersHash),
     matchSeed:
       matchSeedRaw !== null && Number.isFinite(matchSeedRaw) ? matchSeedRaw : null,
+    activeTheme: hash.activeTheme && isValidTheme(hash.activeTheme) ? hash.activeTheme : null,
     lastEnd,
     createdAtMs: Number(hash.createdAtMs) || 0,
     updatedAtMs: Number(hash.updatedAtMs) || 0,
@@ -695,10 +718,15 @@ export function createRoomRoutes(deps: ServerDeps): Hono {
 
     const nowMs = deps.now();
     const matchSeed = ((nowMs ^ 0x9e3779b9) >>> 0) || 42;
+    const resolvedTheme: ThemeKey =
+      room.config.theme === 'random'
+        ? THEME_KEYS[randomInt(THEME_KEYS.length)]!
+        : room.config.theme;
 
     await deps.redis.hSet(rKey, {
       status: 'playing',
       matchSeed: String(matchSeed),
+      activeTheme: resolvedTheme,
       lastEnd: '',
       updatedAtMs: String(nowMs),
     });
@@ -709,6 +737,7 @@ export function createRoomRoutes(deps: ServerDeps): Hono {
       ...room,
       status: 'playing',
       matchSeed,
+      activeTheme: resolvedTheme,
       lastEnd: null,
       updatedAtMs: nowMs,
     };
@@ -742,6 +771,7 @@ export function createRoomRoutes(deps: ServerDeps): Hono {
     await deps.redis.hSet(rKey, {
       status: 'lobby',
       matchSeed: '',
+      activeTheme: '',
       lastEnd: '',
       updatedAtMs: String(nowMs),
     });
@@ -754,6 +784,7 @@ export function createRoomRoutes(deps: ServerDeps): Hono {
       ...room,
       status: 'lobby',
       matchSeed: null,
+      activeTheme: null,
       lastEnd: null,
       updatedAtMs: nowMs,
     };

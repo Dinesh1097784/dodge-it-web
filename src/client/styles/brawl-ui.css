@@ -319,6 +319,18 @@ body.skills-screen-active #live-board {
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 8px;
 }
+.party-slots.cols-1 {
+  grid-template-columns: minmax(0, 240px);
+}
+.party-slots.cols-2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.party-slots.cols-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.party-slots.cols-4 {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
 .party-slot {
   border-radius: 0;
   padding: 10px 10px 9px;
@@ -340,6 +352,51 @@ body.skills-screen-active #live-board {
   font-size: 10px;
   font-family: 'IBM Plex Mono', monospace;
   font-weight: 700;
+}
+.party-slot.empty.invite-slot {
+  width: 100%;
+  cursor: pointer;
+  transition: border-color 0.14s ease, background 0.14s ease, transform 0.1s ease, color 0.14s ease;
+}
+.party-slot.empty.invite-slot:hover {
+  border-style: solid;
+  border-color: var(--rc-score-bg);
+  color: var(--rc-ink);
+  transform: translateY(-1px);
+}
+.party-slot.empty.invite-slot:hover .party-slot-plus,
+.party-slot.empty.invite-slot:hover .party-slot-open {
+  color: var(--rc-ink);
+}
+.coop-weapon-actions {
+  display: flex;
+  gap: 5px;
+}
+.coop-weapon-mini {
+  padding: 2px 7px !important;
+  font-size: 9.5px !important;
+}
+.coop-weapons-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 5px;
+}
+.coop-weapon-btn {
+  text-align: center;
+  padding: 6px 6px !important;
+  font-size: 10.5px !important;
+  border-radius: 3px !important;
+  opacity: 0.45;
+  text-decoration: line-through;
+}
+.coop-weapon-btn.active {
+  opacity: 1;
+  text-decoration: none;
+}
+@media (max-width: 560px) {
+  .coop-weapons-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 .party-slot-plus {
   font-family: 'Bricolage Grotesque', sans-serif;

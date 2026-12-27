@@ -1,3 +1,4 @@
+import { BRAWL_WEAPON_IDS } from '@shared/brawlConstants';
 import {
   ARENA_LEVEL_KEYS,
   ARENA_LEVEL_SPECS,
@@ -13,11 +14,13 @@ import {
 import type {
   ArenaLevel,
   BotLevel,
+  BrawlWeaponId,
   CoopPlayerInfo,
   CoopPlayerResult,
   CoopRealtimeMessage,
   CoopRoomConfig,
   CoopRoomState,
+  CoopThemeChoice,
   PublicRoomSummary,
   RoomVisibility,
   ThemeKey,
@@ -43,6 +46,7 @@ export interface CoopControllerCallbacks {
   onRemoteSmash: (payload: Extract<CoopRealtimeMessage, { type: 'smash' }>) => void;
   onSnapshot: (snapshot: Extract<CoopRealtimeMessage, { type: 'snapshot' }>) => void;
   onRemoteMatchEnd: (payload: Extract<CoopRealtimeMessage, { type: 'match_end' }>) => void;
+  onBrawlRelay?: (from: string, kind: string, payload: unknown) => void;
   onPlayersChanged: (players: CoopPlayerInfo[]) => void;
   onExitMatchToMenu: (notice?: string) => void;
   onExitMatchToLobby: (room: CoopRoomState) => void;
@@ -82,6 +86,7 @@ export class CoopController {
     botLevel: 'medium',
     maxPlayers: 4,
     visibility: 'public',
+    enabledWeapons: [...BRAWL_WEAPON_IDS],
   };
 
   constructor(callbacks: CoopControllerCallbacks) {
@@ -335,6 +340,19 @@ export class CoopController {
     this.modalEl?.querySelectorAll<HTMLButtonElement>('[data-coop-theme]').forEach((btn) => {
       btn.classList.toggle('active', btn.dataset.coopTheme === cfg.theme);
     });
+    const enabledList = Array.isArray(cfg.enabledWeapons) ? cfg.enabledWeapons : BRAWL_WEAPON_IDS;
+    const enabledSet = new Set<string>(enabledList);
+    this.modalEl?.querySelectorAll<HTMLButtonElement>('[data-coop-weapon]').forEach((btn) => {
+      const wid = btn.dataset.coopWeapon || '';
+      btn.classList.toggle('active', enabledSet.has(wid));
+    });
+    const weaponsLabel = document.getElementById('coop-weapons-label');
+    if (weaponsLabel) {
+      weaponsLabel.textContent =
+        enabledList.length === 0
+          ? 'WEAPONS & GADGETS (OFF)'
+          : `WEAPONS & GADGETS (${enabledList.length} / ${BRAWL_WEAPON_IDS.length})`;
+    }
     this.modalEl?.querySelectorAll<HTMLButtonElement>('[data-coop-arena]').forEach((btn) => {
       const lvl = Number(btn.dataset.coopArena) as ArenaLevel;
       btn.classList.toggle('active', lvl === cfg.arenaLevel);
@@ -393,14 +411,19 @@ export class CoopController {
     if (!room) return;
     const isHost = Boolean(this.username && room.host === this.username);
     const cfg = room.config;
-    const themeLabel = DAILY_THEMES[cfg.theme]?.name ?? cfg.theme;
+    const themeLabel =
+      cfg.theme === 'random'
+        ? 'RANDOM'
+        : (DAILY_THEMES[cfg.theme]?.name ?? cfg.theme).toUpperCase();
     const tierLabel = TIERS[cfg.tier]?.label ?? cfg.tier;
     const botLabel = BOT_LEVELS[cfg.botLevel]?.label ?? cfg.botLevel;
     const botText = cfg.botsEnabled && cfg.botCount > 0 ? `${cfg.botCount} ${botLabel} Bots` : 'No Bots';
+    const wCount = Array.isArray(cfg.enabledWeapons) ? cfg.enabledWeapons.length : BRAWL_WEAPON_IDS.length;
+    const wText = wCount === 0 ? 'NO WEAPONS' : `WEAPONS ${wCount}/${BRAWL_WEAPON_IDS.length}`;
 
     const metaEl = document.getElementById('coop-lobby-meta');
     if (metaEl) {
-      metaEl.textContent = `${cfg.visibility.toUpperCase()} · ${themeLabel.toUpperCase()} · LV ${cfg.arenaLevel} (${ARENA_LEVEL_SPECS[cfg.arenaLevel].scoreMult.toFixed(1)}x) · ${tierLabel.toUpperCase()} · ${botText}`;
+      metaEl.textContent = `${cfg.visibility.toUpperCase()} · ${themeLabel} · LV ${cfg.arenaLevel} (${ARENA_LEVEL_SPECS[cfg.arenaLevel].scoreMult.toFixed(1)}x) · ${tierLabel.toUpperCase()} · ${botText} · ${wText}`;
     }
 
     const shareBox = document.getElementById('coop-private-share');
@@ -505,7 +528,7 @@ export class CoopController {
 
       const title = document.createElement('div');
       title.className = 'coop-public-title';
-      const themeName = DAILY_THEMES[rm.theme]?.name ?? rm.theme;
+      const themeName = rm.theme === 'random' ? 'Random' : (DAILY_THEMES[rm.theme]?.name ?? rm.theme);
       title.textContent = `${rm.host} · ${themeName} Lv ${rm.arenaLevel}`;
 
       const sub = document.createElement('div');
@@ -781,6 +804,11 @@ export class CoopController {
           this.callbacks.onRemoteInput(msg.from, msg);
         }
         break;
+      case 'brawl_relay':
+        if (this.inMatch && msg.from !== this.username) {
+          this.callbacks.onBrawlRelay?.(msg.from, msg.kind, msg.payload);
+        }
+        break;
       case 'smash':
         if (this.inMatch && msg.attacker !== this.username) {
           this.callbacks.onRemoteSmash(msg);
@@ -811,9 +839,11 @@ export class CoopController {
 
     const kickerEl = document.getElementById('coop-end-kicker');
     if (kickerEl && room) {
-      const themeName = DAILY_THEMES[room.config.theme]?.name ?? room.config.theme;
+      const resolvedTheme: ThemeKey =
+        room.activeTheme ?? (room.config.theme === 'random' ? 'slate' : room.config.theme);
+      const themeName = DAILY_THEMES[resolvedTheme]?.name ?? resolvedTheme;
       const tierName = TIERS[room.config.tier]?.label ?? room.config.tier;
-      kickerEl.textContent = `DODGE IT · CO-OP · ${themeName.toUpperCase()} · ${tierName.toUpperCase()} LV ${room.config.arenaLevel}`;
+      kickerEl.textContent = `DODGE IT · CUSTOM · ${themeName.toUpperCase()} · ${tierName.toUpperCase()} LV ${room.config.arenaLevel}`;
     }
 
     const myResult = this.username
@@ -946,7 +976,12 @@ export class CoopController {
 
     document.getElementById('coop-btn-edit-settings')?.addEventListener('click', () => {
       if (!this.activeRoom || this.activeRoom.host !== this.username) return;
-      this.draftConfig = { ...this.activeRoom.config };
+      this.draftConfig = {
+        ...this.activeRoom.config,
+        enabledWeapons: Array.isArray(this.activeRoom.config.enabledWeapons)
+          ? [...this.activeRoom.config.enabledWeapons]
+          : [...BRAWL_WEAPON_IDS],
+      };
       this.editingLobbyConfig = true;
       this.showNotice('');
       this.setView('create');
@@ -959,12 +994,37 @@ export class CoopController {
 
     this.modalEl?.querySelectorAll<HTMLButtonElement>('[data-coop-theme]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        const theme = btn.dataset.coopTheme as ThemeKey;
-        if ((THEME_KEYS as readonly string[]).includes(theme)) {
+        const theme = btn.dataset.coopTheme as CoopThemeChoice;
+        if (theme === 'random' || (THEME_KEYS as readonly string[]).includes(theme)) {
           this.draftConfig.theme = theme;
           this.renderDraftControls();
         }
       });
+    });
+
+    this.modalEl?.querySelectorAll<HTMLButtonElement>('[data-coop-weapon]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const wid = btn.dataset.coopWeapon as BrawlWeaponId;
+        if (!BRAWL_WEAPON_IDS.includes(wid)) return;
+        const cur = Array.isArray(this.draftConfig.enabledWeapons)
+          ? [...this.draftConfig.enabledWeapons]
+          : [...BRAWL_WEAPON_IDS];
+        const idx = cur.indexOf(wid);
+        if (idx >= 0) cur.splice(idx, 1);
+        else cur.push(wid);
+        this.draftConfig.enabledWeapons = cur;
+        this.renderDraftControls();
+      });
+    });
+
+    document.getElementById('coop-weapons-all-on')?.addEventListener('click', () => {
+      this.draftConfig.enabledWeapons = [...BRAWL_WEAPON_IDS];
+      this.renderDraftControls();
+    });
+
+    document.getElementById('coop-weapons-all-off')?.addEventListener('click', () => {
+      this.draftConfig.enabledWeapons = [];
+      this.renderDraftControls();
     });
 
     document.getElementById('coop-btn-randomize')?.addEventListener('click', () => {

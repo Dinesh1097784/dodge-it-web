@@ -310,11 +310,32 @@
               <button type="button" class="coop-pill coop-randomize-btn" id="coop-btn-randomize">RANDOMIZE</button>
             </div>
             <div class="coop-pill-row">
-              <button class="coop-pill active" data-coop-theme="slate">Slate</button>
-              <button class="coop-pill" data-coop-theme="forest">Forest</button>
-              <button class="coop-pill" data-coop-theme="sunset">Sunset</button>
-              <button class="coop-pill" data-coop-theme="office">Office</button>
-              <button class="coop-pill" data-coop-theme="city">City</button>
+              <button type="button" class="coop-pill active" data-coop-theme="slate">Slate</button>
+              <button type="button" class="coop-pill" data-coop-theme="forest">Forest</button>
+              <button type="button" class="coop-pill" data-coop-theme="sunset">Sunset</button>
+              <button type="button" class="coop-pill" data-coop-theme="office">Office</button>
+              <button type="button" class="coop-pill" data-coop-theme="city">City</button>
+              <button type="button" class="coop-pill" data-coop-theme="random">Random</button>
+            </div>
+          </div>
+
+          <div class="coop-field">
+            <div class="coop-field-head">
+              <div class="coop-field-label" id="coop-weapons-label">WEAPONS &amp; GADGETS (8 / 8)</div>
+              <div class="coop-weapon-actions">
+                <button type="button" class="coop-pill coop-weapon-mini" id="coop-weapons-all-on">ALL ON</button>
+                <button type="button" class="coop-pill coop-weapon-mini" id="coop-weapons-all-off">ALL OFF</button>
+              </div>
+            </div>
+            <div class="coop-weapons-grid" id="coop-weapons-grid">
+              <button type="button" class="coop-pill coop-weapon-btn active" data-coop-weapon="rocket_launcher">Rocket</button>
+              <button type="button" class="coop-pill coop-weapon-btn active" data-coop-weapon="knockback_pistol">Pistol</button>
+              <button type="button" class="coop-pill coop-weapon-btn active" data-coop-weapon="tile_breaker">Tile Pit</button>
+              <button type="button" class="coop-pill coop-weapon-btn active" data-coop-weapon="bumper_drone">Drone</button>
+              <button type="button" class="coop-pill coop-weapon-btn active" data-coop-weapon="lasso_swap">Lasso</button>
+              <button type="button" class="coop-pill coop-weapon-btn active" data-coop-weapon="gravity_well">Gravity</button>
+              <button type="button" class="coop-pill coop-weapon-btn active" data-coop-weapon="pinball_pad">Bounce Pad</button>
+              <button type="button" class="coop-pill coop-weapon-btn active" data-coop-weapon="frost_skates">Frost Skates</button>
             </div>
           </div>
 
@@ -529,27 +550,20 @@
         <div class="brawl-lobby-main">
           <div class="brawl-section">
             <div class="brawl-section-head">
-              <span class="brawl-section-label">PARTY UP (MAX 4)</span>
+              <span class="brawl-section-label" id="party-section-label">SOLO</span>
               <div class="party-head-right">
-                <span class="party-code-pill" id="party-code-pill">SOLO PARTY</span>
+                <span class="party-code-pill" id="party-code-pill" style="display:none;">SOLO</span>
                 <button type="button" class="brawl-mini-btn" id="party-copy-btn" style="display:none;">COPY INVITE</button>
               </div>
             </div>
-            <div class="party-slots" id="party-slots"></div>
-            <div class="party-controls-row">
+            <div class="party-slots cols-1" id="party-slots"></div>
+            <div class="party-controls-row" id="party-controls-row" style="display:none;">
               <button type="button" class="brawl-mini-btn" id="party-create-btn">CREATE PARTY</button>
               <button type="button" class="brawl-mini-btn" id="party-leave-btn" style="display:none;">LEAVE</button>
               <span style="flex:1;"></span>
               <input type="text" id="party-join-input" class="party-input" maxlength="6" placeholder="CODE" />
               <button type="button" class="brawl-mini-btn" id="party-join-btn">JOIN</button>
             </div>
-          </div>
-
-          <div class="brawl-section">
-            <div class="brawl-section-head">
-              <span class="brawl-section-label">ONLINE PLAYERS</span>
-            </div>
-            <div class="online-list" id="brawl-online-list"></div>
           </div>
 
           <div class="brawl-pov-tip">TIP: Press V in-game to switch camera modes (Top-Down, 3rd Person, 1st Person).</div>

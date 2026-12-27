@@ -1,4 +1,5 @@
 import type {
+  ArenaLevel,
   BotLevel,
   BrawlMatchResultRow,
   BrawlQueueMode,
@@ -61,6 +62,11 @@ export interface BrawlStartMatchOptions {
     equippedSkills: BrawlSkillId[];
   }>;
   localPlayerId: string;
+  enabledWeapons?: BrawlWeaponId[];
+  arenaLevel?: ArenaLevel;
+  tier?: Tier;
+  customBotCount?: number;
+  isCustomRoom?: boolean;
 }
 
 export interface GameEngineHooks {

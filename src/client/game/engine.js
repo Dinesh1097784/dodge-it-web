@@ -7234,18 +7234,20 @@ export function bootGame(hooks = {}) {
       const nowLocalSec = performance.now() / 1000;
       if (hasCoords) {
         sender.netX = packet.px;
+        sender.netY = nextBaseY;
         sender.netZ = packet.pz;
         sender.netVx = nextBaseVx;
         sender.netVz = nextBaseVz;
+        sender.netRecvAt = nowLocalSec;
         sender.hasNetPos = true;
-        if (!sender.netInit || Math.hypot(packet.px - sender.x, packet.pz - sender.z) > 7.5) {
+        if (!sender.netInit || Math.hypot(packet.px - sender.x, packet.pz - sender.z) > 5.5) {
           sender.x = packet.px;
+          sender.y = nextBaseY;
           sender.z = packet.pz;
+          sender.vx = nextBaseVx;
+          sender.vz = nextBaseVz;
           sender.netInit = true;
         }
-        sender.y = nextBaseY;
-        sender.vx = nextBaseVx;
-        sender.vz = nextBaseVz;
         if (typeof packet.rotY === 'number') sender.netRotY = packet.rotY;
       }
 
@@ -7379,23 +7381,34 @@ export function bootGame(hooks = {}) {
 
     function updateRemoteHumanTag(h) {
       if (!h.tagEl) return;
-      if (!h.alive && !h.falling) {
-        h.tagEl.style.opacity = '0';
-        return;
-      }
-      if (h.isLocal && povMode !== 'top') {
-        h.tagEl.style.opacity = '0';
+      const shouldHide = (!h.alive && !h.falling) || (h.isLocal && povMode !== 'top');
+      if (shouldHide) {
+        if (h._lastTagOpacity !== '0') {
+          h.tagEl.style.opacity = '0';
+          h._lastTagOpacity = '0';
+        }
         return;
       }
       const pt = projectWorldToScreen(h.x, 1.65 + h.y, h.z);
       if (!pt) {
-        h.tagEl.style.opacity = '0';
+        if (h._lastTagOpacity !== '0') {
+          h.tagEl.style.opacity = '0';
+          h._lastTagOpacity = '0';
+        }
         return;
       }
-      h.tagEl.style.opacity = '1';
+      if (h._lastTagOpacity !== '1') {
+        h.tagEl.style.opacity = '1';
+        h._lastTagOpacity = '1';
+      }
       h.tagEl.style.transform = `translate3d(${pt.x.toFixed(1)}px, ${pt.y.toFixed(1)}px, 0) translate(-50%, -100%)`;
-      const pips = h.tagEl.querySelectorAll('.bot-pip');
-      pips.forEach((p, idx) => p.classList.toggle('lost', idx >= h.shields));
+      if (h._lastTagShields !== h.shields) {
+        h._lastTagShields = h.shields;
+        if (!h._pipEls) h._pipEls = Array.from(h.tagEl.querySelectorAll('.bot-pip'));
+        for (let idx = 0; idx < h._pipEls.length; idx++) {
+          h._pipEls[idx].classList.toggle('lost', idx >= h.shields);
+        }
+      }
     }
 
     function eliminateCoopHuman(h, isRingOut) {
@@ -7548,30 +7561,34 @@ export function bootGame(hooks = {}) {
 
       h.prevX = h.x;
       h.prevZ = h.z;
-      if (h.stunTimer > 0) {
-        h.vx *= Math.pow(0.14, dt);
-        h.vz *= Math.pow(0.14, dt);
-      } else if ((h.inputMoveX || 0) !== 0 || (h.inputMoveZ || 0) !== 0) {
-        const targetVx = h.inputMoveX * 14.2;
-        const targetVz = h.inputMoveZ * 14.2;
-        h.vx += (targetVx - h.vx) * Math.min(1, dt * 15);
-        h.vz += (targetVz - h.vz) * Math.min(1, dt * 15);
+      const sdt = Math.min(dt, 0.05);
+      if (h.hasNetPos) {
+        const nowSec = performance.now() / 1000;
+        const extrap = Math.min(0.14, Math.max(0, nowSec - (h.netRecvAt || nowSec)));
+        const tx = h.netX + (h.netVx || 0) * extrap;
+        const ty = h.netY || 0;
+        const tz = h.netZ + (h.netVz || 0) * extrap;
+        const blend = 1 - Math.exp(-16 * sdt);
+        h.x += (tx - h.x) * blend;
+        h.y += (ty - h.y) * blend;
+        h.z += (tz - h.z) * blend;
+        h.vx = (h.x - h.prevX) / Math.max(sdt, 1e-4);
+        h.vz = (h.z - h.prevZ) / Math.max(sdt, 1e-4);
       } else {
-        h.vx *= Math.pow(0.005, dt);
-        h.vz *= Math.pow(0.005, dt);
-      }
-      h.x += h.vx * dt;
-      h.z += h.vz * dt;
-
-      if (h.hasNetPos && (h.stunTimer || 0) <= 0) {
-        const netDecay = (h.inputMoveX || h.inputMoveZ) ? 1.0 : Math.pow(0.05, dt);
-        h.netVx = (h.netVx || 0) * netDecay;
-        h.netVz = (h.netVz || 0) * netDecay;
-        h.netX += h.netVx * dt;
-        h.netZ += h.netVz * dt;
-        const spring = 1 - Math.exp(-14 * dt);
-        h.x += (h.netX - h.x) * spring;
-        h.z += (h.netZ - h.z) * spring;
+        if (h.stunTimer > 0) {
+          h.vx *= Math.pow(0.14, sdt);
+          h.vz *= Math.pow(0.14, sdt);
+        } else if ((h.inputMoveX || 0) !== 0 || (h.inputMoveZ || 0) !== 0) {
+          const targetVx = h.inputMoveX * 14.2;
+          const targetVz = h.inputMoveZ * 14.2;
+          h.vx += (targetVx - h.vx) * Math.min(1, sdt * 15);
+          h.vz += (targetVz - h.vz) * Math.min(1, sdt * 15);
+        } else {
+          h.vx *= Math.pow(0.005, sdt);
+          h.vz *= Math.pow(0.005, sdt);
+        }
+        h.x += h.vx * sdt;
+        h.z += h.vz * sdt;
       }
 
       h.grp.visible = true;
@@ -7581,11 +7598,14 @@ export function bootGame(hooks = {}) {
         h.mesh.userData.spd = sp;
         if (h.mesh.userData.r) animRunner(h.mesh.userData.r, elapsed, Math.min(1, sp / 3));
       }
-      if (h.dashTimer > 0) h.mesh.rotation.y += dt * 18;
-      else if (sp > 0.4) h.mesh.rotation.y = Math.atan2(h.vx, h.vz);
-      else if (typeof h.netRotY === 'number') {
+      if (h.dashTimer > 0) h.mesh.rotation.y += sdt * 18;
+      else if (sp > 0.65) {
+        const targetYaw = Math.atan2(h.vx, h.vz);
+        const dRot = Math.atan2(Math.sin(targetYaw - h.mesh.rotation.y), Math.cos(targetYaw - h.mesh.rotation.y));
+        h.mesh.rotation.y += dRot * (1 - Math.exp(-16 * sdt));
+      } else if (typeof h.netRotY === 'number') {
         const dRot = Math.atan2(Math.sin(h.netRotY - h.mesh.rotation.y), Math.cos(h.netRotY - h.mesh.rotation.y));
-        h.mesh.rotation.y += dRot * (1 - Math.exp(-18 * dt));
+        h.mesh.rotation.y += dRot * (1 - Math.exp(-16 * sdt));
       }
       h.rotY = h.mesh.rotation.y;
       h.mesh.visible = h.invulnTimer > 0 ? (Math.floor(elapsed * 22) % 2 === 0) : true;
@@ -7915,13 +7935,39 @@ export function bootGame(hooks = {}) {
         moveZ = Number((wmv.wz / kl).toFixed(2));
       }
       const nowMs = performance.now();
-      if (!force && nowMs - coopSession.lastInputSentMs < 80) return;
+      if (!force && nowMs - coopSession.lastInputSentMs < 45) return;
 
+      const dashFlag = coopSession.pendingDash || player.dashTimer > 0;
+      const bumpPayload = coopSession.pendingBump;
+      const lhCheck = getLocalHuman();
+      const aliveNow = lhCheck ? lhCheck.alive : true;
+      const rotNow = playerMesh.rotation.y || 0;
+      if (
+        !force &&
+        !dashFlag &&
+        !bumpPayload &&
+        moveX === 0 &&
+        moveZ === 0 &&
+        Math.abs(player.x - (coopSession._lastSentPx ?? 9999)) < 0.01 &&
+        Math.abs(player.y - (coopSession._lastSentPy ?? 9999)) < 0.01 &&
+        Math.abs(player.z - (coopSession._lastSentPz ?? 9999)) < 0.01 &&
+        Math.abs(rotNow - (coopSession._lastSentRot ?? 9999)) < 0.025 &&
+        coopSession._lastSentAlive === aliveNow &&
+        coopSession._lastSentShields === player.shields &&
+        nowMs - coopSession.lastInputSentMs < 240
+      ) {
+        return;
+      }
+
+      coopSession._lastSentPx = player.x;
+      coopSession._lastSentPy = player.y;
+      coopSession._lastSentPz = player.z;
+      coopSession._lastSentRot = rotNow;
+      coopSession._lastSentAlive = aliveNow;
+      coopSession._lastSentShields = player.shields;
       coopSession.lastMoveX = moveX;
       coopSession.lastMoveZ = moveZ;
       coopSession.inputSeq++;
-      const dashFlag = coopSession.pendingDash || player.dashTimer > 0;
-      const bumpPayload = coopSession.pendingBump;
       coopSession.pendingDash = false;
       coopSession.pendingBump = null;
       coopSession.lastInputSentMs = nowMs;
@@ -12119,8 +12165,13 @@ export function bootGame(hooks = {}) {
         spawnFloatPopup(px, pz, 'PIT OPEN!', 'hit');
         sound.playRingDrop();
       } else if (wId === 'bumper_drone') {
+        const dxS = player.x + dir.x * 1.2;
+        const dzS = player.z + dir.z * 1.2;
         vfx.spawnMuzzleFlash(mx, my, mz, dir.x, dir.z, 0x22D3EE);
-        spawnBrawlGadget('bumper_drone', player.x + dir.x * 1.2, player.z + dir.z * 1.2, 6.0, 0.72, 0x22D3EE, coopSession.localTeamId);
+        spawnBrawlGadget('bumper_drone', dxS, dzS, 6.0, 0.72, 0x22D3EE, coopSession.localTeamId);
+        if (typeof hooks.onBrawlRelaySend === 'function') {
+          hooks.onBrawlRelaySend('brawl_drone', { x: dxS, z: dzS, dur: 6.0, radius: 0.72, ownerTeam: coopSession.localTeamId });
+        }
         spawnFloatPopup(player.x, player.z, 'DRONE OUT!', 'bump');
         sound.playUpvote();
       } else if (wId === 'gravity_well') {
@@ -12518,10 +12569,14 @@ export function bootGame(hooks = {}) {
     }
 
     function spawnFloorWeaponPickup(activeR, forcedWeaponId = null, forcedPos = null) {
-      if (!brawlSession || (!forcedWeaponId && brawlSession.pickups.length >= 4)) return;
+      if (!brawlSession || (!forcedWeaponId && brawlSession.pickups.length >= 3)) return;
+      const pool = Array.isArray(brawlSession.enabledWeapons)
+        ? BRAWL_WEAPON_POOL.filter((w) => brawlSession.enabledWeapons.includes(w.id))
+        : BRAWL_WEAPON_POOL;
+      if (!forcedWeaponId && pool.length === 0) return;
       const wSpec = forcedWeaponId
         ? (BRAWL_WEAPON_POOL.find((w) => w.id === forcedWeaponId) || BRAWL_WEAPON_POOL[0])
-        : BRAWL_WEAPON_POOL[Math.floor(rng() * BRAWL_WEAPON_POOL.length)];
+        : pool[Math.floor(rng() * pool.length)];
       let x = 0, z = 0;
       if (forcedPos) {
         x = forcedPos.x;
@@ -12575,7 +12630,7 @@ export function bootGame(hooks = {}) {
       // Weapon pickup spawner
       brawlSession.nextPickupAt -= dt;
       if (brawlSession.nextPickupAt <= 0) {
-        brawlSession.nextPickupAt = 7.0;
+        brawlSession.nextPickupAt = 9.2;
         spawnFloorWeaponPickup(activeR);
       }
 
@@ -13175,16 +13230,30 @@ export function bootGame(hooks = {}) {
           if (g.mesh.userData.core) {
             g.mesh.userData.core.rotation.y += dt * 4.5;
           }
-          let tgt = null, bestD = Infinity;
-          bots.forEach((b) => {
-            if (!b.alive || b.falling || !isEnemyContender(b.teamId)) return;
-            const d = Math.hypot(b.x - g.x, b.z - g.z);
-            if (d < bestD) { bestD = d; tgt = { ent: b, isBot: true }; }
-          });
+          const isRemoteDrone = Boolean(g.isRemote);
+          let tgt = null, bestScoreD = Infinity, bestD = Infinity;
+          // Strongly prefer enemy real players (0.45x distance weight) so drones don't only chase bots!
           coopSession.humans.forEach((h) => {
-            if (h.isLocal || !h.alive || h.falling || !isEnemyContender(h.teamId)) return;
+            if (!h.alive || h.falling) return;
+            if (!isRemoteDrone) {
+              if (h.isLocal || !isEnemyContender(h.teamId)) return;
+            } else {
+              if (h.username === g.ownerUsername) return;
+              if ((coopSession.teamSize || 1) > 1 && h.teamId === g.ownerTeam) return;
+            }
             const d = Math.hypot(h.x - g.x, h.z - g.z);
-            if (d < bestD) { bestD = d; tgt = { ent: h, isBot: false }; }
+            const scoreD = d * 0.45;
+            if (scoreD < bestScoreD) { bestScoreD = scoreD; bestD = d; tgt = { ent: h, isBot: false }; }
+          });
+          bots.forEach((b) => {
+            if (!b.alive || b.falling) return;
+            if (!isRemoteDrone) {
+              if (!isEnemyContender(b.teamId)) return;
+            } else if ((coopSession.teamSize || 1) > 1 && b.teamId === g.ownerTeam) {
+              return;
+            }
+            const d = Math.hypot(b.x - g.x, b.z - g.z);
+            if (d < bestScoreD) { bestScoreD = d; bestD = d; tgt = { ent: b, isBot: true }; }
           });
           if (tgt && bestD > 0.1) {
             const nx = (tgt.ent.x - g.x) / bestD;
@@ -13236,8 +13305,10 @@ export function bootGame(hooks = {}) {
                 }
               }
               vfx.spawnImpactEffect('bumper_drone', g.x, g.z, 2.0, 0x22D3EE);
-              knockbackEnemyTarget(tgt.ent, tgt.isBot, pushX, pushZ, 23.0, 0.48, 'DRONE RAM!');
-              sound.playBump(true);
+              if (!isRemoteDrone) {
+                knockbackEnemyTarget(tgt.ent, tgt.isBot, pushX, pushZ, 23.0, 0.48, 'DRONE RAM!');
+                sound.playBump(true);
+              }
             }
           } else {
             g.mesh.position.y = 0.88 + Math.sin(elapsed * 7) * 0.12;
@@ -13577,7 +13648,7 @@ export function bootGame(hooks = {}) {
       }
     }
 
-    function startBrawlMatch({ matchId, mode, botLevel, theme, matchSeed, host, players, localPlayerId }) {
+    function startBrawlMatch({ matchId, mode, botLevel, theme, matchSeed, host, players, localPlayerId, enabledWeapons = null, arenaLevel = 1, tier = 'medium', customBotCount = null, isCustomRoom = false }) {
       disposeBrawlVisuals();
       const modeSpec = BRAWL_MODE_SPECS[mode] || BRAWL_MODE_SPECS.solos;
       const humanPlayers = Array.isArray(players) && players.length > 0
@@ -13586,13 +13657,15 @@ export function bootGame(hooks = {}) {
       const meInfo = humanPlayers.find((p) => String(p.username || '').toLowerCase() === String(localPlayerId || '').toLowerCase()) || humanPlayers[0];
       const localTeamId = typeof meInfo.teamId === 'number' ? meInfo.teamId : 0;
 
-      // Fill remaining team slots evenly with Solo's smart bots!
+      // Fill remaining team slots evenly with Solo's smart bots (or respect Custom room bot count!)
       const teamCounts = new Array(modeSpec.teamCount).fill(0);
       humanPlayers.forEach((p) => {
         const tid = Math.max(0, Math.min(modeSpec.teamCount - 1, p.teamId ?? 0));
         teamCounts[tid]++;
       });
-      const botCount = Math.max(0, modeSpec.totalSlots - humanPlayers.length);
+      const botCount = (typeof customBotCount === 'number' && Number.isFinite(customBotCount))
+        ? Math.max(0, Math.min(9, Math.floor(customBotCount)))
+        : Math.max(0, modeSpec.totalSlots - humanPlayers.length);
       const botTeams = [];
       for (let b = 0; b < botCount; b++) {
         let chosenTeam = b % modeSpec.teamCount;
@@ -13629,7 +13702,9 @@ export function bootGame(hooks = {}) {
         pickups: [],
         shots: [],
         gadgets: [],
-        nextPickupAt: 2.5,
+        nextPickupAt: 3.5,
+        enabledWeapons: Array.isArray(enabledWeapons) ? enabledWeapons.slice() : null,
+        isCustomRoom: Boolean(isCustomRoom),
         hudEmitAcc: 0,
         anchorTimer: 0,
         reflectTimer: 0,
@@ -13660,8 +13735,8 @@ export function bootGame(hooks = {}) {
         })),
         config: {
           theme: theme || 'slate',
-          tier: 'medium',
-          arenaLevel: 1,
+          tier: tier || 'medium',
+          arenaLevel: arenaLevel || 1,
           visibility: 'public',
           maxPlayers: Math.max(humanPlayers.length, 4),
           botsEnabled: botCount > 0,
@@ -13766,6 +13841,17 @@ export function bootGame(hooks = {}) {
         if (!lh || !lh.alive || lh.falling) return;
         player.chillTimer = Math.max(player.chillTimer || 0, Math.min(2.5, Number(payload.dur) || 1.45));
         spawnFloatPopup(player.x, player.z, 'CHILLED!', 'graze');
+      } else if (kind === 'brawl_drone' && brawlSession) {
+        const dx = Number(payload.x), dz = Number(payload.z);
+        if (!Number.isFinite(dx) || !Number.isFinite(dz)) return;
+        const dur = Math.min(8.0, Math.max(1.0, Number(payload.dur) || 6.0));
+        const oTeam = typeof payload.ownerTeam === 'number' ? payload.ownerTeam : -1;
+        spawnBrawlGadget('bumper_drone', dx, dz, dur, 0.72, 0x22D3EE, oTeam);
+        const lastG = brawlSession.gadgets[brawlSession.gadgets.length - 1];
+        if (lastG) {
+          lastG.isRemote = true;
+          lastG.ownerUsername = from;
+        }
       } else if (kind === 'brawl_pull' && payload.target === coopSession.localUsername) {
         const lh = getLocalHuman();
         if (!lh || !lh.alive || lh.falling) return;

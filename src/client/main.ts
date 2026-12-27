@@ -126,16 +126,47 @@ function bootstrap(): void {
   let serverClockOffsetMs = 0;
   let rolloverInFlight = false;
   let gameRef: GameEngineHandle | null = null;
+  let activeCustomRoomId: string | null = null;
 
   const coop = new CoopController({
     onStartMatch: (room, matchSeed, username) => {
-      gameRef?.startCoopMatch({ room, matchSeed, localUsername: username });
+      activeCustomRoomId = room.id;
+      document.body.classList.add('brawl-active');
+      const resolvedTheme: ThemeKey =
+        room.activeTheme ?? (room.config.theme === 'random' ? 'slate' : room.config.theme);
+      const localSkills = skillTree.getSkills().equippedSkills;
+      gameRef?.startBrawlMatch({
+        matchId: room.id,
+        mode: 'solos',
+        botLevel: room.config.botLevel,
+        theme: resolvedTheme,
+        matchSeed,
+        host: room.host,
+        players: room.players.map((p, idx) => ({
+          username: p.username,
+          teamId: idx,
+          colorIdx: p.colorIdx,
+          equippedSkills:
+            p.username.toLowerCase() === username.toLowerCase()
+              ? localSkills
+              : ['hulk_leap', 'grapple_slingshot'],
+        })),
+        localPlayerId: username,
+        enabledWeapons: room.config.enabledWeapons,
+        arenaLevel: room.config.arenaLevel,
+        tier: room.config.tier,
+        customBotCount: room.config.botsEnabled ? room.config.botCount : 0,
+        isCustomRoom: true,
+      });
     },
     onRemoteInput: (from, packet) => {
       gameRef?.applyCoopInput(from, packet);
     },
     onRemoteSmash: (payload) => {
       gameRef?.applyCoopSmash(payload);
+    },
+    onBrawlRelay: (from, kind, payload) => {
+      gameRef?.applyBrawlRelay(from, kind, payload);
     },
     onSnapshot: (snapshot) => {
       gameRef?.applyCoopSnapshot(snapshot);
@@ -147,11 +178,15 @@ function bootstrap(): void {
       gameRef?.syncCoopPlayers(players);
     },
     onExitMatchToMenu: (notice) => {
-      gameRef?.exitCoopMatch();
+      activeCustomRoomId = null;
+      document.body.classList.remove('brawl-active', 'brawl-personal-open');
+      gameRef?.exitBrawlMatch();
       if (notice) showToastMessage(notice);
     },
     onExitMatchToLobby: () => {
-      gameRef?.exitCoopMatch();
+      activeCustomRoomId = null;
+      document.body.classList.remove('brawl-active', 'brawl-personal-open');
+      gameRef?.exitBrawlMatch();
     },
     onToast: showToastMessage,
   });
@@ -208,6 +243,7 @@ function bootstrap(): void {
       gameRef?.syncBrawlPlayers(host, players);
     },
     onExitBrawlMatch: () => {
+      activeCustomRoomId = null;
       gameRef?.exitBrawlMatch();
     },
     onSkillPointsUpdated: (sp) => {
@@ -357,6 +393,10 @@ function bootstrap(): void {
         wsClient.sendNow({ type: 'brawl_relay', kind: 'coop_input', payload: packet });
         return;
       }
+      if (activeCustomRoomId && roomId === activeCustomRoomId) {
+        wsClient.sendNow({ type: 'room_relay', roomId, kind: 'coop_input', payload: packet });
+        return;
+      }
       void sendCoopInputToServer(roomId, packet);
     },
     onCoopSmash: (roomId, payload) => {
@@ -364,10 +404,14 @@ function bootstrap(): void {
         wsClient.sendNow({ type: 'brawl_relay', kind: 'coop_smash', payload });
         return;
       }
+      if (activeCustomRoomId && roomId === activeCustomRoomId) {
+        wsClient.sendNow({ type: 'room_relay', roomId, kind: 'coop_smash', payload });
+        return;
+      }
       void sendCoopSmashToServer(roomId, payload);
     },
     onCoopSnapshot: (roomId, snapshot) => {
-      if (roomId.startsWith('brawl_')) return;
+      if (roomId.startsWith('brawl_') || (activeCustomRoomId && roomId === activeCustomRoomId)) return;
       void sendCoopSnapshotToServer(roomId, snapshot);
     },
     onCoopMatchEnd: (roomId, payload) => {
@@ -384,20 +428,27 @@ function bootstrap(): void {
       brawlLobby.renderSpectateHud(hud);
     },
     onBrawlPersonalResult: (result) => {
-      wsClient.send({
-        type: 'brawl_player_finished',
-        placement: result.placement,
-        totalPlayers: result.totalPlayers,
-        ko: result.ko,
-      });
+      if (!activeCustomRoomId) {
+        wsClient.send({
+          type: 'brawl_player_finished',
+          placement: result.placement,
+          totalPlayers: result.totalPlayers,
+          ko: result.ko,
+        });
+      }
       document.body.classList.add('brawl-personal-open');
       brawlLobby.renderSpectateHud({ active: false, targetName: '', anyHumanAlive: true });
       brawlLobby.showPersonalResult(result);
     },
     onBrawlRelaySend: (kind, payload) => {
+      if (activeCustomRoomId) {
+        wsClient.sendNow({ type: 'room_relay', roomId: activeCustomRoomId, kind, payload });
+        return;
+      }
       wsClient.sendNow({ type: 'brawl_relay', kind, payload });
     },
     onBrawlComplete: (payload) => {
+      if (activeCustomRoomId) return;
       wsClient.sendNow({
         type: 'brawl_complete',
         winnerTeamId: payload.winnerTeamId,

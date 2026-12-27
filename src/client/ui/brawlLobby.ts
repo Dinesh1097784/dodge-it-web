@@ -115,7 +115,6 @@ export class BrawlLobbyController {
   private selectedMode: BrawlQueueMode = 'solos';
   private selectedBotLevel: BotLevel = 'medium';
   private party: PartyState | null = null;
-  private onlinePlayers: OnlinePlayerSummary[] = [];
   private queue: BrawlQueueState | null = null;
   private queueEndsAtMs: number | null = null;
   private activeVote: MapVoteState | null = null;
@@ -123,6 +122,8 @@ export class BrawlLobbyController {
   private countdownTimer: ReturnType<typeof setInterval> | null = null;
   private localPlayerId: string | null = null;
   private activeMatchId: string | null = null;
+  private pendingCopyInvite = false;
+  private lastHudRenderKey = '';
   private authPromiseResolvers: Array<(ok: boolean) => void> = [];
 
   constructor(callbacks: BrawlLobbyCallbacks) {
@@ -209,6 +210,10 @@ export class BrawlLobbyController {
         }
         this.selectedMode = mode;
         this.renderModes();
+        this.renderParty();
+        if (mode !== 'solos' && !this.party && this.username) {
+          wsClient.send({ type: 'party_create' });
+        }
       });
     });
 
@@ -220,10 +225,7 @@ export class BrawlLobbyController {
       wsClient.send({ type: 'party_leave' });
     });
     document.getElementById('party-copy-btn')?.addEventListener('click', () => {
-      if (!this.party) return;
-      const url = `${window.location.origin}/?party=${encodeURIComponent(this.party.code)}`;
-      void navigator.clipboard?.writeText(url).catch(() => {});
-      this.callbacks.onToast(`Copied party invite (${this.party.code})!`);
+      this.copyPartyInviteLink();
     });
     document.getElementById('party-join-btn')?.addEventListener('click', () => {
       if (!this.requireUsername()) return;
@@ -325,16 +327,17 @@ export class BrawlLobbyController {
       this.ensureCountdownTicker();
     });
 
-    wsClient.on('presence', (msg) => {
-      this.onlinePlayers = Array.isArray(msg.players)
-        ? (msg.players as OnlinePlayerSummary[])
-        : [];
-      this.renderOnline();
+    wsClient.on('presence', () => {
+      // Online player box removed so the lobby stays clean at high player counts.
     });
 
     wsClient.on('party_state', (msg) => {
       this.party = (msg.party as PartyState | null) ?? null;
       this.renderParty();
+      if (this.pendingCopyInvite && this.party?.code) {
+        this.pendingCopyInvite = false;
+        this.writeInviteClipboard(this.party.code);
+      }
     });
 
     wsClient.on('party_invite_received', (msg) => {
@@ -537,16 +540,22 @@ export class BrawlLobbyController {
   }
 
   openLobby(autoPartyCode?: string): void {
+    if (autoPartyCode && this.selectedMode === 'solos') {
+      this.selectedMode = 'duos';
+    }
     this.lobbyModal?.classList.add('open');
     this.lobbyModal?.removeAttribute('inert');
     this.renderModes();
     this.renderParty();
-    this.renderOnline();
     this.renderQueue();
     wsClient.ensureConnected();
     if (autoPartyCode) {
+      const clean = autoPartyCode.trim().toUpperCase();
       const input = document.getElementById('party-join-input') as HTMLInputElement | null;
-      if (input) input.value = autoPartyCode.toUpperCase();
+      if (input) input.value = clean;
+      if (this.username && clean) {
+        wsClient.send({ type: 'party_join', code: clean });
+      }
     }
   }
 
@@ -582,29 +591,91 @@ export class BrawlLobbyController {
     });
   }
 
+  private getModeMaxPartySlots(): number {
+    if (this.selectedMode === 'solos') return 1;
+    if (this.selectedMode === 'duos') return 2;
+    if (this.selectedMode === 'trios') return 3;
+    return 4;
+  }
+
+  private writeInviteClipboard(code: string): void {
+    const url = `${window.location.origin}/?party=${encodeURIComponent(code)}`;
+    if (navigator.clipboard?.writeText) {
+      void navigator.clipboard.writeText(url).catch(() => {});
+    } else {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = url;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        ta.remove();
+      } catch {
+        // Ignore clipboard fallback errors
+      }
+    }
+    this.callbacks.onToast('Invite link copied!');
+  }
+
+  private copyPartyInviteLink(): void {
+    if (!this.requireUsername()) return;
+    if (this.party?.code) {
+      this.writeInviteClipboard(this.party.code);
+      return;
+    }
+    this.pendingCopyInvite = true;
+    wsClient.send({ type: 'party_create' });
+  }
+
   private renderParty(): void {
     const slotsEl = document.getElementById('party-slots');
+    const labelEl = document.getElementById('party-section-label');
     const codeEl = document.getElementById('party-code-pill');
+    const controlsRow = document.getElementById('party-controls-row');
+    const createBtn = document.getElementById('party-create-btn') as HTMLButtonElement | null;
     const leaveBtn = document.getElementById('party-leave-btn') as HTMLButtonElement | null;
     const copyBtn = document.getElementById('party-copy-btn') as HTMLButtonElement | null;
 
-    if (codeEl) {
-      codeEl.textContent = this.party ? `CODE: ${this.party.code}` : 'SOLO PARTY';
+    const maxSlots = this.getModeMaxPartySlots();
+    const isSolo = maxSlots === 1;
+
+    if (labelEl) {
+      labelEl.textContent = isSolo ? 'SOLO' : `PARTY UP (MAX ${maxSlots})`;
     }
-    if (leaveBtn) leaveBtn.style.display = this.party ? 'inline-flex' : 'none';
-    if (copyBtn) copyBtn.style.display = this.party ? 'inline-flex' : 'none';
+    if (codeEl) {
+      codeEl.style.display = isSolo ? 'none' : 'inline-flex';
+      codeEl.textContent = this.party ? `CODE: ${this.party.code}` : 'CREATING...';
+    }
+    if (controlsRow) {
+      controlsRow.style.display = isSolo ? 'none' : 'flex';
+    }
+    if (createBtn) {
+      createBtn.style.display = !isSolo && !this.party ? 'inline-flex' : 'none';
+    }
+    if (leaveBtn) leaveBtn.style.display = !isSolo && this.party ? 'inline-flex' : 'none';
+    if (copyBtn) copyBtn.style.display = !isSolo && this.party ? 'inline-flex' : 'none';
 
     if (!slotsEl) return;
+    slotsEl.className = `party-slots cols-${maxSlots}`;
     slotsEl.innerHTML = '';
     const localSkills = this.callbacks.getLocalEquippedSkills?.() ?? [];
     const members = this.party?.members ?? (this.username ? [{ username: this.username, ready: true, isLeader: true, equippedSkills: localSkills }] : []);
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < maxSlots; i++) {
       const m = members[i];
-      const div = document.createElement('div');
       if (!m) {
-        div.className = 'party-slot empty';
-        div.innerHTML = `<div class="party-slot-plus">+</div><div class="party-slot-open">SLOT ${i + 1} · OPEN</div>`;
+        const inv = document.createElement('button');
+        inv.type = 'button';
+        inv.className = 'party-slot empty invite-slot';
+        inv.setAttribute('aria-label', `Copy invite link for slot ${i + 1}`);
+        inv.innerHTML = `<div class="party-slot-plus">+</div><div class="party-slot-open">INVITE · SLOT ${i + 1}</div>`;
+        inv.addEventListener('click', () => {
+          this.copyPartyInviteLink();
+        });
+        slotsEl.appendChild(inv);
       } else {
+        const div = document.createElement('div');
         div.className = 'party-slot';
         const isMe = Boolean(this.username && m.username.toLowerCase() === this.username.toLowerCase());
         const eq = (m.equippedSkills && m.equippedSkills.length > 0) ? m.equippedSkills : (isMe ? localSkills : []);
@@ -618,35 +689,8 @@ export class BrawlLobbyController {
           <div class="party-slot-skills">${skillText || 'NO SKILLS'}</div>
           <span class="party-ready-badge">READY</span>
         `;
+        slotsEl.appendChild(div);
       }
-      slotsEl.appendChild(div);
-    }
-  }
-
-  private renderOnline(): void {
-    const listEl = document.getElementById('brawl-online-list');
-    if (!listEl) return;
-    listEl.innerHTML = '';
-    const others = this.onlinePlayers.filter((p) => p.username !== this.username);
-    if (others.length === 0) {
-      listEl.innerHTML = `<span style="font-size:11px;color:#64748b;font-family:'IBM Plex Mono',monospace;">Only you are online right now — queues backfill with smart bots in 10s!</span>`;
-      return;
-    }
-    for (const p of others) {
-      const chip = document.createElement('div');
-      chip.className = 'online-chip';
-      chip.innerHTML = `<span class="online-dot"></span><span>${p.username}</span>`;
-      const invBtn = document.createElement('button');
-      invBtn.type = 'button';
-      invBtn.className = 'brawl-mini-btn';
-      invBtn.textContent = 'INVITE';
-      invBtn.style.padding = '2px 6px';
-      invBtn.addEventListener('click', () => {
-        wsClient.send({ type: 'party_invite', to: p.username });
-        this.callbacks.onToast(`Invited ${p.username}!`);
-      });
-      chip.appendChild(invBtn);
-      listEl.appendChild(chip);
     }
   }
 
@@ -729,6 +773,15 @@ export class BrawlLobbyController {
   renderLoadoutHud(hud: BrawlLoadoutHudState): void {
     const bar = document.getElementById('brawl-loadout-bar');
     if (!bar) return;
+    const renderKey = [
+      hud.weapon ?? '',
+      hud.weaponAmmo,
+      Math.round((hud.dashCdSec ?? 0) * 10),
+      hud.absorbStacks ?? 0,
+      ...hud.skills.slice(0, 3).map((s) => `${s.id}|${s.state}|${Math.ceil(s.remainingSec)}`),
+    ].join(';');
+    if (renderKey === this.lastHudRenderKey && bar.childElementCount > 0) return;
+    this.lastHudRenderKey = renderKey;
     const wDef = hud.weapon ? BRAWL_WEAPONS[hud.weapon] : null;
     const dashCd = hud.dashCdSec ?? 0;
     const dashMax = hud.dashCdMax ?? 1.4;

@@ -441,6 +441,28 @@ export function attachBrawlWebSocketServer(
         return;
       }
 
+      // Low-latency WebSocket relay for Custom (legacy co-op) rooms (avoids HTTP POST lag!)
+      if (type === 'room_relay' && typeof msg.roomId === 'string' && msg.roomId.length > 0) {
+        const targetChannel = `coop:room:${msg.roomId}`;
+        if (!conn.channels.has(targetChannel)) return;
+        const kind = typeof msg.kind === 'string' ? msg.kind : '';
+        const packetData: Record<string, unknown> =
+          kind === 'coop_input' && msg.payload && typeof msg.payload === 'object'
+            ? { type: 'input', from: username, ...(msg.payload as Record<string, unknown>) }
+            : kind === 'coop_smash' && msg.payload && typeof msg.payload === 'object'
+              ? { type: 'smash', roomId: msg.roomId, attacker: username, ...(msg.payload as Record<string, unknown>) }
+              : { type: 'brawl_relay', from: username, kind, payload: msg.payload ?? null };
+        for (const c of clients) {
+          if (c.ws === ws || !c.channels.has(targetChannel)) continue;
+          sendJson(c.ws, {
+            type: 'channel_msg',
+            channel: targetChannel,
+            data: packetData,
+          });
+        }
+        return;
+      }
+
       if (type === 'brawl_complete' && conn.matchId) {
         const room = activeRooms.get(conn.matchId);
         if (!room || room.ended) return;

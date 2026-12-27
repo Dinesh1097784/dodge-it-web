@@ -220,9 +220,10 @@ export interface ShareRunResponse {
 
 export type RoomVisibility = 'public' | 'private';
 export type RoomStatus = 'lobby' | 'playing' | 'ended';
+export type CoopThemeChoice = ThemeKey | 'random';
 
 export interface CoopRoomConfig {
-  theme: ThemeKey;
+  theme: CoopThemeChoice;
   arenaLevel: ArenaLevel;
   tier: Tier;
   botsEnabled: boolean;
@@ -230,6 +231,7 @@ export interface CoopRoomConfig {
   botLevel: BotLevel;
   maxPlayers: number;
   visibility: RoomVisibility;
+  enabledWeapons?: BrawlWeaponId[];
 }
 
 export interface CoopPlayerInfo {
@@ -253,6 +255,7 @@ export interface CoopRoomState {
   config: CoopRoomConfig;
   players: CoopPlayerInfo[];
   matchSeed: number | null;
+  activeTheme?: ThemeKey | null;
   lastEnd?: CoopMatchEndSummary | null;
   createdAtMs: number;
   updatedAtMs: number;
@@ -265,7 +268,7 @@ export interface PublicRoomSummary {
   maxPlayers: number;
   botCount: number;
   botLevel: BotLevel;
-  theme: ThemeKey;
+  theme: CoopThemeChoice;
   arenaLevel: ArenaLevel;
   tier: Tier;
   updatedAtMs: number;
@@ -446,6 +449,7 @@ export type CoopRealtimeMessage =
   | { type: 'room_closed'; roomId: string; reason: string }
   | { type: 'match_start'; room: CoopRoomState; matchSeed: number }
   | { type: 'return_to_lobby'; room: CoopRoomState }
+  | { type: 'brawl_relay'; from: string; kind: string; payload: unknown }
   | ({ type: 'input'; from: string } & CoopInputPacket)
   | ({ type: 'smash'; roomId: string } & CoopSmashEvent)
   | ({ type: 'snapshot'; roomId: string } & CoopSnapshotPayload)
