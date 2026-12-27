@@ -5,6 +5,7 @@ import type {
   BrawlQueueMode,
   BrawlSkillId,
   BrawlWeaponId,
+  ComputedCombatModifiers,
   CoopInputPacket,
   CoopPlayerResult,
   CoopRealtimeMessage,
@@ -20,6 +21,7 @@ import type {
   ShareRunResponse,
   ThemeKey,
   Tier,
+  WeaponGrade,
   WorldDropEventId,
 } from '@shared/types';
 import type { ClientRunStartResult } from '../net/api';
@@ -61,6 +63,10 @@ export interface ProgressionEngineContext {
   isDailyWinner: boolean;
   winStreak: number;
   mastery: Record<string, MasteryEntry>;
+  prestige: number;
+  skillLevels: Partial<Record<BrawlSkillId, number>>;
+  weaponGrades: Partial<Record<BrawlWeaponId, WeaponGrade>>;
+  combatModifiers: Partial<ComputedCombatModifiers>;
 }
 
 export interface BrawlStartMatchOptions {

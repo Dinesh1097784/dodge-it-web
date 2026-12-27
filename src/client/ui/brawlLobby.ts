@@ -38,6 +38,16 @@ const SKILL_SVG_PATHS: Record<BrawlSkillId, string> = {
     'M1 0h6v4h-6zM2 4h4v2h-4zM3 6h2v2h-2z',
   phantom_decoy:
     'M2 0h4v1h-4zM1 1h6v1h-6zM0 2h2v2h-2zM3 2h2v2h-2zM6 2h2v2h-2zM0 4h8v3h-8zM0 7h2v1h-2zM3 7h2v1h-2zM6 7h2v1h-2z',
+  chrono_blink:
+    'M2 0h4v1h-4zM1 1h1v6h-1zM6 1h1v6h-1zM2 7h4v1h-4zM3 2h2v2h-2zM4 4h2v1h-2z',
+  shockwave_whip:
+    'M0 5h2v1h-2zM2 3h2v2h-2zM4 1h2v2h-2zM6 0h2v3h-2zM5 3h2v2h-2zM3 5h2v2h-2z',
+  tectonic_wall:
+    'M0 1h2v7h-2zM6 1h2v7h-2zM2 2h4v5h-4zM2 0h4v1h-4z',
+  overclock_surge:
+    'M4 0h2v3h2v1h-4v4h-1v-4h-3v-1h3v-3z',
+  vortex_swap:
+    'M2 0h4v1h-4zM0 2h2v4h-2zM6 2h2v4h-2zM2 7h4v1h-4zM3 3h2v2h-2z',
 };
 
 const WEAPON_SVG_PATHS: Record<BrawlWeaponId, string> = {
@@ -811,13 +821,22 @@ export class BrawlLobbyController {
     // 3 outer curved wedges: [1] left, [2] top-center, [3] right
     const cx = 160;
     const cy = 160;
-    const wedges: Array<[number, number, number]> = [
-      [178, 122, 150],
-      [118, 62, 90],
-      [58, 2, 30],
-    ];
+    const isFourSlot = hud.skills.length >= 4;
+    const wedges: Array<[number, number, number]> = isFourSlot
+      ? [
+          [178, 136, 157],
+          [133, 92, 112.5],
+          [88, 47, 67.5],
+          [44, 2, 23],
+        ]
+      : [
+          [178, 122, 150],
+          [118, 62, 90],
+          [58, 2, 30],
+        ];
+    const slotIdxs = isFourSlot ? [0, 1, 2, 3] : [0, 1, 2];
 
-    const wedgesSvg = [0, 1, 2]
+    const wedgesSvg = slotIdxs
       .map((idx) => {
         const s = hud.skills[idx];
         const [aStart, aEnd, aMid] = wedges[idx] ?? wedges[0];

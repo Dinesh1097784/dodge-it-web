@@ -1,10 +1,18 @@
 import * as THREE from 'three';
 import { BRAWL_SKILLS } from '@shared/brawlConstants';
-import type { BrawlSkillId, SkillLoadoutState, ThemeKey } from '@shared/types';
+import {
+  ARENA_MATERIALS,
+  getSkillLevelMultipliers,
+  getSkillUpgradeCost,
+  MAX_SKILL_LEVEL,
+  SKILL_MATERIAL_THEME,
+} from '@shared/progression';
+import type { BrawlSkillId, ProgressionSnapshot, SkillLoadoutState, ThemeKey } from '@shared/types';
 
 export interface YggdrasilTreeCallbacks {
   onToast: (msg: string) => void;
   onSkillsChanged: (state: SkillLoadoutState) => void;
+  onProgressionUpdated?: (snapshot: ProgressionSnapshot) => void;
   requireUsername: () => boolean;
   ensureSignedIn?: () => Promise<boolean>;
 }
@@ -118,6 +126,9 @@ export class YggdrasilSkillTreeController {
   private selectedSkill: BrawlSkillId = 'hulk_leap';
   private coins = 0;
   private level = 1;
+  private maxSlots: 3 | 4 = 3;
+  private skillLevels: Partial<Record<BrawlSkillId, number>> = {};
+  private materials: ProgressionSnapshot['materials'] | null = null;
   private feedbackMsg: string | null = null;
   private feedbackTone: 'ok' | 'err' = 'ok';
   private feedbackTimer: number | null = null;
@@ -195,6 +206,43 @@ export class YggdrasilSkillTreeController {
       this.state = { ...this.state, skillPoints: Math.max(0, Math.floor(sp)) };
     }
     if (this.isOpen()) this.renderUi();
+  }
+
+  setProgressionData(snap: ProgressionSnapshot): void {
+    this.coins = snap.coins;
+    this.level = snap.level;
+    this.maxSlots = snap.maxSkillSlots;
+    this.skillLevels = snap.skillLevels;
+    this.materials = snap.materials;
+    this.state = { ...this.state, skillPoints: snap.skillPoints };
+    if (this.isOpen()) this.renderUi();
+  }
+
+  private async upgradeSkill(skillId: BrawlSkillId): Promise<void> {
+    if (!this.callbacks.requireUsername()) return;
+    try {
+      const res = await fetch('/api/progression/skill-upgrade', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ skillId }),
+      });
+      const data = (await res.json()) as {
+        ok?: boolean;
+        error?: string;
+        skillLevel?: number;
+        snapshot?: ProgressionSnapshot;
+      };
+      if (!res.ok || !data.ok || !data.snapshot) {
+        this.setFeedback(data.error || 'Upgrade failed.', 'err');
+        return;
+      }
+      this.setProgressionData(data.snapshot);
+      this.callbacks.onProgressionUpdated?.(data.snapshot);
+      this.setFeedback(`${BRAWL_SKILLS[skillId].shortName} upgraded to LV ${data.skillLevel}!`, 'ok');
+    } catch {
+      this.setFeedback('Network error upgrading skill.', 'err');
+    }
   }
 
   isOpen(): boolean {
@@ -1068,8 +1116,8 @@ export class YggdrasilSkillTreeController {
       this.setFeedback(`${BRAWL_SKILLS[skillId].shortName} is already equipped.`, 'ok');
       return;
     }
-    if (this.state.equippedSkills.length >= 3) {
-      this.setFeedback('All 3 slots full — unequip a skill first.', 'err');
+    if (this.state.equippedSkills.length >= this.maxSlots) {
+      this.setFeedback(`All ${this.maxSlots} slots full — unequip a skill first.`, 'err');
       return;
     }
     const next = [...this.state.equippedSkills, skillId];
@@ -1119,7 +1167,8 @@ export class YggdrasilSkillTreeController {
       `;
     }).join('');
 
-    const loadoutBarHtml = [0, 1, 2]
+    const slotIndices = this.maxSlots >= 4 ? [0, 1, 2, 3] : [0, 1, 2];
+    const loadoutBarHtml = slotIndices
       .map((i) => {
         const eqId = this.state.equippedSkills[i];
         const eqDef = eqId ? BRAWL_SKILLS[eqId] : null;
@@ -1130,6 +1179,48 @@ export class YggdrasilSkillTreeController {
         return `<button type="button" class="${cls}" data-ygg-slot-pick="${eqId ?? ''}" ${eqId ? '' : 'disabled'} aria-label="Slot ${i + 1}: ${eqDef ? eqDef.shortName : 'Empty'}">
           <span class="ygg-lp-num">${i + 1}</span>
           <span class="ygg-lp-name">${eqDef ? eqDef.shortName : 'EMPTY'}</span>
+        </button>`;
+      })
+      .join('');
+
+    const curLvl = this.skillLevels[this.selectedSkill] ?? 1;
+    const mults = getSkillLevelMultipliers(curLvl);
+    const upCost = getSkillUpgradeCost(curLvl);
+    const matTheme = SKILL_MATERIAL_THEME[this.selectedSkill];
+    const matName = ARENA_MATERIALS[matTheme].name;
+    const haveMat =
+      !upCost.materialGrade || !this.materials
+        ? true
+        : (this.materials[matTheme]?.[upCost.materialGrade] ?? 0) >= upCost.materialCount;
+    const canUpgrade =
+      curLvl < MAX_SKILL_LEVEL &&
+      this.state.skillPoints >= upCost.sp &&
+      this.coins >= upCost.coins &&
+      haveMat;
+    const upgradeBlockHtml =
+      curLvl >= MAX_SKILL_LEVEL
+        ? `<div class="ygg-upg-max">MAX LEVEL (LV 10)</div>`
+        : `<button type="button" class="ygg-upg-btn" id="ygg-upgrade-btn" ${canUpgrade ? '' : 'disabled'}>
+            Upgrade LV ${curLvl + 1} · ${upCost.sp} SP · ${upCost.coins} C${
+              upCost.materialGrade ? ` · ${upCost.materialCount} ${upCost.materialGrade.toUpperCase()} ${matName}` : ''
+            }
+          </button>`;
+
+    const expansionIds: BrawlSkillId[] = [
+      'chrono_blink',
+      'shockwave_whip',
+      'tectonic_wall',
+      'overclock_surge',
+      'vortex_swap',
+    ];
+    const expansionStripHtml = expansionIds
+      .map((eid) => {
+        const d = BRAWL_SKILLS[eid];
+        const isSel = eid === this.selectedSkill;
+        const eq = this.state.equippedSkills.includes(eid);
+        return `<button type="button" class="ygg-exp-btn${isSel ? ' sel' : ''}${eq ? ' eq' : ''}" data-ygg-exp="${eid}">
+          <span>${d.shortName}</span>
+          <small>LV ${this.skillLevels[eid] ?? 1}</small>
         </button>`;
       })
       .join('');
@@ -1166,25 +1257,27 @@ export class YggdrasilSkillTreeController {
         <span>·</span>
         <span><strong>${this.coins.toLocaleString()}</strong> COINS</span>
       </div>
+      <div class="ygg-exp-strip" aria-label="Expansion Brawl Skills">${expansionStripHtml}</div>
       <button type="button" class="ygg-leave-btn" id="btn-ygg-close">Leave</button>
       <div class="ygg-detail-card">
         <div class="ygg-loadout-bar" aria-label="Equipped skill slots">${loadoutBarHtml}</div>
         <div class="ygg-pc-head">
           <h2 class="ygg-detail-title">${selDef.name}</h2>
-          <span class="ygg-pc-stamp">${stampLabel}</span>
+          <span class="ygg-pc-stamp">LV ${curLvl} · ${stampLabel}</span>
         </div>
         <p class="ygg-detail-desc">${selDef.description}</p>
         <div class="ygg-pc-stats">
           <div class="ygg-pc-stat">
             <div class="ygg-pc-stat-lbl">COOLDOWN</div>
-            <div class="ygg-pc-stat-val">${selDef.cooldownSec.toFixed(0)}s</div>
+            <div class="ygg-pc-stat-val">${(selDef.cooldownSec * mults.cdMult).toFixed(1)}s</div>
           </div>
           <div class="ygg-pc-stat">
-            <div class="ygg-pc-stat-lbl">WINDOW</div>
-            <div class="ygg-pc-stat-val">${selDef.primeWindowSec.toFixed(1)}s</div>
+            <div class="ygg-pc-stat-lbl">POWER</div>
+            <div class="ygg-pc-stat-val">+${Math.round((mults.powerMult - 1) * 100)}%</div>
           </div>
         </div>
         ${actionBlockHtml}
+        ${upgradeBlockHtml}
         ${feedbackHtml}
       </div>
     `;
@@ -1219,6 +1312,18 @@ export class YggdrasilSkillTreeController {
     });
     hudTarget.querySelector('#ygg-unequip-btn')?.addEventListener('click', () => {
       void this.unequipSkill(this.selectedSkill);
+    });
+    hudTarget.querySelector('#ygg-upgrade-btn')?.addEventListener('click', () => {
+      void this.upgradeSkill(this.selectedSkill);
+    });
+    hudTarget.querySelectorAll<HTMLButtonElement>('[data-ygg-exp]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const pick = btn.getAttribute('data-ygg-exp') as BrawlSkillId;
+        if (pick && BRAWL_SKILLS[pick]) {
+          this.selectedSkill = pick;
+          this.renderUi();
+        }
+      });
     });
   }
 }

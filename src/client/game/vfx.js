@@ -1080,6 +1080,91 @@ export function createStylizedVfx(THREE, scene) {
     const dirZ = Number.isFinite(opts.dirZ) ? opts.dirZ : 1;
     const aimYaw = Math.atan2(dirX, dirZ);
 
+    if (style === 'chrono_blink') {
+      spawnShockwave(x, z, 0x38BDF8, radius * 1.1, { heavy: false, themed: false });
+      spawnSparks(x, 0.7, z, 0x7DD3FC, 18, 6.2, 8.5, { themed: false });
+      const grp = new THREE.Group();
+      grp.position.set(x, 0.1, z);
+      const beamMat = new THREE.MeshBasicMaterial({
+        color: 0x38BDF8,
+        transparent: true,
+        opacity: 0.72,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false
+      });
+      const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.88, 4.4, 8, 1, true), beamMat);
+      beam.position.y = 2.2;
+      grp.add(beam);
+      pushSpecialFx(grp, 0.42, (p) => {
+        beam.scale.set(1 + p * 0.6, Math.max(0.1, 1 - p * 0.5), 1 + p * 0.6);
+        beamMat.opacity = Math.max(0, 0.72 * (1 - p));
+      });
+      return;
+    }
+
+    if (style === 'shockwave_whip') {
+      spawnSparks(x, 0.65, z, 0xFB7185, 22, 9.5, 11.0, { themed: false });
+      const grp = new THREE.Group();
+      grp.position.set(x, 0.62, z);
+      grp.rotation.y = aimYaw;
+      const arcGeo = new THREE.RingGeometry(1.1, Math.max(3.6, radius), 24, 1, -Math.PI * 0.4, Math.PI * 0.8);
+      arcGeo.rotateX(-Math.PI / 2);
+      arcGeo.rotateY(Math.PI / 2);
+      const arcMat = new THREE.MeshBasicMaterial({
+        color: 0xFB7185,
+        transparent: true,
+        opacity: 0.92,
+        side: THREE.DoubleSide,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false
+      });
+      const arc = new THREE.Mesh(arcGeo, arcMat);
+      grp.add(arc);
+      pushSpecialFx(grp, 0.28, (p) => {
+        arc.scale.setScalar(0.55 + p * 0.85);
+        arc.rotation.y = -0.35 + p * 0.7;
+        arcMat.opacity = Math.max(0, 0.92 * (1 - p));
+      });
+      return;
+    }
+
+    if (style === 'tectonic_wall') {
+      spawnGroundCrack(x, z, radius * 0.85, 0xF59E0B, { clampRadius: clampR });
+      spawnDebris(x, 0.4, z, 0x78716C, 16, 8.2, 7.6, { themed: false });
+      spawnDustPlume(x, z, radius * 0.9, 0xCBD5E1, false, { themed: false });
+      return;
+    }
+
+    if (style === 'overclock_surge') {
+      spawnShockwave(x, z, 0x22C55E, radius * 1.15, { heavy: false, themed: false });
+      spawnSparks(x, 0.55, z, 0x86EFAC, 20, 8.0, 10.5, { themed: false });
+      return;
+    }
+
+    if (style === 'vortex_swap') {
+      spawnShockwave(x, z, 0xA855F7, radius * 1.1, { heavy: false, themed: false });
+      spawnSparks(x, 0.75, z, 0xE879F9, 22, 8.5, 11.0, { themed: false });
+      const grp = new THREE.Group();
+      grp.position.set(x, 0.7, z);
+      const rMat = new THREE.MeshBasicMaterial({
+        color: 0xC084FC,
+        transparent: true,
+        opacity: 0.9,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false
+      });
+      const r1 = new THREE.Mesh(new THREE.TorusGeometry(radius * 0.45, 0.11, 6, 16), rMat);
+      r1.rotation.x = Math.PI / 2;
+      grp.add(r1);
+      pushSpecialFx(grp, 0.36, (p) => {
+        const s = 1.6 - p * 1.15;
+        r1.scale.setScalar(Math.max(0.2, s));
+        r1.rotation.z += 0.25;
+        rMat.opacity = Math.max(0, 0.9 * (1 - p));
+      });
+      return;
+    }
+
     if (style === 'rocket_launcher') {
       // Weighty ordnance detonation: crisp flash core -> shockwave + crack -> dark charcoal smoke + shrapnel
       spawnShockwave(x, z, 0xFF5D3D, radius * 1.15, { heavy: true, themed: false });
@@ -3138,4 +3223,99 @@ export function applyMasteryFinish(THREE, rootObj, tier) {
       node.material.metalness = Math.max(node.material.metalness || 0, cfg.metalness);
     }
   });
+}
+
+export function createChronoAnchorVisual(THREE) {
+  const grp = new THREE.Group();
+  const baseMat = new THREE.MeshBasicMaterial({
+    color: 0x38BDF8,
+    transparent: true,
+    opacity: 0.85,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false
+  });
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.68, 0.07, 6, 16), baseMat);
+  ring.rotation.x = Math.PI / 2;
+  ring.position.y = 0.22;
+  const pillar = new THREE.Mesh(
+    new THREE.BoxGeometry(0.32, 1.5, 0.32),
+    new THREE.MeshBasicMaterial({
+      color: 0x7DD3FC,
+      transparent: true,
+      opacity: 0.55,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false
+    })
+  );
+  pillar.position.y = 0.85;
+  const gem = new THREE.Mesh(
+    new THREE.OctahedronGeometry(0.24, 0),
+    new THREE.MeshBasicMaterial({ color: 0xFFFFFF })
+  );
+  gem.position.y = 1.85;
+  grp.add(ring, pillar, gem);
+  grp.userData = { ring, gem };
+  return grp;
+}
+
+export function createTectonicWallVisual(THREE) {
+  const grp = new THREE.Group();
+  const stoneMat = new THREE.MeshStandardMaterial({
+    color: 0x57534E,
+    roughness: 0.78,
+    metalness: 0.15,
+    flatShading: true
+  });
+  const amberMat = new THREE.MeshStandardMaterial({
+    color: 0xF59E0B,
+    emissive: 0xB45309,
+    emissiveIntensity: 0.48,
+    roughness: 0.32,
+    metalness: 0.45,
+    flatShading: true
+  });
+  const core = new THREE.Mesh(new THREE.BoxGeometry(3.6, 1.9, 0.85), stoneMat);
+  core.position.y = 0.95;
+  const leftPillar = new THREE.Mesh(new THREE.BoxGeometry(0.7, 2.35, 1.0), stoneMat);
+  leftPillar.position.set(-1.5, 1.17, 0);
+  const rightPillar = new THREE.Mesh(new THREE.BoxGeometry(0.7, 2.35, 1.0), stoneMat);
+  rightPillar.position.set(1.5, 1.17, 0);
+  const cap = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.2, 0.95), amberMat);
+  cap.position.y = 1.98;
+  const stripe = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.22, 0.92), amberMat);
+  stripe.position.y = 1.0;
+  grp.add(core, leftPillar, rightPillar, cap, stripe);
+  return grp;
+}
+
+export function createVortexOrbVisual(THREE) {
+  const grp = new THREE.Group();
+  const core = new THREE.Mesh(
+    new THREE.OctahedronGeometry(0.42, 0),
+    new THREE.MeshBasicMaterial({ color: 0x1E1B4B })
+  );
+  const halo = new THREE.Mesh(
+    new THREE.TorusGeometry(0.68, 0.08, 6, 14),
+    new THREE.MeshBasicMaterial({
+      color: 0xC084FC,
+      transparent: true,
+      opacity: 0.9,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false
+    })
+  );
+  const halo2 = new THREE.Mesh(
+    new THREE.TorusGeometry(0.55, 0.06, 6, 14),
+    new THREE.MeshBasicMaterial({
+      color: 0x22D3EE,
+      transparent: true,
+      opacity: 0.85,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false
+    })
+  );
+  halo2.rotation.x = Math.PI / 2;
+  grp.add(core, halo, halo2);
+  grp.userData = { halo, halo2 };
+  return grp;
 }

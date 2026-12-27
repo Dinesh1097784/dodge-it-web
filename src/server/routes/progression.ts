@@ -1,31 +1,70 @@
 import {
+  ARENA_MATERIALS,
+  ARMOR_GRADES,
+  ARMOR_REROLL_COST,
+  ARMOR_SLOT_META,
+  ARMOR_SLOTS,
+  ARMOR_SUBSTATS,
   buildDailyBountiesProgress,
   buildMasteryMap,
+  computeCombatModifiers,
+  computeLevelInfo,
   COSMETIC_BY_ID,
+  createDefaultArmor,
+  createDefaultSkillLevels,
+  createDefaultWeaponGrades,
+  createEmptyMaterials,
   DAILY_VAULT_COIN_REWARD,
   DAILY_VAULT_SP_REWARD,
   generateDailyBounties,
+  getArmorGradeCost,
+  getArmorGradeIndex,
   getRotatingTrialOffer,
+  getSkillUpgradeCost,
   getStreakMultiplier,
+  getUnlockedRuneSocketCount,
+  getWeaponGradeCost,
   getWorldDropEvent,
+  MAX_PRESTIGE,
+  MAX_SKILL_LEVEL,
+  normalizeArmor,
+  normalizeMaterials,
+  normalizeSkillLevels,
+  normalizeWeaponGrades,
   pickSoCloseHighlight,
+  PRESTIGE_LEVEL_REQ,
+  REFINE_RATIO,
   rollSupplyCrate,
+  RUNE_DEFS,
+  RUNE_IDS,
   SECRET_ACHIEVEMENTS,
+  SKILL_MATERIAL_THEME,
   STREAK_FREEZE_COST,
   TRIAL_CYCLE_MS,
-  computeLevelInfo,
+  WEAPON_FORGE_THEME,
 } from '@shared/progression.js';
+import { BRAWL_SKILL_IDS, BRAWL_WEAPONS } from '@shared/brawlConstants.js';
 import { THEME_KEYS } from '@shared/constants.js';
 import type {
+  ArenaMaterialInventory,
   ArenaPassportEntry,
+  ArmorGrade,
+  ArmorSlotId,
+  ArmorSlotState,
+  BrawlSkillId,
+  BrawlWeaponId,
   CosmeticCategory,
   CrateRewardResult,
+  MaterialDropEntry,
+  MaterialGrade,
   MatchRewardSummary,
   MatchRewardTelemetry,
   ProgressionSnapshot,
+  RuneId,
   SecretAchievementDef,
   SecretAchievementId,
   ThemeKey,
+  WeaponGrade,
 } from '@shared/types.js';
 import { Hono } from 'hono';
 import type { RedisStore, ServerDeps } from '../lib/deps.js';
@@ -33,7 +72,7 @@ import { dailyLbKey, userKey } from '../lib/keys.js';
 import { sanitizeUsername } from '../lib/store.js';
 import { decodeDisplayScore, getServerDayInfo } from '../lib/time.js';
 import { getActiveStreak, parseUserHash } from '../lib/userState.js';
-import { awardSkillPoints, getPlayerSkills } from './skills.js';
+import { awardSkillPoints, getPlayerSkills, savePlayerSkills } from './skills.js';
 
 const SETTLED_TTL_SECONDS = 1800;
 
@@ -55,6 +94,13 @@ export interface StoredProgressionState {
   masteryPoints: Record<string, number>;
   passport: Record<ThemeKey, { runs: number; wins: number; bestScore: number }>;
   secretAchievements: Record<string, number>;
+  prestige: number;
+  skillLevels: Record<BrawlSkillId, number>;
+  materials: ArenaMaterialInventory;
+  armor: Record<ArmorSlotId, ArmorSlotState>;
+  weaponGrades: Record<BrawlWeaponId, WeaponGrade>;
+  ownedRunes: RuneId[];
+  equippedRunes: Array<RuneId | null>;
 }
 
 function progKey(username: string): string {
@@ -94,6 +140,13 @@ export function createDefaultProgressionState(utcDayIndex = 0): StoredProgressio
     masteryPoints: {},
     passport: createEmptyPassport(),
     secretAchievements: {},
+    prestige: 0,
+    skillLevels: createDefaultSkillLevels(),
+    materials: createEmptyMaterials(),
+    armor: createDefaultArmor(),
+    weaponGrades: createDefaultWeaponGrades(),
+    ownedRunes: [],
+    equippedRunes: [null, null, null],
   };
 }
 
@@ -143,6 +196,18 @@ export async function loadProgressionState(
       masteryPoints: p.masteryPoints && typeof p.masteryPoints === 'object' ? { ...p.masteryPoints } : {},
       passport,
       secretAchievements: p.secretAchievements && typeof p.secretAchievements === 'object' ? { ...p.secretAchievements } : {},
+      prestige: typeof p.prestige === 'number' && Number.isFinite(p.prestige) ? Math.max(0, Math.min(MAX_PRESTIGE, Math.floor(p.prestige))) : 0,
+      skillLevels: normalizeSkillLevels(p.skillLevels),
+      materials: normalizeMaterials(p.materials),
+      armor: normalizeArmor(p.armor),
+      weaponGrades: normalizeWeaponGrades(p.weaponGrades),
+      ownedRunes: Array.isArray(p.ownedRunes)
+        ? Array.from(new Set(p.ownedRunes.filter((r): r is RuneId => RUNE_IDS.includes(r as RuneId))))
+        : [],
+      equippedRunes: [0, 1, 2].map((idx) => {
+        const val = Array.isArray(p.equippedRunes) ? p.equippedRunes[idx] : null;
+        return typeof val === 'string' && RUNE_IDS.includes(val as RuneId) ? (val as RuneId) : null;
+      }),
     };
   } catch {
     return def;
@@ -250,6 +315,13 @@ function hydrateSnapshot(
     passport,
   });
 
+  const unlockedRuneSockets = getUnlockedRuneSocketCount(lvl.level, state.prestige);
+  const combatModifiers = computeCombatModifiers({
+    armor: state.armor,
+    equippedRunes: state.equippedRunes,
+    prestige: state.prestige,
+  });
+
   return {
     username,
     skillPoints: Math.max(0, Math.floor(skillPoints)),
@@ -280,6 +352,17 @@ function hydrateSnapshot(
     passport,
     secretAchievements,
     soClose,
+    prestige: state.prestige,
+    maxSkillSlots: combatModifiers.maxSkillSlots,
+    canAscend: state.prestige < MAX_PRESTIGE && lvl.level >= PRESTIGE_LEVEL_REQ,
+    skillLevels: state.skillLevels,
+    materials: state.materials,
+    armor: state.armor,
+    weaponGrades: state.weaponGrades,
+    ownedRunes: state.ownedRunes,
+    equippedRunes: state.equippedRunes,
+    unlockedRuneSockets,
+    combatModifiers,
   };
 }
 
@@ -415,10 +498,16 @@ async function settleCore(
     baseXp = Math.round(safeSurvived * 2 + safeGrazes * 8 + (telemetry.isWinner ? 80 : 20));
   }
 
+  const modsBefore = computeCombatModifiers({
+    armor: state.armor,
+    equippedRunes: state.equippedRunes,
+    prestige: state.prestige,
+  });
+
   let spDelta = Math.round(baseSp * dropSpMult * streakMultiplier) + safeBountyKos;
   let coinsDelta =
-    Math.round(baseCoins * dropCoinMult * streakMultiplier) + safeBountyKos * 30;
-  const xpDelta = Math.max(10, Math.round(baseXp * streakMultiplier));
+    Math.round(baseCoins * dropCoinMult * streakMultiplier * modsBefore.coinGainMult) + safeBountyKos * 30;
+  const xpDelta = Math.max(10, Math.round(baseXp * streakMultiplier * modsBefore.xpGainMult));
 
   // Level up check
   const prevLvl = computeLevelInfo(state.xp).level;
@@ -510,6 +599,32 @@ async function settleCore(
   // Apply coin rewards before crate
   state.coins += coinsDelta;
 
+  // Arena Material drops (scaled by win/placement + Prestige II +15%)
+  const materialDrops: MaterialDropEntry[] = [];
+  const dropMult = state.prestige >= 2 ? 1.15 : 1.0;
+  const baseScrap = (telemetry.isWinner || (isBrawl && placement === 1))
+    ? 3
+    : (isBrawl && placement <= 3) || safeSurvived >= 25
+      ? 2
+      : 1;
+  const scrapAmt = Math.max(1, Math.round(baseScrap * dropMult));
+  state.materials[validTheme].scrap += scrapAmt;
+  materialDrops.push({
+    theme: validTheme,
+    name: ARENA_MATERIALS[validTheme].name,
+    grade: 'scrap',
+    amount: scrapAmt,
+  });
+  if ((telemetry.isWinner || (isBrawl && placement === 1)) && rng() < 0.45 * dropMult) {
+    state.materials[validTheme].refined += 1;
+    materialDrops.push({
+      theme: validTheme,
+      name: ARENA_MATERIALS[validTheme].name,
+      grade: 'refined',
+      amount: 1,
+    });
+  }
+
   // Mystery Supply Crate roll
   const crateChance = levelCrateBoost
     ? 1.0
@@ -564,6 +679,7 @@ async function settleCore(
     newlyUnlockedSecrets,
     crate,
     soClose: snapshot.soClose,
+    materialDrops,
     snapshot,
   };
 }
@@ -811,6 +927,306 @@ export function createProgressionRoutes(deps: ServerDeps): Hono {
     }
     state.activeTrialCosmeticId = offer.id;
     state.lastTrialEpoch = epoch;
+    await saveProgressionState(deps.redis, username, state);
+    const snapshot = await getProgressionSnapshot(deps, username, nowMs);
+    return c.json({ ok: true, snapshot });
+  });
+
+  // ---- Grindy Upgrade Suite Endpoints ----
+
+  app.post('/skill-upgrade', async (c) => {
+    const username = (await deps.reddit.getCurrentUsername()) ?? null;
+    if (!username) return c.json({ ok: false, error: 'Pick a username first.' }, 401);
+    let body: { skillId?: unknown } = {};
+    try {
+      body = (await c.req.json()) as { skillId?: unknown };
+    } catch {
+      return c.json({ ok: false, error: 'Invalid JSON body' }, 400);
+    }
+    const skillId = body.skillId as BrawlSkillId;
+    if (!BRAWL_SKILL_IDS.includes(skillId)) {
+      return c.json({ ok: false, error: 'Unknown skill ID.' }, 400);
+    }
+    const nowMs = deps.now();
+    const dayInfo = getServerDayInfo(nowMs);
+    const [state, skills] = await Promise.all([
+      loadProgressionState(deps.redis, username, dayInfo.utcDayIndex),
+      getPlayerSkills(deps.redis, username),
+    ]);
+    const curLvl = state.skillLevels[skillId] ?? 1;
+    if (curLvl >= MAX_SKILL_LEVEL) {
+      return c.json({ ok: false, error: 'Skill is already max level (Lv 10).' }, 400);
+    }
+    const cost = getSkillUpgradeCost(curLvl);
+    const theme = SKILL_MATERIAL_THEME[skillId];
+    if (skills.skillPoints < cost.sp) {
+      return c.json({ ok: false, error: `Need ${cost.sp} SP (you have ${skills.skillPoints}).` }, 400);
+    }
+    if (state.coins < cost.coins) {
+      return c.json({ ok: false, error: `Need ${cost.coins} Coins (you have ${state.coins}).` }, 400);
+    }
+    if (cost.materialGrade && state.materials[theme][cost.materialGrade] < cost.materialCount) {
+      return c.json(
+        {
+          ok: false,
+          error: `Need ${cost.materialCount} ${cost.materialGrade} ${ARENA_MATERIALS[theme].name}.`,
+        },
+        400,
+      );
+    }
+    skills.skillPoints -= cost.sp;
+    state.coins -= cost.coins;
+    if (cost.materialGrade) {
+      state.materials[theme][cost.materialGrade] -= cost.materialCount;
+    }
+    state.skillLevels[skillId] = curLvl + 1;
+    await Promise.all([
+      savePlayerSkills(deps.redis, username, skills),
+      saveProgressionState(deps.redis, username, state),
+    ]);
+    const snapshot = await getProgressionSnapshot(deps, username, nowMs);
+    return c.json({ ok: true, skillLevel: state.skillLevels[skillId], snapshot });
+  });
+
+  app.post('/materials/refine', async (c) => {
+    const username = (await deps.reddit.getCurrentUsername()) ?? null;
+    if (!username) return c.json({ ok: false, error: 'Pick a username first.' }, 401);
+    let body: { theme?: unknown; fromGrade?: unknown } = {};
+    try {
+      body = (await c.req.json()) as { theme?: unknown; fromGrade?: unknown };
+    } catch {
+      return c.json({ ok: false, error: 'Invalid JSON body' }, 400);
+    }
+    const theme = body.theme as ThemeKey;
+    const fromGrade = body.fromGrade as MaterialGrade;
+    if (!(THEME_KEYS as readonly string[]).includes(theme)) {
+      return c.json({ ok: false, error: 'Invalid arena theme.' }, 400);
+    }
+    if (fromGrade !== 'scrap' && fromGrade !== 'refined') {
+      return c.json({ ok: false, error: 'Can only refine scrap or refined materials.' }, 400);
+    }
+    const toGrade: MaterialGrade = fromGrade === 'scrap' ? 'refined' : 'pristine';
+    const nowMs = deps.now();
+    const dayInfo = getServerDayInfo(nowMs);
+    const state = await loadProgressionState(deps.redis, username, dayInfo.utcDayIndex);
+    if (state.materials[theme][fromGrade] < REFINE_RATIO) {
+      return c.json(
+        { ok: false, error: `Need ${REFINE_RATIO} ${fromGrade} ${ARENA_MATERIALS[theme].name}.` },
+        400,
+      );
+    }
+    state.materials[theme][fromGrade] -= REFINE_RATIO;
+    state.materials[theme][toGrade] += 1;
+    await saveProgressionState(deps.redis, username, state);
+    const snapshot = await getProgressionSnapshot(deps, username, nowMs);
+    return c.json({ ok: true, snapshot });
+  });
+
+  app.post('/armor/upgrade', async (c) => {
+    const username = (await deps.reddit.getCurrentUsername()) ?? null;
+    if (!username) return c.json({ ok: false, error: 'Pick a username first.' }, 401);
+    let body: { slot?: unknown } = {};
+    try {
+      body = (await c.req.json()) as { slot?: unknown };
+    } catch {
+      return c.json({ ok: false, error: 'Invalid JSON body' }, 400);
+    }
+    const slot = body.slot as ArmorSlotId;
+    if (!ARMOR_SLOTS.includes(slot)) {
+      return c.json({ ok: false, error: 'Invalid armor slot.' }, 400);
+    }
+    const nowMs = deps.now();
+    const dayInfo = getServerDayInfo(nowMs);
+    const state = await loadProgressionState(deps.redis, username, dayInfo.utcDayIndex);
+    const cur = state.armor[slot];
+    const curIdx = getArmorGradeIndex(cur.grade);
+    if (curIdx >= ARMOR_GRADES.length - 1) {
+      return c.json({ ok: false, error: 'Armor piece is already Mythic grade.' }, 400);
+    }
+    const nextGrade = ARMOR_GRADES[curIdx + 1] as ArmorGrade;
+    const cost = getArmorGradeCost(nextGrade);
+    const theme = ARMOR_SLOT_META[slot].theme;
+    if (state.coins < cost.coins) {
+      return c.json({ ok: false, error: `Need ${cost.coins} Coins.` }, 400);
+    }
+    if (state.materials[theme][cost.materialGrade] < cost.materialCount) {
+      return c.json(
+        { ok: false, error: `Need ${cost.materialCount} ${cost.materialGrade} ${ARENA_MATERIALS[theme].name}.` },
+        400,
+      );
+    }
+    state.coins -= cost.coins;
+    state.materials[theme][cost.materialGrade] -= cost.materialCount;
+    cur.grade = nextGrade;
+    if (getArmorGradeIndex(nextGrade) >= 2 && !cur.substat) {
+      cur.substat = ARMOR_SUBSTATS[Math.floor(Math.random() * ARMOR_SUBSTATS.length)].id;
+    }
+    await saveProgressionState(deps.redis, username, state);
+    const snapshot = await getProgressionSnapshot(deps, username, nowMs);
+    return c.json({ ok: true, snapshot });
+  });
+
+  app.post('/armor/reroll', async (c) => {
+    const username = (await deps.reddit.getCurrentUsername()) ?? null;
+    if (!username) return c.json({ ok: false, error: 'Pick a username first.' }, 401);
+    let body: { slot?: unknown } = {};
+    try {
+      body = (await c.req.json()) as { slot?: unknown };
+    } catch {
+      return c.json({ ok: false, error: 'Invalid JSON body' }, 400);
+    }
+    const slot = body.slot as ArmorSlotId;
+    if (!ARMOR_SLOTS.includes(slot)) {
+      return c.json({ ok: false, error: 'Invalid armor slot.' }, 400);
+    }
+    const nowMs = deps.now();
+    const dayInfo = getServerDayInfo(nowMs);
+    const state = await loadProgressionState(deps.redis, username, dayInfo.utcDayIndex);
+    const cur = state.armor[slot];
+    if (getArmorGradeIndex(cur.grade) < 2) {
+      return c.json({ ok: false, error: 'Upgrade armor to Tempered+ to reroll substats.' }, 400);
+    }
+    if (state.coins < ARMOR_REROLL_COST) {
+      return c.json({ ok: false, error: `Need ${ARMOR_REROLL_COST} Coins to reroll.` }, 400);
+    }
+    state.coins -= ARMOR_REROLL_COST;
+    const pool = ARMOR_SUBSTATS.filter((s) => s.id !== cur.substat);
+    cur.substat = pool[Math.floor(Math.random() * pool.length)].id;
+    await saveProgressionState(deps.redis, username, state);
+    const snapshot = await getProgressionSnapshot(deps, username, nowMs);
+    return c.json({ ok: true, snapshot });
+  });
+
+  app.post('/weapon/upgrade', async (c) => {
+    const username = (await deps.reddit.getCurrentUsername()) ?? null;
+    if (!username) return c.json({ ok: false, error: 'Pick a username first.' }, 401);
+    let body: { weaponId?: unknown } = {};
+    try {
+      body = (await c.req.json()) as { weaponId?: unknown };
+    } catch {
+      return c.json({ ok: false, error: 'Invalid JSON body' }, 400);
+    }
+    const weaponId = body.weaponId as BrawlWeaponId;
+    if (!BRAWL_WEAPONS[weaponId]) {
+      return c.json({ ok: false, error: 'Unknown weapon ID.' }, 400);
+    }
+    const nowMs = deps.now();
+    const dayInfo = getServerDayInfo(nowMs);
+    const state = await loadProgressionState(deps.redis, username, dayInfo.utcDayIndex);
+    const curGrade = state.weaponGrades[weaponId] ?? 1;
+    if (curGrade >= 5) {
+      return c.json({ ok: false, error: 'Weapon is already Grade V.' }, 400);
+    }
+    const nextGrade = (curGrade + 1) as WeaponGrade;
+    const cost = getWeaponGradeCost(nextGrade);
+    const theme = WEAPON_FORGE_THEME[weaponId];
+    if (state.coins < cost.coins) {
+      return c.json({ ok: false, error: `Need ${cost.coins} Coins.` }, 400);
+    }
+    if (state.materials[theme][cost.materialGrade] < cost.materialCount) {
+      return c.json(
+        { ok: false, error: `Need ${cost.materialCount} ${cost.materialGrade} ${ARENA_MATERIALS[theme].name}.` },
+        400,
+      );
+    }
+    state.coins -= cost.coins;
+    state.materials[theme][cost.materialGrade] -= cost.materialCount;
+    state.weaponGrades[weaponId] = nextGrade;
+    await saveProgressionState(deps.redis, username, state);
+    const snapshot = await getProgressionSnapshot(deps, username, nowMs);
+    return c.json({ ok: true, snapshot });
+  });
+
+  app.post('/rune/craft', async (c) => {
+    const username = (await deps.reddit.getCurrentUsername()) ?? null;
+    if (!username) return c.json({ ok: false, error: 'Pick a username first.' }, 401);
+    let body: { runeId?: unknown } = {};
+    try {
+      body = (await c.req.json()) as { runeId?: unknown };
+    } catch {
+      return c.json({ ok: false, error: 'Invalid JSON body' }, 400);
+    }
+    const runeId = body.runeId as RuneId;
+    const def = RUNE_DEFS[runeId];
+    if (!def) return c.json({ ok: false, error: 'Unknown rune ID.' }, 400);
+    const nowMs = deps.now();
+    const dayInfo = getServerDayInfo(nowMs);
+    const state = await loadProgressionState(deps.redis, username, dayInfo.utcDayIndex);
+    if (state.ownedRunes.includes(runeId)) {
+      return c.json({ ok: false, error: 'Rune already owned.' }, 400);
+    }
+    if (state.coins < def.craftCoins) {
+      return c.json({ ok: false, error: `Need ${def.craftCoins} Coins.` }, 400);
+    }
+    if (state.materials[def.theme][def.materialGrade] < def.materialCount) {
+      return c.json(
+        { ok: false, error: `Need ${def.materialCount} ${def.materialGrade} ${ARENA_MATERIALS[def.theme].name}.` },
+        400,
+      );
+    }
+    state.coins -= def.craftCoins;
+    state.materials[def.theme][def.materialGrade] -= def.materialCount;
+    state.ownedRunes.push(runeId);
+    await saveProgressionState(deps.redis, username, state);
+    const snapshot = await getProgressionSnapshot(deps, username, nowMs);
+    return c.json({ ok: true, snapshot });
+  });
+
+  app.post('/rune/equip', async (c) => {
+    const username = (await deps.reddit.getCurrentUsername()) ?? null;
+    if (!username) return c.json({ ok: false, error: 'Pick a username first.' }, 401);
+    let body: { socketIndex?: unknown; runeId?: unknown } = {};
+    try {
+      body = (await c.req.json()) as { socketIndex?: unknown; runeId?: unknown };
+    } catch {
+      return c.json({ ok: false, error: 'Invalid JSON body' }, 400);
+    }
+    const idx = Number(body.socketIndex);
+    if (!Number.isInteger(idx) || idx < 0 || idx > 2) {
+      return c.json({ ok: false, error: 'Socket index must be 0, 1, or 2.' }, 400);
+    }
+    const nowMs = deps.now();
+    const dayInfo = getServerDayInfo(nowMs);
+    const state = await loadProgressionState(deps.redis, username, dayInfo.utcDayIndex);
+    const lvl = computeLevelInfo(state.xp).level;
+    const unlocked = getUnlockedRuneSocketCount(lvl, state.prestige);
+    if (idx >= unlocked) {
+      return c.json({ ok: false, error: 'This Rune Socket is still locked.' }, 400);
+    }
+    const runeId = body.runeId === null || body.runeId === '' ? null : (body.runeId as RuneId);
+    if (runeId !== null) {
+      if (!RUNE_DEFS[runeId] || !state.ownedRunes.includes(runeId)) {
+        return c.json({ ok: false, error: 'Craft this Rune first.' }, 400);
+      }
+      // Prevent duplicating same rune across two sockets
+      for (let i = 0; i < 3; i++) {
+        if (i !== idx && state.equippedRunes[i] === runeId) state.equippedRunes[i] = null;
+      }
+    }
+    state.equippedRunes[idx] = runeId;
+    await saveProgressionState(deps.redis, username, state);
+    const snapshot = await getProgressionSnapshot(deps, username, nowMs);
+    return c.json({ ok: true, snapshot });
+  });
+
+  app.post('/prestige/ascend', async (c) => {
+    const username = (await deps.reddit.getCurrentUsername()) ?? null;
+    if (!username) return c.json({ ok: false, error: 'Pick a username first.' }, 401);
+    const nowMs = deps.now();
+    const dayInfo = getServerDayInfo(nowMs);
+    const state = await loadProgressionState(deps.redis, username, dayInfo.utcDayIndex);
+    if (state.prestige >= MAX_PRESTIGE) {
+      return c.json({ ok: false, error: 'Already at max Prestige (II).' }, 400);
+    }
+    const lvl = computeLevelInfo(state.xp).level;
+    if (lvl < PRESTIGE_LEVEL_REQ) {
+      return c.json(
+        { ok: false, error: `Reach Level ${PRESTIGE_LEVEL_REQ} to ascend (currently Lv ${lvl}).` },
+        400,
+      );
+    }
+    state.prestige += 1;
+    state.xp = 0; // Reset Account Level to 1 while keeping ALL gear, skills, cosmetics, materials, mastery & runes
     await saveProgressionState(deps.redis, username, state);
     const snapshot = await getProgressionSnapshot(deps, username, nowMs);
     return c.json({ ok: true, snapshot });

@@ -204,6 +204,9 @@ function bootstrap(): void {
         skillTree.setEconomySummary(snap.coins, snap.level, st.skillPoints);
       }
     },
+    onProgressionUpdated: (snap) => {
+      progression.applySnapshot(snap);
+    },
     requireUsername: () => brawlLobby.requireUsername(),
     ensureSignedIn: async () => {
       if (brawlLobby.requireUsername()) return true;
@@ -215,7 +218,7 @@ function bootstrap(): void {
     onToast: showToastMessage,
     requireUsername: () => brawlLobby.requireUsername(),
     onSnapshotUpdated: (snap) => {
-      skillTree.setEconomySummary(snap.coins, snap.level, snap.skillPoints);
+      skillTree.setProgressionData(snap);
       gameRef?.setProgressionContext(progression.getEngineContext());
     },
   });

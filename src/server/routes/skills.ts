@@ -8,6 +8,23 @@ import type { BrawlSkillId, SkillLoadoutState } from '@shared/types';
 import type { RedisStore, ServerDeps } from '../lib/deps.js';
 import { sanitizeUsername } from '../lib/store.js';
 
+function progKey(username: string): string {
+  return `prog:user:${username.toLowerCase()}`;
+}
+
+async function readUserPrestige(redis: RedisStore, clean: string): Promise<number> {
+  try {
+    const raw = await redis.get(progKey(clean));
+    if (!raw) return 0;
+    const p = JSON.parse(raw) as { prestige?: unknown };
+    return typeof p.prestige === 'number' && Number.isFinite(p.prestige)
+      ? Math.max(0, Math.min(2, Math.floor(p.prestige)))
+      : 0;
+  } catch {
+    return 0;
+  }
+}
+
 function skillsKey(username: string): string {
   return `brawl:skills:${username.toLowerCase()}`;
 }
@@ -35,7 +52,9 @@ export async function getPlayerSkills(
             BRAWL_SKILL_IDS.includes(id) && unlocked.includes(id),
         )
       : [];
-    equipped = Array.from(new Set(equipped)).slice(0, 3);
+    const prestige = await readUserPrestige(redis, clean);
+    const maxSlots = prestige >= 1 ? 4 : 3;
+    equipped = Array.from(new Set(equipped)).slice(0, maxSlots);
 
     const skillPoints =
       typeof parsed.skillPoints === 'number' && Number.isFinite(parsed.skillPoints)
@@ -136,12 +155,16 @@ export function createSkillsRoutes(deps: ServerDeps): Hono {
     if (!Array.isArray(body.equippedSkills)) {
       return c.json({ ok: false, error: 'equippedSkills must be an array' }, 400);
     }
-    const state = await getPlayerSkills(deps.redis, username);
+    const [state, prestige] = await Promise.all([
+      getPlayerSkills(deps.redis, username),
+      readUserPrestige(deps.redis, sanitizeUsername(username) || username),
+    ]);
+    const maxSlots = prestige >= 1 ? 4 : 3;
     const deduped = Array.from(
       new Set(body.equippedSkills.filter((id): id is BrawlSkillId => typeof id === 'string' && BRAWL_SKILL_IDS.includes(id as BrawlSkillId))),
     );
-    if (deduped.length > 3) {
-      return c.json({ ok: false, error: 'Equip up to 3 skills.' }, 400);
+    if (deduped.length > maxSlots) {
+      return c.json({ ok: false, error: `Equip up to ${maxSlots} skills.` }, 400);
     }
     for (const id of deduped) {
       if (!state.unlockedSkills.includes(id)) {

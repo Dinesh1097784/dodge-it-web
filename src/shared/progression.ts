@@ -702,3 +702,374 @@ export function pickSoCloseHighlight(params: {
   candidates.sort((a, b) => b.pct - a.pct);
   return candidates[0];
 }
+
+
+// ============================================================================
+// Grindy Upgrade Suite: Skill Leveling, Arena Materials, Armor, Weapon Forge,
+// 3 Socketable Runes & Prestige I–II (NO perk branches — see FUTURE_UPDATES.md)
+// ============================================================================
+
+import type {
+  ArenaMaterialInventory,
+  ArmorGrade,
+  ArmorSlotId,
+  ArmorSlotState,
+  ArmorSubstatId,
+  BrawlSkillId,
+  ComputedCombatModifiers,
+  MaterialGrade,
+  RuneId,
+  WeaponGrade,
+} from './types.js';
+
+export const MAX_SKILL_LEVEL = 10;
+export const REFINE_RATIO = 5;
+export const ARMOR_REROLL_COST = 80;
+export const PRESTIGE_LEVEL_REQ = 25;
+export const MAX_PRESTIGE = 2;
+
+export const RUNE_SOCKET_UNLOCK_LEVELS = [5, 12, 20] as const;
+
+export const ARENA_MATERIALS: Record<ThemeKey, { name: string; colorHex: string }> = {
+  slate: { name: 'Circuit Shards', colorHex: '#38bdf8' },
+  forest: { name: 'Heartwood Timber', colorHex: '#4ade80' },
+  sunset: { name: 'Dragon Embers', colorHex: '#fb923c' },
+  office: { name: 'Brass Gears', colorHex: '#facc15' },
+  city: { name: 'Neon Cores', colorHex: '#e879f9' },
+};
+
+export const MATERIAL_GRADES: readonly MaterialGrade[] = ['scrap', 'refined', 'pristine'];
+
+export function createEmptyMaterials(): ArenaMaterialInventory {
+  return {
+    slate: { scrap: 0, refined: 0, pristine: 0 },
+    forest: { scrap: 0, refined: 0, pristine: 0 },
+    sunset: { scrap: 0, refined: 0, pristine: 0 },
+    office: { scrap: 0, refined: 0, pristine: 0 },
+    city: { scrap: 0, refined: 0, pristine: 0 },
+  };
+}
+
+export function normalizeMaterials(raw: unknown): ArenaMaterialInventory {
+  const out = createEmptyMaterials();
+  if (!raw || typeof raw !== 'object') return out;
+  const rec = raw as Record<string, Record<string, unknown>>;
+  for (const theme of THEME_KEYS) {
+    const t = rec[theme];
+    if (!t || typeof t !== 'object') continue;
+    for (const g of MATERIAL_GRADES) {
+      const v = Number(t[g]);
+      out[theme][g] = Number.isFinite(v) && v > 0 ? Math.floor(v) : 0;
+    }
+  }
+  return out;
+}
+
+// Skill Leveling (Lv 1 → Lv 10, breakthrough gates at Lv 5 & Lv 10)
+export const SKILL_MATERIAL_THEME: Record<BrawlSkillId, ThemeKey> = {
+  hulk_leap: 'sunset',
+  anchor_slam: 'office',
+  grapple_slingshot: 'forest',
+  meteor_surf: 'sunset',
+  kinetic_reflector: 'slate',
+  phantom_decoy: 'city',
+  chrono_blink: 'slate',
+  shockwave_whip: 'sunset',
+  tectonic_wall: 'office',
+  overclock_surge: 'forest',
+  vortex_swap: 'city',
+};
+
+export function createDefaultSkillLevels(): Record<BrawlSkillId, number> {
+  const out = {} as Record<BrawlSkillId, number>;
+  for (const id of BRAWL_SKILL_IDS) out[id] = 1;
+  return out;
+}
+
+export function normalizeSkillLevels(raw: unknown): Record<BrawlSkillId, number> {
+  const out = createDefaultSkillLevels();
+  if (!raw || typeof raw !== 'object') return out;
+  const rec = raw as Record<string, unknown>;
+  for (const id of BRAWL_SKILL_IDS) {
+    const v = Number(rec[id]);
+    if (Number.isFinite(v)) {
+      out[id] = Math.max(1, Math.min(MAX_SKILL_LEVEL, Math.floor(v)));
+    }
+  }
+  return out;
+}
+
+export function getSkillUpgradeCost(currentLevel: number): {
+  sp: number;
+  coins: number;
+  materialGrade: MaterialGrade | null;
+  materialCount: number;
+} {
+  const next = currentLevel + 1;
+  if (next === 5) {
+    return { sp: 2, coins: 160, materialGrade: 'refined', materialCount: 2 };
+  }
+  if (next === 10) {
+    return { sp: 4, coins: 420, materialGrade: 'pristine', materialCount: 2 };
+  }
+  return {
+    sp: next >= 7 ? 2 : 1,
+    coins: 45 + currentLevel * 35,
+    materialGrade: null,
+    materialCount: 0,
+  };
+}
+
+export function getSkillLevelMultipliers(level: number): { cdMult: number; powerMult: number } {
+  const clamped = Math.max(1, Math.min(MAX_SKILL_LEVEL, Math.floor(level || 1)));
+  return {
+    cdMult: Number(Math.max(0.82, 1 - (clamped - 1) * 0.02).toFixed(3)),
+    powerMult: Number((1 + (clamped - 1) * 0.03).toFixed(3)),
+  };
+}
+
+// Runner Armor / Chassis Upgrades
+export const ARMOR_SLOTS: readonly ArmorSlotId[] = ['boots', 'chestplate', 'gauntlets', 'core'];
+export const ARMOR_GRADES: readonly ArmorGrade[] = ['scrap', 'alloy', 'tempered', 'gilded', 'mythic'];
+export const ARMOR_GRADE_LABELS: Record<ArmorGrade, string> = {
+  scrap: 'Scrap',
+  alloy: 'Alloy',
+  tempered: 'Tempered',
+  gilded: 'Gilded',
+  mythic: 'Mythic',
+};
+export const ARMOR_GRADE_TRIM_HEX: Record<ArmorGrade, string | null> = {
+  scrap: null,
+  alloy: '#cbd5e1',
+  tempered: '#38bdf8',
+  gilded: '#facc15',
+  mythic: '#22d3ee',
+};
+
+export const ARMOR_SLOT_META: Record<ArmorSlotId, { name: string; label: string; theme: ThemeKey; desc: string }> = {
+  boots: { name: 'Boots', label: 'Agility', theme: 'forest', desc: 'Move speed & 0.5s ledge recovery window.' },
+  chestplate: { name: 'Chestplate', label: 'Poise', theme: 'office', desc: 'Reduces incoming knockback (max 18%).' },
+  gauntlets: { name: 'Gauntlets', label: 'Impact', theme: 'sunset', desc: 'Boosts dash-smash & weapon knockback.' },
+  core: { name: 'Core', label: 'Capacitor', theme: 'slate', desc: 'Trims Dash & skill cooldowns.' },
+};
+
+export const ARMOR_SUBSTATS: readonly { id: ArmorSubstatId; label: string }[] = [
+  { id: 'pad_bounce', label: '+5% Pad Bounce' },
+  { id: 'coin_gain', label: '+4% Coin Gain' },
+  { id: 'xp_gain', label: '+3% XP Gain' },
+  { id: 'slow_resist', label: '-5% Slow Duration' },
+];
+
+export function createDefaultArmor(): Record<ArmorSlotId, ArmorSlotState> {
+  return {
+    boots: { slot: 'boots', grade: 'scrap', substat: null },
+    chestplate: { slot: 'chestplate', grade: 'scrap', substat: null },
+    gauntlets: { slot: 'gauntlets', grade: 'scrap', substat: null },
+    core: { slot: 'core', grade: 'scrap', substat: null },
+  };
+}
+
+export function normalizeArmor(raw: unknown): Record<ArmorSlotId, ArmorSlotState> {
+  const out = createDefaultArmor();
+  if (!raw || typeof raw !== 'object') return out;
+  const rec = raw as Record<string, Partial<ArmorSlotState>>;
+  for (const slot of ARMOR_SLOTS) {
+    const entry = rec[slot];
+    if (!entry) continue;
+    const grade = ARMOR_GRADES.includes(entry.grade as ArmorGrade) ? (entry.grade as ArmorGrade) : 'scrap';
+    const validSub = ARMOR_SUBSTATS.some((s) => s.id === entry.substat)
+      ? (entry.substat as ArmorSubstatId)
+      : null;
+    out[slot] = { slot, grade, substat: validSub };
+  }
+  return out;
+}
+
+export function getArmorGradeIndex(grade: ArmorGrade): number {
+  return Math.max(0, ARMOR_GRADES.indexOf(grade));
+}
+
+export function getArmorGradeCost(nextGrade: ArmorGrade): {
+  coins: number;
+  materialGrade: MaterialGrade;
+  materialCount: number;
+} {
+  switch (nextGrade) {
+    case 'alloy':
+      return { coins: 90, materialGrade: 'scrap', materialCount: 3 };
+    case 'tempered':
+      return { coins: 180, materialGrade: 'scrap', materialCount: 6 };
+    case 'gilded':
+      return { coins: 300, materialGrade: 'refined', materialCount: 2 };
+    case 'mythic':
+      return { coins: 500, materialGrade: 'pristine', materialCount: 2 };
+    default:
+      return { coins: 0, materialGrade: 'scrap', materialCount: 0 };
+  }
+}
+
+// Weapon Forge (Grade I → Grade V)
+export const WEAPON_FORGE_THEME: Record<BrawlWeaponId, ThemeKey> = {
+  rocket_launcher: 'sunset',
+  knockback_pistol: 'office',
+  tile_breaker: 'slate',
+  bumper_drone: 'city',
+  lasso_swap: 'city',
+  gravity_well: 'slate',
+  pinball_pad: 'forest',
+  frost_skates: 'forest',
+};
+
+export function createDefaultWeaponGrades(): Record<BrawlWeaponId, WeaponGrade> {
+  const out = {} as Record<BrawlWeaponId, WeaponGrade>;
+  for (const id of Object.keys(BRAWL_WEAPONS) as BrawlWeaponId[]) out[id] = 1;
+  return out;
+}
+
+export function normalizeWeaponGrades(raw: unknown): Record<BrawlWeaponId, WeaponGrade> {
+  const out = createDefaultWeaponGrades();
+  if (!raw || typeof raw !== 'object') return out;
+  const rec = raw as Record<string, unknown>;
+  for (const id of Object.keys(BRAWL_WEAPONS) as BrawlWeaponId[]) {
+    const v = Number(rec[id]);
+    if (Number.isFinite(v)) {
+      out[id] = Math.max(1, Math.min(5, Math.floor(v))) as WeaponGrade;
+    }
+  }
+  return out;
+}
+
+export function getWeaponGradeCost(nextGrade: WeaponGrade): {
+  coins: number;
+  materialGrade: MaterialGrade;
+  materialCount: number;
+} {
+  if (nextGrade === 2) return { coins: 80, materialGrade: 'scrap', materialCount: 3 };
+  if (nextGrade === 3) return { coins: 160, materialGrade: 'scrap', materialCount: 6 };
+  if (nextGrade === 4) return { coins: 260, materialGrade: 'refined', materialCount: 2 };
+  if (nextGrade === 5) return { coins: 420, materialGrade: 'pristine', materialCount: 2 };
+  return { coins: 0, materialGrade: 'scrap', materialCount: 0 };
+}
+
+export function getWeaponGradeStats(weaponId: BrawlWeaponId, gradeRaw: number) {
+  const g = Math.max(1, Math.min(5, Math.floor(gradeRaw || 1)));
+  const step = g - 1;
+  return {
+    grade: g as WeaponGrade,
+    extraAmmo: (weaponId === 'knockback_pistol' || weaponId === 'pinball_pad') && g >= 3 ? 1 : 0,
+    speedMult: Number((1 + step * 0.06).toFixed(2)),
+    powerMult: Number((1 + step * 0.06).toFixed(2)),
+    radiusMult: Number((1 + step * 0.05).toFixed(2)),
+    durBonusSec: Number((step * 0.15).toFixed(2)),
+  };
+}
+
+// 3 Socketable Runes (ONLY the 3 approved — see FUTURE_UPDATES.md for parked ones)
+export const RUNE_IDS: readonly RuneId[] = ['impact_rune', 'edge_runner', 'scavenger'];
+
+export const RUNE_DEFS: Record<
+  RuneId,
+  {
+    id: RuneId;
+    name: string;
+    description: string;
+    craftCoins: number;
+    theme: ThemeKey;
+    materialGrade: MaterialGrade;
+    materialCount: number;
+    colorHex: string;
+  }
+> = {
+  impact_rune: {
+    id: 'impact_rune',
+    name: 'Impact Rune',
+    description: 'Dash-smashing an enemy trims all active skill cooldowns by 0.8s.',
+    craftCoins: 180,
+    theme: 'sunset',
+    materialGrade: 'refined',
+    materialCount: 1,
+    colorHex: '#fb7185',
+  },
+  edge_runner: {
+    id: 'edge_runner',
+    name: 'Edge Runner',
+    description: 'Recovering during the 0.5s ring-fall window grants 1.0s knockback immunity.',
+    craftCoins: 180,
+    theme: 'forest',
+    materialGrade: 'refined',
+    materialCount: 1,
+    colorHex: '#4ade80',
+  },
+  scavenger: {
+    id: 'scavenger',
+    name: 'Scavenger',
+    description: 'Floor pickups auto-magnetize from +1.6m wider radius.',
+    craftCoins: 160,
+    theme: 'city',
+    materialGrade: 'scrap',
+    materialCount: 6,
+    colorHex: '#38bdf8',
+  },
+};
+
+export function getUnlockedRuneSocketCount(level: number, prestige: number): number {
+  if (prestige >= 1) return 3;
+  let count = 0;
+  for (const req of RUNE_SOCKET_UNLOCK_LEVELS) {
+    if (level >= req) count++;
+  }
+  return count;
+}
+
+export function computeCombatModifiers(params: {
+  armor: Record<ArmorSlotId, ArmorSlotState>;
+  equippedRunes: Array<RuneId | null>;
+  prestige: number;
+}): ComputedCombatModifiers {
+  const bootsIdx = getArmorGradeIndex(params.armor.boots.grade);
+  const chestIdx = getArmorGradeIndex(params.armor.chestplate.grade);
+  const gauntIdx = getArmorGradeIndex(params.armor.gauntlets.grade);
+  const coreIdx = getArmorGradeIndex(params.armor.core.grade);
+
+  const chestPoise = Math.min(0.18, chestIdx * 0.045);
+  const prestigePoise = params.prestige >= 2 ? 0.08 : 0;
+  const knockbackResist = Number(Math.min(0.24, chestPoise + prestigePoise).toFixed(3));
+
+  let padBounceMult = 1.0;
+  let coinGainMult = params.prestige >= 2 ? 1.15 : 1.0;
+  let xpGainMult = 1.0;
+  let slowResistMult = 1.0;
+  let maxGradeIdx = 0;
+  for (const slot of ARMOR_SLOTS) {
+    const st = params.armor[slot];
+    const gIdx = getArmorGradeIndex(st.grade);
+    if (gIdx > maxGradeIdx) maxGradeIdx = gIdx;
+    if (st.substat === 'pad_bounce') padBounceMult += 0.05;
+    if (st.substat === 'coin_gain') coinGainMult += 0.04;
+    if (st.substat === 'xp_gain') xpGainMult += 0.03;
+    if (st.substat === 'slow_resist') slowResistMult -= 0.05;
+  }
+
+  const runeSet = new Set(params.equippedRunes.filter((r): r is RuneId => Boolean(r)));
+  const hasScavenger = runeSet.has('scavenger');
+  const maxGrade = ARMOR_GRADES[maxGradeIdx] ?? 'scrap';
+
+  return {
+    moveSpeedMult: Number((1 + bootsIdx * 0.025).toFixed(3)),
+    ledgeGraceBonusSec: Number((bootsIdx * 0.0375).toFixed(3)),
+    knockbackResist,
+    knockbackPowerMult: Number((1 + gauntIdx * 0.05).toFixed(3)),
+    dashCdMult: Number((1 - coreIdx * 0.05).toFixed(3)),
+    skillCdMult: Number((1 - coreIdx * 0.025).toFixed(3)),
+    padBounceMult: Number(padBounceMult.toFixed(3)),
+    slowResistMult: Number(Math.max(0.75, slowResistMult).toFixed(3)),
+    coinGainMult: Number(coinGainMult.toFixed(3)),
+    xpGainMult: Number(xpGainMult.toFixed(3)),
+    pickupMagnetRadius: hasScavenger ? 1.6 : 0,
+    maxSkillSlots: params.prestige >= 1 ? 4 : 3,
+    hasImpactRune: runeSet.has('impact_rune'),
+    hasEdgeRunner: runeSet.has('edge_runner'),
+    hasScavenger,
+    armorTrimHex: ARMOR_GRADE_TRIM_HEX[maxGrade],
+  };
+}

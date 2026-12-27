@@ -696,7 +696,7 @@ body.skills-screen-active #live-board {
 #ygg-hud {
   position: absolute;
   inset: 0;
-  z-index: 5;
+  z-index: 25;
   pointer-events: none;
 }
 
@@ -707,6 +707,11 @@ body.skills-screen-active #live-board {
   overflow: hidden;
   color: #eef3ff;
   font-family: 'IBM Plex Mono', 'Bricolage Grotesque', monospace;
+  pointer-events: none;
+}
+
+.ygg-ui-root .ygg-node-btn {
+  pointer-events: auto;
 }
 
 .ygg-ui-title {
@@ -3057,4 +3062,276 @@ body.brawl-personal-open #pov-crosshair {
   .armory-grid { grid-template-columns: repeat(2, 1fr); }
   .passport-book { grid-template-columns: 1fr; }
   .passport-spine { display: none; }
+}
+
+
+/* ============================================================================
+   Grindy Upgrade Suite CSS: Forge Sub-Tabs, Skill Tree Expansion + Upgrade,
+   Armor/Weapon/Rune/Prestige Cards & Material Drop Pills
+   ============================================================================ */
+
+.forge-sub-bar {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.forge-sub-btn {
+  padding: 6px 16px;
+  border: 1.5px solid #2e3957;
+  background: #1d253b;
+  color: #cbd5e1;
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.forge-sub-btn.active {
+  background: #7dd3fc;
+  color: #0f172a;
+  border-color: #7dd3fc;
+}
+
+.forge-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+}
+
+.forge-grid-3 {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+}
+
+.forge-mat-grid {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.forge-mat-card {
+  padding: 8px;
+  background: #1d253b;
+  border: 1.5px solid #2e3957;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  text-align: center;
+}
+
+.forge-mat-name {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 10.5px;
+  font-weight: 800;
+}
+
+.forge-mat-counts {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 9.5px;
+  color: #cbd5e1;
+}
+
+.forge-mat-btns {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.forge-mini-btn {
+  padding: 4px 6px;
+  border: 1px solid #f5d96f;
+  background: transparent;
+  color: #f5d96f;
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 9.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.forge-mini-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.forge-card {
+  padding: 12px;
+  background: #1d253b;
+  border: 1.5px solid #2e3957;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  color: #f8fafc;
+}
+
+.forge-card.is-done {
+  border-color: #22c55e;
+  background: #14332a;
+}
+
+.forge-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+}
+
+.forge-grade-pill {
+  padding: 2px 8px;
+  background: #2b3552;
+  color: #f5d96f;
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 9.5px;
+  font-weight: 800;
+}
+
+.forge-card-sub {
+  font-size: 11px;
+  color: #94a3b8;
+}
+
+.forge-substat {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 10.5px;
+  color: #7dd3fc;
+}
+
+.forge-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-top: auto;
+}
+
+.armory-act-btn.is-sec {
+  border-color: #7dd3fc;
+  color: #7dd3fc;
+}
+
+.forge-socket-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  margin-bottom: 6px;
+}
+
+.forge-socket {
+  padding: 10px;
+  background: #1d253b;
+  border: 2px dashed #7dd3fc;
+  text-align: center;
+  color: #f8fafc;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.forge-socket.locked {
+  border-color: #334155;
+  color: #64748b;
+}
+
+.forge-kicker {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 9.5px;
+  font-weight: 700;
+  color: #94a3b8;
+}
+
+.forge-socket-val {
+  font-family: 'Bricolage Grotesque', sans-serif;
+  font-size: 15px;
+  font-weight: 800;
+}
+
+/* Skill Tree expansion strip + Upgrade button */
+.ygg-exp-strip {
+  position: absolute;
+  bottom: 22px;
+  left: 28px;
+  z-index: 40;
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  pointer-events: auto;
+}
+
+.ygg-exp-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 6px 12px;
+  border: 2px solid #334155;
+  background: rgba(15, 23, 42, 0.9);
+  color: #e2e8f0;
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 10.5px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.ygg-exp-btn small {
+  font-size: 8.5px;
+  color: #7dd3fc;
+}
+
+.ygg-exp-btn.eq {
+  border-color: #facc15;
+}
+
+.ygg-exp-btn.sel {
+  background: #facc15;
+  color: #0f172a;
+  border-color: #0f172a;
+}
+
+.ygg-exp-btn.sel small {
+  color: #0f172a;
+}
+
+.ygg-upg-btn {
+  width: 100%;
+  margin-top: 6px;
+  padding: 8px 10px;
+  border: 2px solid #0f172a;
+  background: #7dd3fc;
+  color: #0f172a;
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 10.5px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.ygg-upg-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.ygg-upg-max {
+  margin-top: 6px;
+  padding: 6px;
+  text-align: center;
+  background: #dcfce7;
+  color: #166534;
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 10.5px;
+  font-weight: 800;
+}
+
+.rew-pill.mat {
+  background: #f3e8ff;
+  color: #6b21a8;
+}
+
+@media (max-width: 780px) {
+  .forge-grid-2,
+  .forge-grid-3,
+  .forge-mat-grid,
+  .forge-socket-row {
+    grid-template-columns: 1fr;
+  }
 }

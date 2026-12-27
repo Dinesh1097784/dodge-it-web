@@ -1,25 +1,49 @@
 import { BRAWL_SKILLS, BRAWL_WEAPONS } from '@shared/brawlConstants';
 import {
+  ARENA_MATERIALS,
+  ARMOR_GRADE_LABELS,
+  ARMOR_GRADES,
+  ARMOR_REROLL_COST,
+  ARMOR_SLOT_META,
+  ARMOR_SLOTS,
+  ARMOR_SUBSTATS,
   COSMETIC_CATALOG,
   DAILY_VAULT_COIN_REWARD,
   DAILY_VAULT_SP_REWARD,
+  getArmorGradeCost,
+  getArmorGradeIndex,
+  getWeaponGradeCost,
   getWorldDropEvent,
+  MAX_PRESTIGE,
+  PRESTIGE_LEVEL_REQ,
+  REFINE_RATIO,
+  RUNE_DEFS,
+  RUNE_IDS,
+  RUNE_SOCKET_UNLOCK_LEVELS,
   SECRET_ACHIEVEMENT_IDS,
   STREAK_FREEZE_COST,
+  WEAPON_FORGE_THEME,
 } from '@shared/progression';
+import { THEME_KEYS } from '@shared/constants';
 import type {
+  ArmorSlotId,
   BrawlSkillId,
   BrawlWeaponId,
   CosmeticCategory,
   CrateRewardResult,
   DailyBountyMetric,
+  MaterialGrade,
   MatchRewardSummary,
   ProgressionSnapshot,
+  RuneId,
   SecretAchievementDef,
+  ThemeKey,
+  WeaponGrade,
 } from '@shared/types';
 import type { ProgressionEngineContext } from '../game/engine.js';
 
-type ProgTab = 'bounties' | 'armory' | 'mastery' | 'passport';
+type ProgTab = 'bounties' | 'armory' | 'forge' | 'mastery' | 'passport';
+type ForgeSubTab = 'armor' | 'weapons' | 'runes' | 'prestige';
 
 const THEME_NAMES: Record<string, string> = {
   slate: 'SLATE',
@@ -88,6 +112,7 @@ export class ProgressionController {
   private modal: HTMLElement | null;
   private bodyEl: HTMLElement | null;
   private activeTab: ProgTab = 'bounties';
+  private forgeSub: ForgeSubTab = 'armor';
   private snapshot: ProgressionSnapshot | null = null;
   private serverOffsetMs = 0;
   private lastEpoch = -1;
@@ -121,6 +146,10 @@ export class ProgressionController {
       isDailyWinner: this.snapshot.isDailyWinner,
       winStreak: this.snapshot.winStreak,
       mastery: this.snapshot.mastery,
+      prestige: this.snapshot.prestige,
+      skillLevels: this.snapshot.skillLevels,
+      weaponGrades: this.snapshot.weaponGrades,
+      combatModifiers: this.snapshot.combatModifiers,
     };
   }
 
@@ -289,6 +318,8 @@ export class ProgressionController {
       this.renderBounties(s);
     } else if (this.activeTab === 'armory') {
       this.renderArmory(s);
+    } else if (this.activeTab === 'forge') {
+      this.renderForge(s);
     } else if (this.activeTab === 'mastery') {
       this.renderMastery(s);
     } else {
@@ -436,6 +467,243 @@ export class ProgressionController {
         void this.equipCosmetic(cat as CosmeticCategory, id || null);
       });
     });
+  }
+
+  private renderForge(s: ProgressionSnapshot): void {
+    if (!this.bodyEl) return;
+    const subTabsHtml = (
+      [
+        ['armor', 'Armor'],
+        ['weapons', 'Weapons'],
+        ['runes', 'Runes'],
+        ['prestige', 'Prestige'],
+      ] as Array<[ForgeSubTab, string]>
+    )
+      .map(
+        ([k, lbl]) =>
+          `<button type="button" class="forge-sub-btn${this.forgeSub === k ? ' active' : ''}" data-forge-sub="${k}">${lbl}</button>`,
+      )
+      .join('');
+
+    let innerHtml = '';
+    if (this.forgeSub === 'armor') {
+      const cards = ARMOR_SLOTS.map((slot) => {
+        const meta = ARMOR_SLOT_META[slot];
+        const st = s.armor[slot];
+        const curIdx = getArmorGradeIndex(st.grade);
+        const isMax = curIdx >= ARMOR_GRADES.length - 1;
+        const nextGrade = isMax ? st.grade : ARMOR_GRADES[curIdx + 1];
+        const cost = getArmorGradeCost(nextGrade);
+        const mat = ARENA_MATERIALS[meta.theme];
+        const haveMat = s.materials[meta.theme][cost.materialGrade];
+        const canUp = !isMax && s.coins >= cost.coins && haveMat >= cost.materialCount;
+        const subLbl = st.substat
+          ? ARMOR_SUBSTATS.find((x) => x.id === st.substat)?.label ?? st.substat
+          : curIdx >= 2
+            ? 'Ready to roll'
+            : 'Unlocks at Tempered';
+        const canReroll = curIdx >= 2 && s.coins >= ARMOR_REROLL_COST;
+        return `
+        <div class="forge-card grade-${st.grade}">
+          <div class="forge-card-head">
+            <strong>${meta.name}</strong>
+            <span class="forge-grade-pill">${ARMOR_GRADE_LABELS[st.grade]}</span>
+          </div>
+          <div class="forge-card-sub">${meta.label} · ${meta.desc}</div>
+          <div class="forge-substat">Substat: <strong>${subLbl}</strong></div>
+          <div class="forge-actions">
+            ${
+              isMax
+                ? '<span class="prog-badge done">MYTHIC MAX</span>'
+                : `<button type="button" class="armory-act-btn" data-armor-up="${slot}" ${canUp ? '' : 'disabled'}>Grade Up · ${cost.coins} C · ${cost.materialCount} ${cost.materialGrade} ${mat.name}</button>`
+            }
+            <button type="button" class="armory-act-btn is-sec" data-armor-reroll="${slot}" ${canReroll ? '' : 'disabled'}>Reroll · ${ARMOR_REROLL_COST} C</button>
+          </div>
+        </div>`;
+      }).join('');
+      innerHtml = `<div class="prog-center-heading">RUNNER CHASSIS &amp; ARMOR</div><div class="forge-grid-2">${cards}</div>`;
+    } else if (this.forgeSub === 'weapons') {
+      const matRows = THEME_KEYS.map((theme) => {
+        const m = ARENA_MATERIALS[theme];
+        const inv = s.materials[theme];
+        return `
+        <div class="forge-mat-card">
+          <div class="forge-mat-name" style="color:${m.colorHex}">${m.name}</div>
+          <div class="forge-mat-counts">Scrap: <strong>${inv.scrap}</strong> · Refined: <strong>${inv.refined}</strong> · Pristine: <strong>${inv.pristine}</strong></div>
+          <div class="forge-mat-btns">
+            <button type="button" class="forge-mini-btn" data-refine="${theme}|scrap" ${inv.scrap >= REFINE_RATIO ? '' : 'disabled'}>5→1 Refined</button>
+            <button type="button" class="forge-mini-btn" data-refine="${theme}|refined" ${inv.refined >= REFINE_RATIO ? '' : 'disabled'}>5→1 Pristine</button>
+          </div>
+        </div>`;
+      }).join('');
+
+      const wCards = (Object.keys(BRAWL_WEAPONS) as BrawlWeaponId[])
+        .map((wId) => {
+          const def = BRAWL_WEAPONS[wId];
+          const g = s.weaponGrades[wId] ?? 1;
+          const isMax = g >= 5;
+          const nextG = (Math.min(5, g + 1)) as WeaponGrade;
+          const cost = getWeaponGradeCost(nextG);
+          const theme = WEAPON_FORGE_THEME[wId];
+          const mat = ARENA_MATERIALS[theme];
+          const canUp = !isMax && s.coins >= cost.coins && s.materials[theme][cost.materialGrade] >= cost.materialCount;
+          return `
+          <div class="forge-card compact">
+            <div class="forge-card-head">
+              <strong>${def.name}</strong>
+              <span class="forge-grade-pill">Grade ${['I', 'II', 'III', 'IV', 'V'][g - 1]}</span>
+            </div>
+            <div class="forge-card-sub">Uses ${mat.name}</div>
+            ${
+              isMax
+                ? '<span class="prog-badge done">GRADE V MAX</span>'
+                : `<button type="button" class="armory-act-btn" data-weapon-up="${wId}" ${canUp ? '' : 'disabled'}>Forge Grade ${['I', 'II', 'III', 'IV', 'V'][nextG - 1]} · ${cost.coins} C · ${cost.materialCount} ${cost.materialGrade}</button>`
+            }
+          </div>`;
+        })
+        .join('');
+
+      innerHtml = `
+        <div class="prog-center-heading">ARENA MATERIALS (5→1 REFINE)</div>
+        <div class="forge-mat-grid">${matRows}</div>
+        <div class="prog-center-heading">WEAPON FORGE (GRADE I → V)</div>
+        <div class="forge-grid-2">${wCards}</div>
+      `;
+    } else if (this.forgeSub === 'runes') {
+      const socketsHtml = RUNE_SOCKET_UNLOCK_LEVELS.map((reqLvl, idx) => {
+        const unlocked = idx < s.unlockedRuneSockets;
+        const eq = s.equippedRunes[idx];
+        const eqDef = eq ? RUNE_DEFS[eq] : null;
+        return `
+        <div class="forge-socket${unlocked ? '' : ' locked'}">
+          <div class="forge-kicker">SOCKET ${idx + 1} · ${unlocked ? 'OPEN' : `LV ${reqLvl}`}</div>
+          <div class="forge-socket-val">${eqDef ? eqDef.name : unlocked ? 'Empty' : 'Locked'}</div>
+          ${eqDef ? `<button type="button" class="forge-mini-btn" data-rune-unequip="${idx}">Remove</button>` : ''}
+        </div>`;
+      }).join('');
+
+      const runeCards = RUNE_IDS.map((rid) => {
+        const def = RUNE_DEFS[rid];
+        const owned = s.ownedRunes.includes(rid);
+        const eqIdx = s.equippedRunes.indexOf(rid);
+        const mat = ARENA_MATERIALS[def.theme];
+        const canCraft = !owned && s.coins >= def.craftCoins && s.materials[def.theme][def.materialGrade] >= def.materialCount;
+        const openSocketIdx = s.equippedRunes.findIndex((x, i) => !x && i < s.unlockedRuneSockets);
+        return `
+        <div class="forge-card">
+          <div class="forge-card-head">
+            <strong style="color:${def.colorHex}">${def.name}</strong>
+            <span class="forge-grade-pill">${owned ? (eqIdx >= 0 ? `Socket ${eqIdx + 1}` : 'Owned') : 'Uncrafted'}</span>
+          </div>
+          <div class="forge-card-sub">${def.description}</div>
+          ${
+            !owned
+              ? `<button type="button" class="armory-act-btn" data-rune-craft="${rid}" ${canCraft ? '' : 'disabled'}>Craft · ${def.craftCoins} C · ${def.materialCount} ${def.materialGrade} ${mat.name}</button>`
+              : eqIdx >= 0
+                ? `<button type="button" class="armory-act-btn is-eq" data-rune-unequip="${eqIdx}">Unequip</button>`
+                : `<button type="button" class="armory-act-btn" data-rune-equip="${openSocketIdx >= 0 ? openSocketIdx : 0}|${rid}" ${openSocketIdx >= 0 ? '' : 'disabled'}>${openSocketIdx >= 0 ? `Equip Socket ${openSocketIdx + 1}` : 'No Open Socket'}</button>`
+          }
+        </div>`;
+      }).join('');
+
+      innerHtml = `
+        <div class="prog-center-heading">RUNE SOCKETS (${s.unlockedRuneSockets}/3 OPEN)</div>
+        <div class="forge-socket-row">${socketsHtml}</div>
+        <div class="prog-center-heading">SOCKETABLE RUNES</div>
+        <div class="forge-grid-3">${runeCards}</div>
+      `;
+    } else {
+      const pct = Math.min(100, Math.round((s.level / PRESTIGE_LEVEL_REQ) * 100));
+      innerHtml = `
+        <div class="striped-drop-banner">
+          <div class="sdb-left">
+            <div class="sdb-kicker">Prestige / Ascension</div>
+            <div class="sdb-title">PRESTIGE ${s.prestige} / ${MAX_PRESTIGE}</div>
+            <div class="sdb-desc">Resets Account Level to 1 while keeping ALL gear, skills, cosmetics, materials, mastery &amp; runes.</div>
+          </div>
+          <div class="sdb-timer-box">
+            <div class="sdb-timer-lbl">Requirement</div>
+            <div class="sdb-timer-val">LV ${s.level}/${PRESTIGE_LEVEL_REQ}</div>
+          </div>
+        </div>
+        <div class="prog-bar" style="height:12px;"><div class="prog-bar-fill" style="width:${pct}%"></div></div>
+        <div class="forge-grid-2">
+          <div class="forge-card${s.prestige >= 1 ? ' is-done' : ''}">
+            <div class="forge-card-head"><strong>Prestige I</strong><span class="forge-grade-pill">${s.prestige >= 1 ? 'ACTIVE' : 'LV 25'}</span></div>
+            <div class="forge-card-sub">Permanently unlocks +1 Extra Skill Slot (Slot [4]) across Skill Tree, Brawl Lobby, HUD dial, and keybind 4 + Silver Star badge.</div>
+          </div>
+          <div class="forge-card${s.prestige >= 2 ? ' is-done' : ''}">
+            <div class="forge-card-head"><strong>Prestige II</strong><span class="forge-grade-pill">${s.prestige >= 2 ? 'ACTIVE' : 'LV 25'}</span></div>
+            <div class="forge-card-sub">Permanently grants +8% Pushback Tolerance (soft-capped at 24% with Chestplate) and +15% Coins &amp; Arena Material drops.</div>
+          </div>
+        </div>
+        <button type="button" class="vault-claim-wide" id="prog-ascend-btn" ${s.canAscend ? '' : 'disabled'}>
+          ${s.prestige >= MAX_PRESTIGE ? 'Max Prestige Reached (II)' : s.canAscend ? `ASCEND TO PRESTIGE ${s.prestige + 1}` : `Reach Level ${PRESTIGE_LEVEL_REQ} to Ascend`}
+        </button>
+      `;
+    }
+
+    this.bodyEl.innerHTML = `<div class="forge-sub-bar">${subTabsHtml}</div>${innerHtml}`;
+
+    this.bodyEl.querySelectorAll<HTMLButtonElement>('[data-forge-sub]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.forgeSub = btn.getAttribute('data-forge-sub') as ForgeSubTab;
+        this.renderForge(s);
+      });
+    });
+    this.bodyEl.querySelectorAll<HTMLButtonElement>('[data-armor-up]').forEach((btn) => {
+      btn.addEventListener('click', () => void this.forgePost('/api/progression/armor/upgrade', { slot: btn.getAttribute('data-armor-up') as ArmorSlotId }, 'Armor upgraded!'));
+    });
+    this.bodyEl.querySelectorAll<HTMLButtonElement>('[data-armor-reroll]').forEach((btn) => {
+      btn.addEventListener('click', () => void this.forgePost('/api/progression/armor/reroll', { slot: btn.getAttribute('data-armor-reroll') as ArmorSlotId }, 'Substat rerolled!'));
+    });
+    this.bodyEl.querySelectorAll<HTMLButtonElement>('[data-refine]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const [theme, fromGrade] = (btn.getAttribute('data-refine') || '').split('|');
+        void this.forgePost('/api/progression/materials/refine', { theme: theme as ThemeKey, fromGrade: fromGrade as MaterialGrade }, 'Materials refined!');
+      });
+    });
+    this.bodyEl.querySelectorAll<HTMLButtonElement>('[data-weapon-up]').forEach((btn) => {
+      btn.addEventListener('click', () => void this.forgePost('/api/progression/weapon/upgrade', { weaponId: btn.getAttribute('data-weapon-up') as BrawlWeaponId }, 'Weapon graded up!'));
+    });
+    this.bodyEl.querySelectorAll<HTMLButtonElement>('[data-rune-craft]').forEach((btn) => {
+      btn.addEventListener('click', () => void this.forgePost('/api/progression/rune/craft', { runeId: btn.getAttribute('data-rune-craft') as RuneId }, 'Rune crafted!'));
+    });
+    this.bodyEl.querySelectorAll<HTMLButtonElement>('[data-rune-equip]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const [idxStr, rid] = (btn.getAttribute('data-rune-equip') || '').split('|');
+        void this.forgePost('/api/progression/rune/equip', { socketIndex: Number(idxStr), runeId: rid as RuneId }, 'Rune equipped!');
+      });
+    });
+    this.bodyEl.querySelectorAll<HTMLButtonElement>('[data-rune-unequip]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        void this.forgePost('/api/progression/rune/equip', { socketIndex: Number(btn.getAttribute('data-rune-unequip')), runeId: null }, 'Rune removed.');
+      });
+    });
+    this.bodyEl.querySelector('#prog-ascend-btn')?.addEventListener('click', () => {
+      void this.forgePost('/api/progression/prestige/ascend', {}, 'Ascended! Prestige bonus unlocked!');
+    });
+  }
+
+  private async forgePost(url: string, body: Record<string, unknown>, okMsg: string): Promise<void> {
+    if (!this.callbacks.requireUsername()) return;
+    try {
+      const res = await fetch(url, {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      const data = (await res.json()) as { ok?: boolean; error?: string; snapshot?: ProgressionSnapshot };
+      if (!res.ok || !data.ok || !data.snapshot) {
+        this.callbacks.onToast(data.error || 'Action failed.');
+        return;
+      }
+      this.applySnapshot(data.snapshot);
+      this.callbacks.onToast(okMsg);
+    } catch {
+      this.callbacks.onToast('Network error.');
+    }
   }
 
   private renderMastery(s: ProgressionSnapshot): void {
@@ -681,12 +949,19 @@ export class ProgressionController {
       </div>`
       : '';
 
+    const matDropsHtml = Array.isArray(reward.materialDrops) && reward.materialDrops.length > 0
+      ? reward.materialDrops
+          .map((m) => `<span class="rew-pill mat">+${m.amount} ${m.name}</span>`)
+          .join('')
+      : '';
+
     el.style.display = 'block';
     el.innerHTML = `
       <div class="rew-deltas">
         <span class="rew-pill xp">+${reward.xpDelta} XP</span>
         <span class="rew-pill sp">+${reward.spDelta} SP</span>
         <span class="rew-pill coins">+${reward.coinsDelta} COINS</span>
+        ${matDropsHtml}
         ${lvlHtml}
         ${freezeHtml}
       </div>

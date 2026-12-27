@@ -487,7 +487,12 @@ export type BrawlSkillId =
   | 'grapple_slingshot'
   | 'meteor_surf'
   | 'kinetic_reflector'
-  | 'phantom_decoy';
+  | 'phantom_decoy'
+  | 'chrono_blink'
+  | 'shockwave_whip'
+  | 'tectonic_wall'
+  | 'overclock_surge'
+  | 'vortex_swap';
 
 export type BrawlSkillBranch = 'might' | 'agility' | 'trickery';
 
@@ -919,6 +924,60 @@ export interface ProgressionSnapshot {
   passport: ArenaPassportEntry[];
   secretAchievements: UnlockedSecretAchievement[];
   soClose: SoCloseHighlight | null;
+  prestige: number;
+  maxSkillSlots: 3 | 4;
+  canAscend: boolean;
+  skillLevels: Record<BrawlSkillId, number>;
+  materials: ArenaMaterialInventory;
+  armor: Record<ArmorSlotId, ArmorSlotState>;
+  weaponGrades: Record<BrawlWeaponId, WeaponGrade>;
+  ownedRunes: RuneId[];
+  equippedRunes: Array<RuneId | null>;
+  unlockedRuneSockets: number;
+  combatModifiers: ComputedCombatModifiers;
+}
+
+export type MaterialGrade = 'scrap' | 'refined' | 'pristine';
+export type ArenaMaterialInventory = Record<ThemeKey, Record<MaterialGrade, number>>;
+
+export interface MaterialDropEntry {
+  theme: ThemeKey;
+  name: string;
+  grade: MaterialGrade;
+  amount: number;
+}
+
+export type ArmorSlotId = 'boots' | 'chestplate' | 'gauntlets' | 'core';
+export type ArmorGrade = 'scrap' | 'alloy' | 'tempered' | 'gilded' | 'mythic';
+export type ArmorSubstatId = 'pad_bounce' | 'coin_gain' | 'xp_gain' | 'slow_resist';
+
+export interface ArmorSlotState {
+  slot: ArmorSlotId;
+  grade: ArmorGrade;
+  substat: ArmorSubstatId | null;
+}
+
+export type WeaponGrade = 1 | 2 | 3 | 4 | 5;
+
+export type RuneId = 'impact_rune' | 'edge_runner' | 'scavenger';
+
+export interface ComputedCombatModifiers {
+  moveSpeedMult: number;
+  ledgeGraceBonusSec: number;
+  knockbackResist: number;
+  knockbackPowerMult: number;
+  dashCdMult: number;
+  skillCdMult: number;
+  padBounceMult: number;
+  slowResistMult: number;
+  coinGainMult: number;
+  xpGainMult: number;
+  pickupMagnetRadius: number;
+  maxSkillSlots: 3 | 4;
+  hasImpactRune: boolean;
+  hasEdgeRunner: boolean;
+  hasScavenger: boolean;
+  armorTrimHex: string | null;
 }
 
 export interface MatchRewardTelemetry {
@@ -956,6 +1015,7 @@ export interface MatchRewardSummary {
   newlyUnlockedSecrets: SecretAchievementDef[];
   crate: CrateRewardResult | null;
   soClose: SoCloseHighlight | null;
+  materialDrops: MaterialDropEntry[];
   snapshot: ProgressionSnapshot;
 }
 

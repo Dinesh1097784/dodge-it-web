@@ -47,7 +47,7 @@ describe('DODGE IT Standalone Brawl Simulation & Systems', () => {
     expect(BRAWL_WEAPON_IDS).toContain('rocket_launcher');
     expect(BRAWL_WEAPON_IDS).toContain('knockback_pistol');
     expect(BRAWL_WEAPONS.knockback_pistol.ammo).toBe(4);
-    expect(BRAWL_SKILL_IDS).toHaveLength(6);
+    expect(BRAWL_SKILL_IDS).toHaveLength(11);
     expect(BRAWL_SKILLS.hulk_leap.primeWindowSec).toBe(2.5);
     expect(BRAWL_SKILLS.anchor_slam.primeWindowSec).toBe(3.0);
     expect(BRAWL_SKILLS.kinetic_reflector.primeWindowSec).toBe(4.0);
@@ -341,7 +341,7 @@ describe('DODGE IT Standalone Brawl Simulation & Systems', () => {
       equippedSkills: string[];
     };
     expect(initial.skillPoints).toBe(3);
-    expect(initial.unlockedSkills).toHaveLength(6);
+    expect(initial.unlockedSkills).toHaveLength(11);
     expect(initial.unlockedSkills).toContain('hulk_leap');
     expect(initial.unlockedSkills).toContain('kinetic_reflector');
 
