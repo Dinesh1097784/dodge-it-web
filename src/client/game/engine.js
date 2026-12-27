@@ -5059,9 +5059,9 @@ export function bootGame(hooks = {}) {
         const isAlliedBot = Boolean(
           coopSession && coopSession.isBrawl && (coopSession.teamSize || 1) > 1 && botTeamId === coopSession.localTeamId
         );
-        const tagBorderHex = isAlliedBot ? '#22d3ee' : ('#' + def.color.toString(16).padStart(6, '0'));
+        const tagBorderHex = isAlliedBot ? '#22c55e' : ('#' + def.color.toString(16).padStart(6, '0'));
         const tagLabel = isAlliedBot ? `ALLY · ${def.name}` : def.name;
-        const tagBgStyle = isAlliedBot ? ';background:rgba(8,47,73,0.92);color:#67e8f9' : '';
+        const tagBgStyle = isAlliedBot ? ';background:rgba(5,46,22,0.92);color:#86efac' : '';
         const tagEl = document.createElement('div');
         tagEl.className = isAlliedBot ? 'bot-tag ally-tag' : 'bot-tag';
         tagEl.innerHTML = `
@@ -6847,9 +6847,9 @@ export function bootGame(hooks = {}) {
           const isAllyHuman = Boolean(
             coopSession && coopSession.isBrawl && (coopSession.teamSize || 1) > 1 && p.teamId === coopSession.localTeamId
           );
-          const hBorder = isAllyHuman ? '#22d3ee' : ('#' + color.toString(16).padStart(6, '0'));
+          const hBorder = isAllyHuman ? '#22c55e' : ('#' + color.toString(16).padStart(6, '0'));
           const hLabel = isAllyHuman ? `ALLY · ${p.username}` : p.username;
-          const hBgStyle = isAllyHuman ? ';background:rgba(8,47,73,0.92);color:#67e8f9' : '';
+          const hBgStyle = isAllyHuman ? ';background:rgba(5,46,22,0.92);color:#86efac' : '';
           const tagEl = document.createElement('div');
           tagEl.className = isAllyHuman ? 'bot-tag coop-human-tag ally-tag' : 'bot-tag coop-human-tag';
           tagEl.innerHTML = `
