@@ -81,7 +81,50 @@ const SKILL_ICONS: Record<string, string> = {
   meteor_surf: '<circle cx="15" cy="15" r="4" stroke="currentColor" stroke-width="1.9" fill="none"/><path d="M5 7l6 6M8 5l4 4M4 11l4 4" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>',
   kinetic_reflector: '<path d="M6 6l12 12M18 6L6 18M12 3v3M12 18v3" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>',
   phantom_decoy: '<path d="M7 19V11a5 5 0 0 1 10 0v8l-2.5-2-2.5 2-2.5-2L7 19z" stroke="currentColor" stroke-width="1.9" fill="none" stroke-linejoin="round"/><circle cx="10.2" cy="11" r="1" fill="currentColor"/><circle cx="13.8" cy="11" r="1" fill="currentColor"/>',
+  chrono_blink: '<path d="M7 4h10M7 20h10M8 4l4 7 4-7M8 20l4-7 4 7" stroke="currentColor" stroke-width="1.9" fill="none" stroke-linejoin="round"/>',
+  shockwave_whip: '<path d="M4 18c4-1 5-6 9-8s5-4 7-5" stroke="currentColor" stroke-width="2.1" fill="none" stroke-linecap="round"/><path d="M14 14l4 2-2 4" stroke="currentColor" stroke-width="1.9" fill="none" stroke-linecap="round"/>',
+  tectonic_wall: '<rect x="5" y="6" width="14" height="12" stroke="currentColor" stroke-width="1.9" fill="none"/><path d="M5 12h14M10 6v6M15 12v6" stroke="currentColor" stroke-width="1.8"/>',
+  overclock_surge: '<path d="M13 3L5 14h6l-1 7 9-11h-6l0-7z" stroke="currentColor" stroke-width="1.9" fill="none" stroke-linejoin="round"/>',
+  vortex_swap: '<circle cx="12" cy="12" r="2.2" fill="currentColor"/><path d="M5 12a7 7 0 0 1 12-4.8M19 12a7 7 0 0 1-12 4.8" stroke="currentColor" stroke-width="1.9" fill="none" stroke-linecap="round"/>',
 };
+
+const RUNE_ICONS: Record<RuneId, string> = {
+  impact_rune: '<path d="M14 2L6 13h6l-1 9 8-11h-6l1-9z" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/>',
+  edge_runner: '<path d="M4 18h5v-5h5V8h6M16 5l4 3-3 4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>',
+  scavenger: '<path d="M6 5v7a6 6 0 0 0 12 0V5M4 5h4M16 5h4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>',
+};
+
+const VOXEL_RUNNER_SVG = `
+<svg class="forge-runner-svg" viewBox="0 0 120 180" shape-rendering="crispEdges" aria-hidden="true">
+  <!-- Hair -->
+  <rect x="20" y="10" width="80" height="22" fill="#2b1b12"/>
+  <rect x="20" y="30" width="80" height="6" fill="#3a2518"/>
+  <!-- Head -->
+  <rect x="24" y="32" width="72" height="44" fill="#f3cbb0"/>
+  <rect x="36" y="48" width="9" height="9" fill="#18120f"/>
+  <rect x="75" y="48" width="9" height="9" fill="#18120f"/>
+  <rect x="48" y="64" width="24" height="5" fill="#7c362c"/>
+  <!-- Shirt torso -->
+  <rect x="24" y="76" width="72" height="54" fill="#f4efe6"/>
+  <rect x="57" y="78" width="6" height="36" fill="#67b7f7"/>
+  <polygon points="57,114 63,114 60,121" fill="#67b7f7"/>
+  <!-- Arms -->
+  <rect x="8" y="78" width="16" height="40" fill="#f4efe6"/>
+  <rect x="96" y="78" width="16" height="40" fill="#f4efe6"/>
+  <!-- Hands -->
+  <rect x="8" y="118" width="16" height="16" fill="#f3cbb0"/>
+  <rect x="96" y="118" width="16" height="16" fill="#f3cbb0"/>
+  <!-- Legs -->
+  <rect x="30" y="130" width="26" height="32" fill="#f4efe6"/>
+  <rect x="64" y="130" width="26" height="32" fill="#f4efe6"/>
+  <!-- Shoes -->
+  <rect x="28" y="160" width="28" height="14" fill="#2a3142"/>
+  <rect x="64" y="160" width="28" height="14" fill="#2a3142"/>
+</svg>`;
+
+const LOCK_ICON_SVG = '<svg viewBox="0 0 24 24" class="rune-lock-svg" aria-hidden="true"><rect x="6" y="11" width="12" height="9" rx="1" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3" fill="none" stroke="currentColor" stroke-width="2"/></svg>';
+const STAR_ICON_SVG = '<svg viewBox="0 0 24 24" class="prestige-star-svg" aria-hidden="true"><path d="M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.3l-5.9 3.2 1.2-6.5L2.5 9.4l6.6-.9L12 2.5z" fill="currentColor"/></svg>';
+const FLAG_SVG = '<svg viewBox="0 0 42 54" class="prestige-flag-svg" aria-hidden="true"><rect x="34" y="2" width="3.5" height="52" fill="#f8fafc"/><path d="M34 5H4l8 9-8 9h30z" fill="#f5d96f" stroke="#c89f2c" stroke-width="1.5"/></svg>';
 
 const COSMETIC_ICONS: Record<CosmeticCategory, string> = {
   crown: '<path d="M4 17L6 8l4 4 2-5 2 5 4-4 2 9H4z" stroke="currentColor" stroke-width="1.9" fill="none" stroke-linejoin="round"/>',
@@ -207,7 +250,11 @@ export class ProgressionController {
     document.getElementById('prog-close-btn')?.addEventListener('click', () => this.close());
     document.getElementById('btn-vault')?.addEventListener('click', () => this.open('bounties'));
     document.getElementById('menu-economy-bar')?.addEventListener('click', () => this.open('bounties'));
-    document.getElementById('brawl-lobby-economy')?.addEventListener('click', () => this.open('bounties'));
+    document.getElementById('brawl-lobby-economy')?.addEventListener('click', (e) => {
+      if ((e.currentTarget as HTMLButtonElement | null)?.disabled) return;
+      if (document.getElementById('brawl-lobby-modal')?.classList.contains('is-queued')) return;
+      this.open('bounties');
+    });
     document.getElementById('menu-drop-bar')?.addEventListener('click', () => this.open('bounties'));
 
     document.querySelectorAll<HTMLButtonElement>('[data-prog-tab]').forEach((btn) => {
@@ -487,7 +534,7 @@ export class ProgressionController {
 
     let innerHtml = '';
     if (this.forgeSub === 'armor') {
-      const cards = ARMOR_SLOTS.map((slot) => {
+      const buildArmorCard = (slot: ArmorSlotId) => {
         const meta = ARMOR_SLOT_META[slot];
         const st = s.armor[slot];
         const curIdx = getArmorGradeIndex(st.grade);
@@ -504,7 +551,7 @@ export class ProgressionController {
             : 'Unlocks at Tempered';
         const canReroll = curIdx >= 2 && s.coins >= ARMOR_REROLL_COST;
         return `
-        <div class="forge-card grade-${st.grade}">
+        <div class="forge-bp-card grade-${st.grade}">
           <div class="forge-card-head">
             <strong>${meta.name}</strong>
             <span class="forge-grade-pill">${ARMOR_GRADE_LABELS[st.grade]}</span>
@@ -515,59 +562,89 @@ export class ProgressionController {
             ${
               isMax
                 ? '<span class="prog-badge done">MYTHIC MAX</span>'
-                : `<button type="button" class="armory-act-btn" data-armor-up="${slot}" ${canUp ? '' : 'disabled'}>Grade Up · ${cost.coins} C · ${cost.materialCount} ${cost.materialGrade} ${mat.name}</button>`
+                : `<button type="button" class="armory-act-btn forge-bp-btn" data-armor-up="${slot}" ${canUp ? '' : 'disabled'}>Grade Up · ${cost.coins} C · ${cost.materialCount} ${cost.materialGrade} ${mat.name}</button>`
             }
-            <button type="button" class="armory-act-btn is-sec" data-armor-reroll="${slot}" ${canReroll ? '' : 'disabled'}>Reroll · ${ARMOR_REROLL_COST} C</button>
+            <button type="button" class="armory-act-btn forge-bp-btn is-sec" data-armor-reroll="${slot}" ${canReroll ? '' : 'disabled'}>Reroll · ${ARMOR_REROLL_COST} C</button>
           </div>
         </div>`;
-      }).join('');
-      innerHtml = `<div class="prog-center-heading">RUNNER CHASSIS &amp; ARMOR</div><div class="forge-grid-2">${cards}</div>`;
+      };
+      innerHtml = `
+        <div class="forge-blueprint-stage">
+          <svg class="forge-bp-lines" viewBox="0 0 1000 420" preserveAspectRatio="none" aria-hidden="true">
+            <polyline points="295,88 395,88 452,208" fill="none" stroke="rgba(226,232,240,0.78)" stroke-width="2" stroke-dasharray="6 6"/>
+            <polyline points="705,88 575,88 525,180" fill="none" stroke="rgba(226,232,240,0.78)" stroke-width="2" stroke-dasharray="6 6"/>
+            <polyline points="295,305 405,305 462,218" fill="none" stroke="rgba(226,232,240,0.78)" stroke-width="2" stroke-dasharray="6 6"/>
+            <polyline points="705,305 568,305 518,286" fill="none" stroke="rgba(226,232,240,0.78)" stroke-width="2" stroke-dasharray="6 6"/>
+          </svg>
+          <div class="forge-bp-col">
+            ${buildArmorCard('gauntlets')}
+            ${buildArmorCard('core')}
+          </div>
+          <div class="forge-bp-center">
+            ${VOXEL_RUNNER_SVG}
+            <div class="forge-bp-caption">RUNNER CHASSIS &amp; ARMOR</div>
+          </div>
+          <div class="forge-bp-col">
+            ${buildArmorCard('chestplate')}
+            ${buildArmorCard('boots')}
+          </div>
+        </div>`;
     } else if (this.forgeSub === 'weapons') {
       const matRows = THEME_KEYS.map((theme) => {
         const m = ARENA_MATERIALS[theme];
         const inv = s.materials[theme];
         return `
-        <div class="forge-mat-card">
-          <div class="forge-mat-name" style="color:${m.colorHex}">${m.name}</div>
-          <div class="forge-mat-counts">Scrap: <strong>${inv.scrap}</strong> · Refined: <strong>${inv.refined}</strong> · Pristine: <strong>${inv.pristine}</strong></div>
-          <div class="forge-mat-btns">
-            <button type="button" class="forge-mini-btn" data-refine="${theme}|scrap" ${inv.scrap >= REFINE_RATIO ? '' : 'disabled'}>5→1 Refined</button>
-            <button type="button" class="forge-mini-btn" data-refine="${theme}|refined" ${inv.refined >= REFINE_RATIO ? '' : 'disabled'}>5→1 Pristine</button>
+        <div class="forge-mat-bin">
+          <div class="forge-mat-stacks" style="--mat-col:${m.colorHex}" aria-hidden="true">
+            <span class="fms-b s1"></span>
+            <span class="fms-b s2"></span>
+            <span class="fms-b s3"></span>
+            <span class="fms-b s4"></span>
+          </div>
+          <div class="forge-mat-box">
+            <div class="forge-mat-name">${m.name}</div>
+            <div class="forge-mat-counts">Scrap <strong>${inv.scrap}</strong> · Refined <strong>${inv.refined}</strong> · Pristine <strong>${inv.pristine}</strong></div>
+            <div class="forge-mat-btns">
+              <button type="button" class="forge-bin-btn" data-refine="${theme}|scrap" ${inv.scrap >= REFINE_RATIO ? '' : 'disabled'}>5→1 Refined</button>
+              <button type="button" class="forge-bin-btn" data-refine="${theme}|refined" ${inv.refined >= REFINE_RATIO ? '' : 'disabled'}>5→1 Pristine</button>
+            </div>
           </div>
         </div>`;
       }).join('');
 
+      const roman = ['I', 'II', 'III', 'IV', 'V'];
       const wCards = (Object.keys(BRAWL_WEAPONS) as BrawlWeaponId[])
         .map((wId) => {
           const def = BRAWL_WEAPONS[wId];
           const g = s.weaponGrades[wId] ?? 1;
           const isMax = g >= 5;
-          const nextG = (Math.min(5, g + 1)) as WeaponGrade;
+          const nextG = Math.min(5, g + 1) as WeaponGrade;
           const cost = getWeaponGradeCost(nextG);
           const theme = WEAPON_FORGE_THEME[wId];
           const mat = ARENA_MATERIALS[theme];
           const canUp = !isMax && s.coins >= cost.coins && s.materials[theme][cost.materialGrade] >= cost.materialCount;
           return `
-          <div class="forge-card compact">
-            <div class="forge-card-head">
-              <strong>${def.name}</strong>
-              <span class="forge-grade-pill">Grade ${['I', 'II', 'III', 'IV', 'V'][g - 1]}</span>
-            </div>
-            <div class="forge-card-sub">Uses ${mat.name}</div>
+          <div class="forge-hang-tag">
+            <div class="forge-peg-hole" aria-hidden="true"></div>
+            <div class="forge-tag-title">${def.name}</div>
+            <div class="forge-tag-grade">${roman[g - 1]}</div>
+            <div class="forge-tag-mat" style="border-bottom-color:${mat.colorHex}">Uses ${mat.name}</div>
             ${
               isMax
                 ? '<span class="prog-badge done">GRADE V MAX</span>'
-                : `<button type="button" class="armory-act-btn" data-weapon-up="${wId}" ${canUp ? '' : 'disabled'}>Forge Grade ${['I', 'II', 'III', 'IV', 'V'][nextG - 1]} · ${cost.coins} C · ${cost.materialCount} ${cost.materialGrade}</button>`
+                : `<button type="button" class="forge-tag-btn" data-weapon-up="${wId}" ${canUp ? '' : 'disabled'}>Forge Grade ${roman[nextG - 1]}<br/><span>${cost.coins} C · ${cost.materialCount} ${cost.materialGrade}</span></button>`
             }
           </div>`;
         })
         .join('');
 
       innerHtml = `
-        <div class="prog-center-heading">ARENA MATERIALS (5→1 REFINE)</div>
-        <div class="forge-mat-grid">${matRows}</div>
-        <div class="prog-center-heading">WEAPON FORGE (GRADE I → V)</div>
-        <div class="forge-grid-2">${wCards}</div>
+        <div class="forge-ws-heading">Arena materials (5→1 refine)</div>
+        <div class="forge-mat-bins">${matRows}</div>
+        <div class="forge-ws-heading">Weapon forge (Grade I → V)</div>
+        <div class="forge-pegboard">
+          <div class="forge-peg-grid">${wCards}</div>
+        </div>
       `;
     } else if (this.forgeSub === 'runes') {
       const socketsHtml = RUNE_SOCKET_UNLOCK_LEVELS.map((reqLvl, idx) => {
@@ -575,9 +652,19 @@ export class ProgressionController {
         const eq = s.equippedRunes[idx];
         const eqDef = eq ? RUNE_DEFS[eq] : null;
         return `
-        <div class="forge-socket${unlocked ? '' : ' locked'}">
-          <div class="forge-kicker">SOCKET ${idx + 1} · ${unlocked ? 'OPEN' : `LV ${reqLvl}`}</div>
-          <div class="forge-socket-val">${eqDef ? eqDef.name : unlocked ? 'Empty' : 'Locked'}</div>
+        <div class="forge-oct-slot-wrap">
+          <div class="forge-oct-slot${unlocked ? (eqDef ? ' filled' : ' open') : ' locked'}"${eqDef ? ` style="color:${eqDef.colorHex}"` : ''}>
+            <div class="forge-oct-inner">
+              ${
+                eqDef
+                  ? `<svg viewBox="0 0 24 24" class="rune-sock-svg" aria-hidden="true">${RUNE_ICONS[eqDef.id]}</svg>`
+                  : unlocked
+                    ? '<span class="rune-open-plus">+</span>'
+                    : LOCK_ICON_SVG
+              }
+            </div>
+          </div>
+          <div class="forge-oct-lbl">SOCKET ${idx + 1} · ${eqDef ? eqDef.name.toUpperCase() : unlocked ? 'OPEN' : `LV ${reqLvl}`}</div>
           ${eqDef ? `<button type="button" class="forge-mini-btn" data-rune-unequip="${idx}">Remove</button>` : ''}
         </div>`;
       }).join('');
@@ -590,56 +677,81 @@ export class ProgressionController {
         const canCraft = !owned && s.coins >= def.craftCoins && s.materials[def.theme][def.materialGrade] >= def.materialCount;
         const openSocketIdx = s.equippedRunes.findIndex((x, i) => !x && i < s.unlockedRuneSockets);
         return `
-        <div class="forge-card">
-          <div class="forge-card-head">
-            <strong style="color:${def.colorHex}">${def.name}</strong>
-            <span class="forge-grade-pill">${owned ? (eqIdx >= 0 ? `Socket ${eqIdx + 1}` : 'Owned') : 'Uncrafted'}</span>
+        <div class="forge-monolith${eqIdx >= 0 ? ' is-eq' : ''}">
+          <div class="forge-mono-icon" style="color:${def.colorHex}">
+            <svg viewBox="0 0 24 24" aria-hidden="true">${RUNE_ICONS[rid]}</svg>
           </div>
-          <div class="forge-card-sub">${def.description}</div>
+          <div class="forge-mono-title" style="color:${def.colorHex}">${def.name}</div>
+          <div class="forge-mono-desc">${def.description}</div>
+          <div class="forge-mono-status">${owned ? (eqIdx >= 0 ? `Socket ${eqIdx + 1}` : 'Owned') : 'Uncrafted'}</div>
           ${
             !owned
-              ? `<button type="button" class="armory-act-btn" data-rune-craft="${rid}" ${canCraft ? '' : 'disabled'}>Craft · ${def.craftCoins} C · ${def.materialCount} ${def.materialGrade} ${mat.name}</button>`
+              ? `<button type="button" class="forge-mono-btn" data-rune-craft="${rid}" ${canCraft ? '' : 'disabled'}>Craft · ${def.craftCoins} C</button>`
               : eqIdx >= 0
-                ? `<button type="button" class="armory-act-btn is-eq" data-rune-unequip="${eqIdx}">Unequip</button>`
-                : `<button type="button" class="armory-act-btn" data-rune-equip="${openSocketIdx >= 0 ? openSocketIdx : 0}|${rid}" ${openSocketIdx >= 0 ? '' : 'disabled'}>${openSocketIdx >= 0 ? `Equip Socket ${openSocketIdx + 1}` : 'No Open Socket'}</button>`
+                ? `<button type="button" class="forge-mono-btn is-eq" data-rune-unequip="${eqIdx}">Unsocket</button>`
+                : `<button type="button" class="forge-mono-btn" data-rune-equip="${openSocketIdx >= 0 ? openSocketIdx : 0}|${rid}" ${openSocketIdx >= 0 ? '' : 'disabled'}>${openSocketIdx >= 0 ? `Socket ${openSocketIdx + 1}` : 'No Open Socket'}</button>`
           }
+          <div class="forge-mono-cost">${def.materialCount} ${def.materialGrade} ${mat.name}</div>
         </div>`;
       }).join('');
 
       innerHtml = `
-        <div class="prog-center-heading">RUNE SOCKETS (${s.unlockedRuneSockets}/3 OPEN)</div>
-        <div class="forge-socket-row">${socketsHtml}</div>
-        <div class="prog-center-heading">SOCKETABLE RUNES</div>
-        <div class="forge-grid-3">${runeCards}</div>
+        <div class="forge-altar-frame">
+          <div class="forge-rune-altar">
+            <div class="forge-altar-title">RUNE SOCKETS (${s.unlockedRuneSockets}/3 OPEN)</div>
+            <div class="forge-oct-row">${socketsHtml}</div>
+          </div>
+        </div>
+        <div class="forge-mono-grid">${runeCards}</div>
       `;
     } else {
-      const pct = Math.min(100, Math.round((s.level / PRESTIGE_LEVEL_REQ) * 100));
+      const clampedLvl = Math.max(1, Math.min(PRESTIGE_LEVEL_REQ, s.level));
+      const stepsHtml = Array.from({ length: PRESTIGE_LEVEL_REQ }, (_, idx) => {
+        const stepNum = idx + 1;
+        const isDone = stepNum <= s.level;
+        const isCur = stepNum === clampedLvl;
+        const isTop = stepNum === PRESTIGE_LEVEL_REQ;
+        const hPct = 14 + Math.round((idx / (PRESTIGE_LEVEL_REQ - 1)) * 86);
+        const cls = ['p-step', isDone ? 'done' : '', isTop ? 'goal' : '', isCur ? 'cur' : '']
+          .filter(Boolean)
+          .join(' ');
+        return `
+        <div class="${cls}" style="height:${hPct}%" title="Level ${stepNum}">
+          ${isCur ? `<div class="p-step-runner">${VOXEL_RUNNER_SVG}</div>` : ''}
+          ${isTop ? `<div class="p-step-flag">${FLAG_SVG}</div>` : ''}
+          <span class="p-step-cap"></span>
+        </div>`;
+      }).join('');
+
       innerHtml = `
-        <div class="striped-drop-banner">
-          <div class="sdb-left">
-            <div class="sdb-kicker">Prestige / Ascension</div>
-            <div class="sdb-title">PRESTIGE ${s.prestige} / ${MAX_PRESTIGE}</div>
-            <div class="sdb-desc">Resets Account Level to 1 while keeping ALL gear, skills, cosmetics, materials, mastery &amp; runes.</div>
+        <div class="forge-prestige-panel">
+          <div class="forge-prestige-head">
+            <div class="fp-kicker">Prestige / Ascension</div>
+            <div class="fp-title">PRESTIGE ${s.prestige} / ${MAX_PRESTIGE}</div>
+            <div class="fp-sub">Resets Account Level to 1 while keeping ALL gear, skills, cosmetics, materials, mastery &amp; runes.</div>
+            <div class="fp-req">Requirement · LV ${s.level}/${PRESTIGE_LEVEL_REQ}</div>
           </div>
-          <div class="sdb-timer-box">
-            <div class="sdb-timer-lbl">Requirement</div>
-            <div class="sdb-timer-val">LV ${s.level}/${PRESTIGE_LEVEL_REQ}</div>
+          <div class="forge-stairs" aria-label="Level ${s.level} of ${PRESTIGE_LEVEL_REQ} staircase">${stepsHtml}</div>
+          <div class="forge-prestige-cards">
+            <div class="forge-star-card is-silver${s.prestige >= 1 ? ' is-done' : ''}">
+              <div class="fsc-star">${STAR_ICON_SVG}</div>
+              <div class="fsc-body">
+                <div class="fsc-title">Prestige I · ${s.prestige >= 1 ? 'ACTIVE' : `LV ${PRESTIGE_LEVEL_REQ}`}</div>
+                <div class="fsc-desc">Permanently unlocks +1 Extra Skill Slot (Slot [4]) across Skill Tree, Brawl Lobby, HUD dial, and keybind 4 + Silver Star badge.</div>
+              </div>
+            </div>
+            <div class="forge-star-card is-gold${s.prestige >= 2 ? ' is-done' : ''}">
+              <div class="fsc-star">${STAR_ICON_SVG}</div>
+              <div class="fsc-body">
+                <div class="fsc-title">Prestige II · ${s.prestige >= 2 ? 'ACTIVE' : `LV ${PRESTIGE_LEVEL_REQ}`}</div>
+                <div class="fsc-desc">Permanently grants +8% Pushback Tolerance (soft-capped at 24% with Chestplate) and +15% Coins &amp; Arena Material drops.</div>
+              </div>
+            </div>
           </div>
+          <button type="button" class="forge-ascend-bar" id="prog-ascend-btn" ${s.canAscend ? '' : 'disabled'}>
+            ${s.prestige >= MAX_PRESTIGE ? 'Max Prestige Reached (II)' : s.canAscend ? `ASCEND TO PRESTIGE ${s.prestige + 1}` : `Reach Level ${PRESTIGE_LEVEL_REQ} to Ascend`}
+          </button>
         </div>
-        <div class="prog-bar" style="height:12px;"><div class="prog-bar-fill" style="width:${pct}%"></div></div>
-        <div class="forge-grid-2">
-          <div class="forge-card${s.prestige >= 1 ? ' is-done' : ''}">
-            <div class="forge-card-head"><strong>Prestige I</strong><span class="forge-grade-pill">${s.prestige >= 1 ? 'ACTIVE' : 'LV 25'}</span></div>
-            <div class="forge-card-sub">Permanently unlocks +1 Extra Skill Slot (Slot [4]) across Skill Tree, Brawl Lobby, HUD dial, and keybind 4 + Silver Star badge.</div>
-          </div>
-          <div class="forge-card${s.prestige >= 2 ? ' is-done' : ''}">
-            <div class="forge-card-head"><strong>Prestige II</strong><span class="forge-grade-pill">${s.prestige >= 2 ? 'ACTIVE' : 'LV 25'}</span></div>
-            <div class="forge-card-sub">Permanently grants +8% Pushback Tolerance (soft-capped at 24% with Chestplate) and +15% Coins &amp; Arena Material drops.</div>
-          </div>
-        </div>
-        <button type="button" class="vault-claim-wide" id="prog-ascend-btn" ${s.canAscend ? '' : 'disabled'}>
-          ${s.prestige >= MAX_PRESTIGE ? 'Max Prestige Reached (II)' : s.canAscend ? `ASCEND TO PRESTIGE ${s.prestige + 1}` : `Reach Level ${PRESTIGE_LEVEL_REQ} to Ascend`}
-        </button>
       `;
     }
 

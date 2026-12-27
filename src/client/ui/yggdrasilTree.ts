@@ -63,7 +63,18 @@ const TH: Record<ThemeKey, ThemeSpec> = {
   },
 };
 
-type ShortKey = 'anchor' | 'meteor' | 'leap' | 'grapple' | 'reflect' | 'decoy';
+type ShortKey =
+  | 'anchor'
+  | 'meteor'
+  | 'leap'
+  | 'grapple'
+  | 'reflect'
+  | 'decoy'
+  | 'chrono'
+  | 'whip'
+  | 'wall'
+  | 'surge'
+  | 'vortex';
 
 const SHORT_TO_ID: Record<ShortKey, BrawlSkillId> = {
   anchor: 'anchor_slam',
@@ -72,17 +83,27 @@ const SHORT_TO_ID: Record<ShortKey, BrawlSkillId> = {
   grapple: 'grapple_slingshot',
   reflect: 'kinetic_reflector',
   decoy: 'phantom_decoy',
+  chrono: 'chrono_blink',
+  whip: 'shockwave_whip',
+  wall: 'tectonic_wall',
+  surge: 'overclock_surge',
+  vortex: 'vortex_swap',
 };
 
 const TREE_OFFSET_X = 10; // Shifted left from 55 so right column stays 100% clear for the postcard
 
 const SKILL_NODES: Array<[ShortKey, string, number, number]> = [
-  ['anchor', 'Anchor', 186, 264],
-  ['meteor', 'Meteor', 744, 264],
-  ['leap', 'Hulk Leap', 270, 450],
-  ['grapple', 'Grapple', 660, 450],
-  ['reflect', 'Absorb', 351, 150],
-  ['decoy', 'Decoy', 585, 138],
+  ['leap', 'Hulk Leap', 306, 498],
+  ['grapple', 'Grapple', 624, 498],
+  ['wall', 'Wall', 162, 438],
+  ['surge', 'Surge', 768, 438],
+  ['anchor', 'Anchor', 174, 288],
+  ['meteor', 'Meteor', 756, 288],
+  ['whip', 'Whip', 330, 342],
+  ['vortex', 'Vortex', 600, 342],
+  ['reflect', 'Absorb', 312, 174],
+  ['decoy', 'Decoy', 618, 174],
+  ['chrono', 'Chrono', 465, 126],
 ];
 
 const ICON_PATHS: Record<ShortKey, string> = {
@@ -94,6 +115,11 @@ const ICON_PATHS: Record<ShortKey, string> = {
   reflect: 'M1 0h6v4h-6zM2 4h4v2h-4zM3 6h2v2h-2z',
   decoy:
     'M2 0h4v1h-4zM1 1h6v1h-6zM0 2h2v2h-2zM3 2h2v2h-2zM6 2h2v2h-2zM0 4h8v3h-8zM0 7h2v1h-2zM3 7h2v1h-2zM6 7h2v1h-2z',
+  chrono: 'M2 0h4v1h-4zM1 1h1v6h-1zM6 1h1v6h-1zM2 7h4v1h-4zM3 2h2v2h-2zM4 4h2v1h-2z',
+  whip: 'M0 5h2v1h-2zM2 3h2v2h-2zM4 1h2v2h-2zM6 0h2v3h-2zM5 3h2v2h-2zM3 5h2v2h-2z',
+  wall: 'M0 1h2v7h-2zM6 1h2v7h-2zM2 2h4v5h-4zM2 0h4v1h-4z',
+  surge: 'M4 0h2v3h2v1h-4v4h-1v-4h-3v-1h3v-3z',
+  vortex: 'M2 0h4v1h-4zM0 2h2v4h-2zM6 2h2v4h-2zM2 7h4v1h-4zM3 3h2v2h-2z',
 };
 
 const BAY = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
@@ -493,40 +519,69 @@ export class YggdrasilSkillTreeController {
     };
     const P: Record<ShortKey, number[][]> = {
       leap: [
-        [143, 196],
-        [120, 150],
-        [80, 150],
+        [143, 198],
+        [122, 176],
+        [92, 166],
       ],
       grapple: [
-        [147, 196],
-        [170, 150],
-        [210, 150],
+        [147, 198],
+        [168, 176],
+        [198, 166],
+      ],
+      wall: [
+        [92, 166],
+        [68, 162],
+        [44, 146],
+      ],
+      surge: [
+        [198, 166],
+        [222, 162],
+        [246, 146],
       ],
       anchor: [
-        [80, 150],
-        [42, 128],
-        [52, 88],
+        [92, 166],
+        [56, 134],
+        [48, 96],
       ],
       meteor: [
-        [210, 150],
-        [248, 128],
-        [238, 88],
+        [198, 166],
+        [234, 134],
+        [242, 96],
+      ],
+      whip: [
+        [142, 146],
+        [124, 128],
+        [100, 114],
+      ],
+      vortex: [
+        [148, 146],
+        [166, 128],
+        [190, 114],
       ],
       reflect: [
-        [143, 150],
-        [146, 86],
-        [107, 50],
+        [143, 108],
+        [122, 80],
+        [94, 58],
       ],
       decoy: [
-        [147, 140],
-        [142, 70],
-        [185, 46],
+        [147, 108],
+        [168, 80],
+        [196, 58],
+      ],
+      chrono: [
+        [146, 100],
+        [148, 68],
+        [145, 42],
       ],
     };
 
     const limbs: Array<[number[][], number, number]> = (Object.keys(P) as ShortKey[]).map((k) => [
       P[k],
-      k === 'anchor' || k === 'meteor' ? 5 : 8,
+      k === 'anchor' || k === 'meteor' || k === 'wall' || k === 'surge'
+        ? 5
+        : k === 'chrono'
+          ? 6
+          : 8,
       3,
     ]);
     limbs.push(
@@ -620,7 +675,9 @@ export class YggdrasilSkillTreeController {
         [200, 66, 34],
         [55, 100, 26],
         [236, 100, 26],
-        [145, 28, 30],
+        [44, 146, 22],
+        [246, 146, 22],
+        [145, 34, 34],
         [112, 34, 24],
         [180, 34, 24],
         [105, 85, 26],
@@ -651,13 +708,15 @@ export class YggdrasilSkillTreeController {
     this.frontMesh = leafLayer(
       6,
       [
-        [145, 22, 27],
+        [145, 34, 28],
         [118, 44, 17],
         [176, 62, 19],
         [84, 72, 20],
         [208, 74, 20],
         [44, 108, 15],
         [248, 108, 15],
+        [44, 146, 15],
+        [246, 146, 15],
         [145, 66, 16],
         [58, 70, 14],
         [230, 66, 14],
@@ -784,11 +843,19 @@ export class YggdrasilSkillTreeController {
       lock: orbTex('#7a7f9e', '#24263c', '#363a56'),
     };
 
+    const parentMap: Partial<Record<ShortKey, ShortKey>> = {
+      anchor: 'leap',
+      wall: 'leap',
+      meteor: 'grapple',
+      surge: 'grapple',
+    };
+
     const nerve = (id: ShortKey) => {
       const pos: number[] = [];
       const dist: number[] = [];
       const main: number[][] = [];
-      const base = P[id === 'anchor' ? 'leap' : id === 'meteor' ? 'grapple' : id];
+      const parentKey = parentMap[id];
+      const base = P[parentKey ?? id];
       const y0 = base[0][1];
       for (let i = 0; i <= 30; i++) {
         const pt = bez(
@@ -801,7 +868,7 @@ export class YggdrasilSkillTreeController {
         );
         if (pt[1] > y0 + 3) main.push(pt);
       }
-      const segs = id === 'anchor' || id === 'meteor' ? [base, P[id]] : [base];
+      const segs = parentKey ? [base, P[id]] : [base];
       for (const seg of segs) {
         for (let i = 0; i <= 16; i++) main.push(bez(seg, i / 16));
       }
@@ -1206,25 +1273,6 @@ export class YggdrasilSkillTreeController {
             }
           </button>`;
 
-    const expansionIds: BrawlSkillId[] = [
-      'chrono_blink',
-      'shockwave_whip',
-      'tectonic_wall',
-      'overclock_surge',
-      'vortex_swap',
-    ];
-    const expansionStripHtml = expansionIds
-      .map((eid) => {
-        const d = BRAWL_SKILLS[eid];
-        const isSel = eid === this.selectedSkill;
-        const eq = this.state.equippedSkills.includes(eid);
-        return `<button type="button" class="ygg-exp-btn${isSel ? ' sel' : ''}${eq ? ' eq' : ''}" data-ygg-exp="${eid}">
-          <span>${d.shortName}</span>
-          <small>LV ${this.skillLevels[eid] ?? 1}</small>
-        </button>`;
-      })
-      .join('');
-
     const actionBlockHtml = !hasSel
       ? `
         ${!reqMet && selDef.requires ? `<div class="ygg-detail-req">Requires ${BRAWL_SKILLS[selDef.requires].name}</div>` : ''}
@@ -1257,7 +1305,6 @@ export class YggdrasilSkillTreeController {
         <span>·</span>
         <span><strong>${this.coins.toLocaleString()}</strong> COINS</span>
       </div>
-      <div class="ygg-exp-strip" aria-label="Expansion Brawl Skills">${expansionStripHtml}</div>
       <button type="button" class="ygg-leave-btn" id="btn-ygg-close">Leave</button>
       <div class="ygg-detail-card">
         <div class="ygg-loadout-bar" aria-label="Equipped skill slots">${loadoutBarHtml}</div>
@@ -1315,15 +1362,6 @@ export class YggdrasilSkillTreeController {
     });
     hudTarget.querySelector('#ygg-upgrade-btn')?.addEventListener('click', () => {
       void this.upgradeSkill(this.selectedSkill);
-    });
-    hudTarget.querySelectorAll<HTMLButtonElement>('[data-ygg-exp]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const pick = btn.getAttribute('data-ygg-exp') as BrawlSkillId;
-        if (pick && BRAWL_SKILLS[pick]) {
-          this.selectedSkill = pick;
-          this.renderUi();
-        }
-      });
     });
   }
 }

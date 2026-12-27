@@ -6893,7 +6893,7 @@ export function bootGame(hooks = {}) {
         const sx = total === 1 ? 0 : Math.cos(ang) * spawnZ;
         const sz = total === 1 ? spawnZ : Math.sin(ang) * spawnZ;
         const color = COOP_COLORS[p.colorIdx % COOP_COLORS.length] || 0x38BDF8;
-        const isLocal = p.username === localUsername;
+        const isLocal = String(p.username || '').toLowerCase() === String(localUsername || '').toLowerCase();
 
         if (isLocal) {
           if (coopSession) {
@@ -10644,8 +10644,10 @@ export function bootGame(hooks = {}) {
         }
         if (coopSession && coopSession.isBrawl && brawlSession) {
           if (brawlSession.meteorTimer > 0) moveMult *= 1.52;
+          else if (brawlSession.overclockTimer > 0) moveMult *= 1.38;
           else if (brawlSession.frostTimer > 0) moveMult *= 1.30;
           else if (brawlSession.cloakTimer > 0) moveMult *= 1.24;
+          moveMult *= (getCM().moveSpeedMult || 1.0);
         }
         if (player.chillTimer > 0) moveMult *= 0.45;
 
@@ -12937,6 +12939,8 @@ export function bootGame(hooks = {}) {
 
     function updateBrawlExtras(dt, activeR) {
       if (!brawlSession || !coopSession || !coopSession.isBrawl) return;
+      const lh = getLocalHuman();
+      const localAlive = Boolean(lh && lh.alive && !lh.falling);
       syncLocalCrownVisual();
       if (brawlSession.edgeImmunityTimer > 0) brawlSession.edgeImmunityTimer = Math.max(0, brawlSession.edgeImmunityTimer - dt);
       if (brawlSession.overclockTimer > 0) {
@@ -13034,8 +13038,6 @@ export function bootGame(hooks = {}) {
         bountyTargetKey = null;
         if (bountyRingMesh) bountyRingMesh.visible = false;
       }
-      const lh = getLocalHuman();
-      const localAlive = Boolean(lh && lh.alive && !lh.falling);
 
       // Weapon pickup spawner
       brawlSession.nextPickupAt -= dt;
@@ -14190,6 +14192,8 @@ export function bootGame(hooks = {}) {
       povPitch = -0.14;
       camFollow.y = 0; camFollow.recoilY = 0; camFollow.recoilVel = 0; camFollow.fovOffset = 0;
       playerSquash.x = 1; playerSquash.y = 1; playerSquash.z = 1;
+      syncPovUI();
+      resizeCamera();
       emitBrawlLoadoutHud();
       emitBrawlSpectateHud();
     }

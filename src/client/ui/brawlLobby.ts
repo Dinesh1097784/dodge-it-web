@@ -210,10 +210,14 @@ export class BrawlLobbyController {
     });
 
     // Lobby modal
-    document.getElementById('brawl-lobby-close')?.addEventListener('click', () => this.closeLobby());
+    document.getElementById('brawl-lobby-close')?.addEventListener('click', () => {
+      if (this.queue) return;
+      this.closeLobby();
+    });
 
     document.querySelectorAll<HTMLButtonElement>('[data-brawl-mode]').forEach((btn) => {
       btn.addEventListener('click', () => {
+        if (this.queue) return;
         const mode = btn.getAttribute('data-brawl-mode') as BrawlQueueMode;
         if (mode === 'custom') {
           this.closeLobby();
@@ -230,16 +234,20 @@ export class BrawlLobbyController {
     });
 
     document.getElementById('party-create-btn')?.addEventListener('click', () => {
+      if (this.queue) return;
       if (!this.requireUsername()) return;
       wsClient.send({ type: 'party_create' });
     });
     document.getElementById('party-leave-btn')?.addEventListener('click', () => {
+      if (this.queue) return;
       wsClient.send({ type: 'party_leave' });
     });
     document.getElementById('party-copy-btn')?.addEventListener('click', () => {
+      if (this.queue) return;
       this.copyPartyInviteLink();
     });
     document.getElementById('party-join-btn')?.addEventListener('click', () => {
+      if (this.queue) return;
       if (!this.requireUsername()) return;
       const input = document.getElementById('party-join-input') as HTMLInputElement | null;
       const code = input?.value.trim().toUpperCase() || '';
@@ -252,6 +260,7 @@ export class BrawlLobbyController {
 
     document.querySelectorAll<HTMLButtonElement>('[data-brawl-bot-lvl]').forEach((btn) => {
       btn.addEventListener('click', () => {
+        if (this.queue) return;
         const lvl = btn.getAttribute('data-brawl-bot-lvl') as BotLevel;
         if (lvl === 'easy' || lvl === 'medium' || lvl === 'hard') {
           this.selectedBotLevel = lvl;
@@ -323,6 +332,14 @@ export class BrawlLobbyController {
   }
 
   private bindWsEvents(): void {
+    wsClient.onStatus((connected) => {
+      if (!connected && this.queue) {
+        this.queue = null;
+        this.queueEndsAtMs = null;
+        this.renderQueue();
+      }
+    });
+
     wsClient.on('welcome', (msg) => {
       this.party = (msg.party as PartyState | null) ?? null;
       this.queue = (msg.queue as BrawlQueueState | null) ?? null;
@@ -384,6 +401,9 @@ export class BrawlLobbyController {
     wsClient.on('brawl_start', (msg) => {
       const incomingMatchId = String(msg.matchId || '');
       if (this.activeMatchId && this.activeMatchId === incomingMatchId) return;
+      this.queue = null;
+      this.queueEndsAtMs = null;
+      this.renderQueue();
       this.closeLobby();
       this.hideMapVote();
       this.closePersonalModal();
@@ -497,7 +517,10 @@ export class BrawlLobbyController {
 
   closeFromEscape(): void {
     if (this.authModal?.classList.contains('open')) this.closeAuth(false);
-    else if (this.lobbyModal?.classList.contains('open')) this.closeLobby();
+    else if (this.lobbyModal?.classList.contains('open')) {
+      if (this.queue) return;
+      this.closeLobby();
+    }
     else if (this.personalModal?.classList.contains('open')) {
       this.activeMatchId = null;
       document.body.classList.remove('brawl-personal-open', 'brawl-active');
@@ -701,6 +724,7 @@ export class BrawlLobbyController {
         inv.setAttribute('aria-label', `Copy invite link for slot ${i + 1}`);
         inv.innerHTML = `<div class="party-slot-plus">+</div><div class="party-slot-open">INVITE · SLOT ${i + 1}</div>`;
         inv.addEventListener('click', () => {
+          if (this.queue) return;
           this.copyPartyInviteLink();
         });
         slotsEl.appendChild(inv);
@@ -722,12 +746,36 @@ export class BrawlLobbyController {
         slotsEl.appendChild(div);
       }
     }
+    this.syncQueueLock();
+  }
+
+  private syncQueueLock(): void {
+    const isQueued = Boolean(this.queue);
+    this.lobbyModal?.classList.toggle('is-queued', isQueued);
+    const selectors = [
+      '[data-brawl-mode]',
+      '[data-brawl-bot-lvl]',
+      '#party-create-btn',
+      '#party-leave-btn',
+      '#party-join-btn',
+      '#party-copy-btn',
+      '#party-join-input',
+      '.party-slot.invite-slot',
+      '#brawl-lobby-close',
+      '#brawl-lobby-economy',
+    ].join(', ');
+    this.lobbyModal
+      ?.querySelectorAll<HTMLButtonElement | HTMLInputElement>(selectors)
+      .forEach((el) => {
+        el.disabled = isQueued;
+      });
   }
 
   private renderQueue(): void {
     const banner = document.getElementById('brawl-queue-banner');
     const textEl = document.getElementById('brawl-queue-text');
     const queueBtn = document.getElementById('brawl-queue-btn') as HTMLButtonElement | null;
+    this.syncQueueLock();
     if (!this.queue) {
       banner?.classList.remove('active');
       if (queueBtn && this.selectedMode !== 'custom') {

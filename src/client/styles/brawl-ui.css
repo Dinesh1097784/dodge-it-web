@@ -3248,51 +3248,656 @@ body.brawl-personal-open #pov-crosshair {
   font-weight: 800;
 }
 
-/* Skill Tree expansion strip + Upgrade button */
-.ygg-exp-strip {
-  position: absolute;
-  bottom: 22px;
-  left: 28px;
-  z-index: 40;
-  display: flex;
-  gap: 6px;
-  flex-wrap: wrap;
-  pointer-events: auto;
+/* Queue Lock: disable every other lobby button while searching */
+#brawl-lobby-modal.is-queued [data-brawl-mode]:disabled,
+#brawl-lobby-modal.is-queued [data-brawl-bot-lvl]:disabled,
+#brawl-lobby-modal.is-queued #party-create-btn:disabled,
+#brawl-lobby-modal.is-queued #party-leave-btn:disabled,
+#brawl-lobby-modal.is-queued #party-join-btn:disabled,
+#brawl-lobby-modal.is-queued #party-copy-btn:disabled,
+#brawl-lobby-modal.is-queued #party-join-input:disabled,
+#brawl-lobby-modal.is-queued .party-slot.invite-slot:disabled,
+#brawl-lobby-modal.is-queued #brawl-lobby-close:disabled,
+#brawl-lobby-modal.is-queued #brawl-lobby-economy:disabled {
+  opacity: 0.4;
+  pointer-events: none;
+  cursor: not-allowed;
+  filter: grayscale(0.28);
 }
 
-.ygg-exp-btn {
+/* ── Forge Blueprint / Workshop / Altar / Staircase Sub-Tabs ── */
+.forge-blueprint-stage {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr 220px 1fr;
+  gap: 20px;
+  align-items: center;
+  padding: 20px;
+  border: 4px solid #2b83f6;
+  background-color: #0e2545;
+  background-image:
+    linear-gradient(rgba(125, 211, 252, 0.14) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(125, 211, 252, 0.14) 1px, transparent 1px);
+  background-size: 20px 20px;
+  overflow: hidden;
+}
+
+.forge-bp-lines {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.forge-bp-col {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+
+.forge-bp-center {
+  position: relative;
+  z-index: 2;
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding: 6px 12px;
-  border: 2px solid #334155;
-  background: rgba(15, 23, 42, 0.9);
+  justify-content: center;
+  gap: 10px;
+}
+
+.forge-runner-svg {
+  width: 156px;
+  height: auto;
+  filter: drop-shadow(0 8px 18px rgba(0, 0, 0, 0.45));
+}
+
+.forge-bp-caption {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: #f8fafc;
+  text-align: center;
+}
+
+.forge-bp-card {
+  padding: 13px 14px;
+  background: rgba(15, 31, 56, 0.96);
+  border: 2px solid #cbd5e1;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  color: #f8fafc;
+}
+
+.forge-bp-btn {
+  background: transparent;
+  border: 1.5px solid #64748b;
   color: #e2e8f0;
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 10px;
+  padding: 7px 8px;
+}
+
+.forge-bp-btn:hover:not(:disabled) {
+  border-color: #7dd3fc;
+  color: #fff;
+}
+
+.forge-bp-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* Weapons: 5 Wooden Material Bins + Pegboard Wall */
+.forge-ws-heading {
+  font-family: 'Bricolage Grotesque', sans-serif;
+  font-size: 16px;
+  font-weight: 800;
+  color: #f8fafc;
+  margin-top: 6px;
+}
+
+.forge-mat-bins {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 10px;
+  align-items: end;
+}
+
+.forge-mat-bin {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.forge-mat-stacks {
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+  height: 36px;
+  padding-bottom: 0;
+}
+
+.fms-b {
+  display: block;
+  width: 18px;
+  background: var(--mat-col, #7dd3fc);
+  border-top: 2px solid rgba(255, 255, 255, 0.35);
+  box-shadow: inset -4px 0 0 rgba(0, 0, 0, 0.16);
+}
+.fms-b.s1 { height: 14px; }
+.fms-b.s2 { height: 32px; }
+.fms-b.s3 { height: 24px; }
+.fms-b.s4 { height: 16px; }
+
+.forge-mat-box {
+  width: 100%;
+  padding: 10px 8px 9px;
+  background: #6c4324;
+  border: 2px solid #4a2d17;
+  box-shadow: inset 0 2px 0 rgba(255, 224, 180, 0.14);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  text-align: center;
+  color: #f8fafc;
+}
+
+.forge-mat-box .forge-mat-name {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 11px;
+  font-weight: 800;
+  color: #fef3c7;
+}
+
+.forge-mat-box .forge-mat-counts {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 9.5px;
+  color: #fde68a;
+  line-height: 1.35;
+}
+
+.forge-mat-box .forge-mat-btns {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.forge-bin-btn {
+  padding: 5px 6px;
+  border: 1.5px solid #9a6d45;
+  background: rgba(133, 84, 44, 0.65);
+  color: #fef3c7;
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 9.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.forge-bin-btn:hover:not(:disabled) {
+  background: #8a562d;
+}
+
+.forge-bin-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.forge-pegboard {
+  padding: 18px;
+  background-color: #462a16;
+  background-image: radial-gradient(#26150a 2.3px, transparent 2.4px);
+  background-size: 18px 18px;
+  border: 6px solid #5e381c;
+  box-shadow: inset 0 0 0 2px #2f1b0d;
+}
+
+.forge-peg-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.forge-hang-tag {
+  background: #efe6cf;
+  color: #1c1917;
+  border: 2px solid #d6c8a8;
+  padding: 10px 10px 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  text-align: center;
+  box-shadow: 0 4px 0 rgba(20, 12, 6, 0.45);
+}
+
+.forge-peg-hole {
+  width: 14px;
+  height: 14px;
+  border-radius: 999px;
+  background: #23140a;
+  border: 2px solid #9c8f76;
+}
+
+.forge-tag-title {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 11px;
+  font-weight: 800;
+  color: #1e293b;
+}
+
+.forge-tag-grade {
+  font-family: 'Bricolage Grotesque', sans-serif;
+  font-size: 26px;
+  font-weight: 900;
+  line-height: 1;
+  color: #1c1917;
+  margin: 2px 0;
+}
+
+.forge-tag-mat {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 9.5px;
+  font-weight: 700;
+  color: #334155;
+  padding-bottom: 4px;
+  border-bottom: 4px solid #7dd3fc;
+}
+
+.forge-tag-btn {
+  width: 100%;
+  margin-top: auto;
+  padding: 6px 6px;
+  border: 1.5px solid #9c927d;
+  background: #e3d8bc;
+  color: #3b352c;
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 9.5px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.forge-tag-btn span {
+  font-weight: 600;
+  font-size: 8.5px;
+}
+
+.forge-tag-btn:hover:not(:disabled) {
+  background: #f5d96f;
+  border-color: #1e293b;
+  color: #0f172a;
+}
+
+.forge-tag-btn:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+/* Runes: Octagonal Altar + 3 Arched Monoliths */
+.forge-altar-frame {
+  padding: 16px;
+  border: 3px solid #2b83f6;
+  background: #0d1629;
+  display: flex;
+  justify-content: center;
+}
+
+.forge-rune-altar {
+  width: 100%;
+  max-width: 680px;
+  padding: 18px 28px 20px;
+  background: #3d4454;
+  clip-path: polygon(10% 0%, 90% 0%, 100% 34%, 100% 66%, 90% 100%, 10% 100%, 0% 66%, 0% 34%);
+  box-shadow: inset 0 0 0 10px #566075;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+.forge-altar-title {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 11.5px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: #f8fafc;
+}
+
+.forge-oct-row {
+  display: flex;
+  justify-content: center;
+  gap: 32px;
+  flex-wrap: wrap;
+}
+
+.forge-oct-slot-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.forge-oct-slot {
+  width: 82px;
+  height: 82px;
+  padding: 5px;
+  background: #94a3b8;
+  clip-path: polygon(30% 0%, 70% 0%, 100% 30%, 100% 70%, 70% 100%, 30% 100%, 0% 70%, 0% 30%);
+  color: #94a3b8;
+}
+
+.forge-oct-slot.open {
+  background: #7dd3fc;
+  color: #7dd3fc;
+}
+
+.forge-oct-slot.filled {
+  background: currentColor;
+}
+
+.forge-oct-inner {
+  width: 100%;
+  height: 100%;
+  background: #1f2532;
+  clip-path: polygon(30% 0%, 70% 0%, 100% 30%, 100% 70%, 70% 100%, 30% 100%, 0% 70%, 0% 30%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.rune-lock-svg,
+.rune-sock-svg {
+  width: 34px;
+  height: 34px;
+}
+
+.rune-open-plus {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 28px;
+  font-weight: 800;
+  color: #7dd3fc;
+}
+
+.forge-oct-lbl {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 10px;
+  font-weight: 800;
+  color: #f8fafc;
+}
+
+.forge-mono-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  margin-top: 8px;
+}
+
+.forge-monolith {
+  background: #4f5769;
+  border-radius: 130px 130px 6px 6px;
+  padding: 24px 16px 16px;
+  box-shadow: inset 6px 0 0 rgba(255, 255, 255, 0.08), inset -6px -6px 0 rgba(15, 23, 42, 0.35);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 8px;
+  color: #f8fafc;
+}
+
+.forge-monolith.is-eq {
+  box-shadow: inset 0 0 0 2px #7dd3fc, inset -6px -6px 0 rgba(15, 23, 42, 0.35);
+}
+
+.forge-mono-icon svg {
+  width: 44px;
+  height: 44px;
+}
+
+.forge-mono-title {
+  font-family: 'Bricolage Grotesque', sans-serif;
+  font-size: 17px;
+  font-weight: 800;
+}
+
+.forge-mono-desc {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 10.5px;
+  line-height: 1.45;
+  color: #e2e8f0;
+  min-height: 46px;
+}
+
+.forge-mono-status {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 10px;
+  font-weight: 700;
+  color: #cbd5e1;
+}
+
+.forge-mono-btn {
+  width: 100%;
+  padding: 8px 10px;
+  background: rgba(30, 41, 59, 0.55);
+  border: 1.5px solid #94a3b8;
+  color: #f8fafc;
   font-family: 'IBM Plex Mono', monospace;
   font-size: 10.5px;
   font-weight: 800;
   cursor: pointer;
 }
 
-.ygg-exp-btn small {
-  font-size: 8.5px;
-  color: #7dd3fc;
+.forge-mono-btn.is-eq {
+  background: #0ea5e9;
+  border-color: #e0f2fe;
+  color: #082f49;
 }
 
-.ygg-exp-btn.eq {
-  border-color: #facc15;
+.forge-mono-btn:hover:not(:disabled) {
+  border-color: #f5d96f;
+  color: #f5d96f;
 }
 
-.ygg-exp-btn.sel {
-  background: #facc15;
+.forge-mono-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.forge-mono-cost {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 9.5px;
+  font-weight: 700;
+  color: #f8fafc;
+}
+
+/* Prestige: 25-Step Ascending Staircase + Silver/Gold Stars */
+.forge-prestige-panel {
+  border: 3px solid #2b83f6;
+  background: #0e1628;
+  padding: 18px 20px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.forge-prestige-head {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.fp-kicker {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 11px;
+  font-weight: 700;
+  color: #cbd5e1;
+}
+
+.fp-title {
+  font-family: 'Bricolage Grotesque', sans-serif;
+  font-size: 36px;
+  font-weight: 900;
+  line-height: 1;
+  color: #f8fafc;
+}
+
+.fp-sub {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 11px;
+  color: #cbd5e1;
+  max-width: 480px;
+}
+
+.fp-req {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 13px;
+  font-weight: 800;
+  color: #55d477;
+  margin-top: 6px;
+}
+
+.forge-stairs {
+  display: grid;
+  grid-template-columns: repeat(25, minmax(0, 1fr));
+  align-items: end;
+  gap: 2px;
+  height: 190px;
+  padding-top: 48px;
+}
+
+.p-step {
+  position: relative;
+  background: #48526e;
+  border-top: 5px solid #687394;
+  display: flex;
+  justify-content: center;
+}
+
+.p-step.done {
+  background: #43a054;
+  border-top-color: #6ee787;
+}
+
+.p-step.goal {
+  background: #e5c65c;
+  border-top-color: #fef08a;
+}
+
+.p-step-runner {
+  position: absolute;
+  bottom: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 38px;
+  pointer-events: none;
+  z-index: 4;
+}
+
+.p-step-runner .forge-runner-svg {
+  width: 38px;
+  height: auto;
+  display: block;
+}
+
+.p-step-flag {
+  position: absolute;
+  bottom: 100%;
+  right: 0;
+  width: 44px;
+  pointer-events: none;
+  z-index: 4;
+}
+
+.prestige-flag-svg {
+  width: 44px;
+  height: auto;
+  display: block;
+}
+
+.forge-prestige-cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.forge-star-card {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 16px;
   color: #0f172a;
+}
+
+.forge-star-card.is-silver {
+  background: #c8d2de;
+  border: 3px solid #8a99ab;
+}
+
+.forge-star-card.is-gold {
+  background: #f0cf5b;
+  border: 3px solid #c29927;
+}
+
+.forge-star-card.is-done {
+  box-shadow: 0 0 0 2px #4ade80;
+}
+
+.fsc-star {
+  flex: 0 0 42px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.prestige-star-svg {
+  width: 40px;
+  height: 40px;
+  color: #0f172a;
+}
+
+.fsc-title {
+  font-family: 'Bricolage Grotesque', sans-serif;
+  font-size: 16px;
+  font-weight: 900;
+  margin-bottom: 3px;
+}
+
+.fsc-desc {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 10px;
+  line-height: 1.4;
+  color: #1e293b;
+}
+
+.forge-ascend-bar {
+  width: 100%;
+  padding: 12px 14px;
+  border: 2px solid #475569;
+  background: transparent;
+  color: #cbd5e1;
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.forge-ascend-bar:not(:disabled) {
+  background: #f5d96f;
   border-color: #0f172a;
-}
-
-.ygg-exp-btn.sel small {
   color: #0f172a;
 }
 
+.forge-ascend-bar:disabled {
+  opacity: 0.72;
+  cursor: not-allowed;
+}
+
+/* Skill Tree Upgrade button */
 .ygg-upg-btn {
   width: 100%;
   margin-top: 6px;
@@ -3331,7 +3936,15 @@ body.brawl-personal-open #pov-crosshair {
   .forge-grid-2,
   .forge-grid-3,
   .forge-mat-grid,
-  .forge-socket-row {
+  .forge-socket-row,
+  .forge-blueprint-stage,
+  .forge-mat-bins,
+  .forge-peg-grid,
+  .forge-mono-grid,
+  .forge-prestige-cards {
     grid-template-columns: 1fr;
+  }
+  .forge-bp-lines {
+    display: none;
   }
 }
