@@ -1259,124 +1259,192 @@ export function createStylizedVfx(THREE, scene) {
     }
 
     if (style === 'shockwave_whip') {
-      const whipR = Math.max(4.6, radius);
+      // Option C — Dual Cross-Slash Ribbon Whip (strictly forward along +Z, zero backward loops!)
+      const whipR = Math.max(4.8, radius);
       const grp = new THREE.Group();
-      grp.position.set(x, 0.92, z);
+      grp.position.set(x, 0.0, z);
       grp.rotation.y = aimYaw;
 
-      // 14 interlocking articulated coral-rose, crimson & hot-white voxel chain segments
-      const segCount = 14;
-      const segFrameMat = new THREE.MeshStandardMaterial({
-        color: 0xE11D48,
-        emissive: 0xFB7185,
-        emissiveIntensity: 0.95,
-        roughness: 0.25,
-        flatShading: true,
-        transparent: true,
-        opacity: 0.96
-      });
-      const segCoreMat = new THREE.MeshBasicMaterial({
-        color: 0xFFF1F2,
-        transparent: true,
-        opacity: 0.98
-      });
-      const trailMatA = new THREE.MeshBasicMaterial({
-        color: 0xFDA4AF,
-        transparent: true,
-        opacity: 0.82,
-        side: THREE.DoubleSide,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false
-      });
-      const trailMatB = new THREE.MeshBasicMaterial({
-        color: 0xF43F5E,
-        transparent: true,
-        opacity: 0.68,
-        side: THREE.DoubleSide,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false
+      const crossZ = whipR * 0.54;
+      const tipZ = whipR * 0.88;
+      const crossY = 1.06;
+
+      const matCrimson = new THREE.MeshBasicMaterial({ color: 0xF43F5E, transparent: true, opacity: 0.96, blending: THREE.AdditiveBlending, depthWrite: false });
+      const matCoral = new THREE.MeshBasicMaterial({ color: 0xFB7185, transparent: true, opacity: 0.96, blending: THREE.AdditiveBlending, depthWrite: false });
+      const matGold = new THREE.MeshBasicMaterial({ color: 0xFDE047, transparent: true, opacity: 0.96, blending: THREE.AdditiveBlending, depthWrite: false });
+      const matWhite = new THREE.MeshBasicMaterial({ color: 0xFFFBEB, transparent: true, opacity: 0.98, blending: THREE.AdditiveBlending, depthWrite: false });
+      const bladeOuterMat = new THREE.MeshBasicMaterial({ color: 0xFB7185, transparent: true, opacity: 0.86, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false });
+      const bladeMidMat = new THREE.MeshBasicMaterial({ color: 0xFDE047, transparent: true, opacity: 0.90, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false });
+      const bladeEdgeMat = new THREE.MeshBasicMaterial({ color: 0xFFFBEB, transparent: true, opacity: 0.98, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false });
+
+      // Two synchronized crossing voxel ribbon lashes anchored at left & right hands
+      const segsPerLash = 18;
+      const lashes = [];
+      [-1, 1].forEach((side) => {
+        // Curve bows outward from hand, converges through the center X-intersection, then fans into opposite diagonal crest
+        const curve = new THREE.CubicBezierCurve3(
+          new THREE.Vector3(side * 0.46, 0.92, 0.32),
+          new THREE.Vector3(side * 1.15, side < 0 ? 0.56 : 1.38, crossZ * 0.52),
+          new THREE.Vector3(-side * 0.16, crossY, crossZ * 1.06),
+          new THREE.Vector3(-side * whipR * 0.42, side < 0 ? 2.08 : 0.36, tipZ)
+        );
+        const segItems = [];
+        for (let i = 0; i < segsPerLash; i++) {
+          const u = i / (segsPerLash - 1);
+          const pos = curve.getPoint(u);
+          const tan = curve.getTangent(u);
+          const segGrp = new THREE.Group();
+          segGrp.position.copy(pos);
+          segGrp.lookAt(pos.clone().add(tan));
+          const colMat = u < 0.32 ? matCrimson : u < 0.65 ? matCoral : u < 0.85 ? matGold : matWhite;
+          const sz = 0.16 + Math.sin(u * Math.PI) * 0.14;
+          const outer = new THREE.Mesh(new THREE.BoxGeometry(sz * 1.15, sz * 0.82, 0.46), colMat);
+          const core = new THREE.Mesh(new THREE.BoxGeometry(sz * 0.52, sz * 0.38, 0.52), matWhite);
+          segGrp.add(outer, core);
+          grp.add(segGrp);
+          segItems.push({ grp: segGrp, u, basePos: pos.clone() });
+        }
+        lashes.push(segItems);
       });
 
-      const lashSegs = [];
-      for (let i = 0; i < segCount; i++) {
-        const u = i / (segCount - 1);
-        const sg = new THREE.Group();
-        const isTip = i === segCount - 1;
-        const thick = isTip ? 0.42 : 0.34 + Math.sin(u * Math.PI) * 0.16;
-        const outer = new THREE.Mesh(
-          isTip ? new THREE.OctahedronGeometry(0.42, 0) : new THREE.BoxGeometry(thick, thick * 0.9, thick * 1.15),
-          segFrameMat
+      // Helper: build a forward-facing curved crescent blade strictly centered on +Z
+      const buildForwardCrescent = (innerR, outerR, spanRad, tiltZ, yOff, zOff) => {
+        const cg = new THREE.Group();
+        cg.position.set(0, yOff, zOff);
+        cg.rotation.z = tiltZ;
+        // Build vertical-to-horizontal curved ribbon strictly around +Z (facing away from player!)
+        const makeArc = (r0, r1, mat, zShift) => {
+          const g = new THREE.RingGeometry(r0, r1, 22, 1, -spanRad * 0.5, spanRad);
+          // Rotate so arc center (+X) maps directly to +Z (forward)!
+          g.rotateX(-Math.PI / 2);
+          g.rotateY(-Math.PI / 2);
+          const m = new THREE.Mesh(g, mat);
+          m.position.z = zShift;
+          return m;
+        };
+        cg.add(
+          makeArc(innerR, outerR, bladeOuterMat, -0.06),
+          makeArc(innerR + (outerR - innerR) * 0.38, outerR * 1.01, bladeMidMat, 0.0),
+          makeArc(outerR * 0.82, outerR * 1.04, bladeEdgeMat, 0.06)
         );
-        if (isTip) outer.scale.set(0.68, 0.62, 1.85);
-        const inner = new THREE.Mesh(new THREE.BoxGeometry(thick * 0.48, thick * 0.42, thick * 1.38), segCoreMat);
-        sg.add(outer, inner);
-        grp.add(sg);
-        lashSegs.push({ grp: sg, u });
+        return cg;
+      };
+
+      // Crossed X crescent shockwave blades pushing forward (+Z)
+      const cBladeA = buildForwardCrescent(whipR * 0.24, whipR * 0.58, Math.PI * 0.78, 0.62, crossY + 0.08, crossZ * 0.68);
+      const cBladeB = buildForwardCrescent(whipR * 0.24, whipR * 0.58, Math.PI * 0.78, -0.62, crossY + 0.08, crossZ * 0.68);
+      grp.add(cBladeA, cBladeB);
+
+      // Hot-white X-intersection flare
+      const flareGrp = new THREE.Group();
+      flareGrp.position.set(0, crossY, crossZ * 1.02);
+      const flA = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.14, 0.16), matWhite);
+      flA.rotation.z = 0.72;
+      const flB = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.14, 0.16), matWhite);
+      flB.rotation.z = -0.72;
+      flareGrp.add(flA, flB);
+      grp.add(flareGrp);
+
+      // Fluttering crimson, coral & gold pixel embers streaming forward along the X-slash
+      const embers = [];
+      for (let ei = 0; ei < 22; ei++) {
+        const emMat = ei % 3 === 0 ? matGold : ei % 2 === 0 ? matCoral : matCrimson;
+        const em = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.14, 0.14), emMat);
+        const startZ = 0.6 + Math.random() * (tipZ - 0.5);
+        const startX = (Math.random() - 0.5) * 2.8;
+        const startY = 0.35 + Math.random() * 1.65;
+        em.position.set(startX, startY, startZ);
+        grp.add(em);
+        embers.push({
+          mesh: em,
+          x: startX,
+          y: startY,
+          z: startZ,
+          vx: (Math.random() - 0.5) * 3.8,
+          vy: (Math.random() - 0.2) * 2.6,
+          vz: 2.8 + Math.random() * 4.5
+        });
       }
 
-      // 2 staggered trailing kinetic slash ribbon arcs
-      const arcGeoA = new THREE.RingGeometry(whipR * 0.66, whipR * 0.96, 26, 1, -Math.PI * 0.38, Math.PI * 0.76);
-      arcGeoA.rotateX(-Math.PI / 2);
-      arcGeoA.rotateY(Math.PI / 2);
-      const arcA = new THREE.Mesh(arcGeoA, trailMatA);
-      arcA.position.y = -0.10;
-      const arcGeoB = new THREE.RingGeometry(whipR * 0.48, whipR * 0.78, 24, 1, -Math.PI * 0.34, Math.PI * 0.68);
-      arcGeoB.rotateX(-Math.PI / 2);
-      arcGeoB.rotateY(Math.PI / 2);
-      const arcB = new THREE.Mesh(arcGeoB, trailMatB);
-      arcB.position.y = -0.22;
-      grp.add(arcA, arcB);
+      spawnSparks(x + dirX * crossZ, 1.0, z + dirZ * crossZ, 0xFEF08A, 18, 9.5, 11.5, { themed: false });
+      spawnSparks(x + dirX * tipZ * 0.85, 0.9, z + dirZ * tipZ * 0.85, 0xFB7185, 16, 8.5, 10.5, { themed: false });
+      spawnDustPlume(x + dirX * crossZ * 0.8, z + dirZ * crossZ * 0.8, 2.0, 0xCBD5E1, false, { themed: false });
 
-      spawnSparks(x + dirX * whipR * 0.6, 0.9, z + dirZ * whipR * 0.6, 0xFFF1F2, 22, 10.5, 12.0, { themed: false });
-      spawnDebris(x + dirX * whipR * 0.55, 0.3, z + dirZ * whipR * 0.55, 0x64748B, 10, 6.2, 5.2, { themed: false });
-      spawnDustPlume(x + dirX * whipR * 0.45, z + dirZ * whipR * 0.45, 2.2, 0xCBD5E1, false, { themed: false });
-
-      pushSpecialFx(grp, 0.38, (p) => {
-        const sweepStart = -1.16 + p * 1.4;
-        lashSegs.forEach((ls) => {
-          const ang = -1.12 + ls.u * 2.15 * Math.min(1, p * 2.4) + (p > 0.42 ? (p - 0.42) * 0.9 : 0);
-          const rr = 0.75 + ls.u * whipR * 0.88;
-          const waveY = Math.sin(ls.u * Math.PI) * 0.16;
-          ls.grp.position.set(Math.sin(ang) * rr, waveY - p * 0.18, Math.cos(ang) * rr);
-          ls.grp.rotation.y = ang;
-          ls.grp.scale.setScalar(Math.max(0.05, p < 0.18 ? p / 0.18 : 1 - (p - 0.18) * 1.05));
+      let lastP = 0;
+      pushSpecialFx(grp, 0.44, (p) => {
+        const sDt = Math.max(0, (p - lastP) * 0.44);
+        lastP = p;
+        // Rapid whip extend along both lashes from hand (u=0) to crossing tip (u=1)
+        const extend = Math.min(1, p * 3.4);
+        const fade = Math.max(0, 1 - Math.max(0, p - 0.28) / 0.72);
+        lashes.forEach((segItems) => {
+          segItems.forEach((item) => {
+            const visibleAmt = Math.max(0, Math.min(1, (extend - item.u * 0.72) / 0.28));
+            item.grp.visible = visibleAmt > 0.01;
+            item.grp.scale.setScalar(Math.max(0.05, visibleAmt * (0.75 + 0.4 * fade)));
+            item.grp.position.z = item.basePos.z + p * 0.65 * item.u;
+          });
         });
-        arcA.scale.setScalar(0.62 + p * 0.52);
-        arcA.rotation.y = sweepStart * 0.32;
-        arcB.scale.setScalar(0.55 + p * 0.56);
-        arcB.rotation.y = sweepStart * 0.32 - 0.24;
-        const fade = Math.max(0, 1 - Math.max(0, p - 0.25) / 0.75);
-        segFrameMat.opacity = 0.96 * fade;
-        segCoreMat.opacity = 0.98 * fade;
-        trailMatA.opacity = 0.82 * Math.max(0, 1 - p * 1.15);
-        trailMatB.opacity = 0.68 * Math.max(0, 1 - p * 1.25);
+
+        // Crossed crescent blades surge forward along +Z
+        const bladeGrow = Math.min(1, Math.max(0, (p - 0.08) / 0.28));
+        const bSc = 0.55 + p * 0.92;
+        cBladeA.visible = cBladeB.visible = bladeGrow > 0.01;
+        cBladeA.scale.setScalar(bSc);
+        cBladeB.scale.setScalar(bSc);
+        cBladeA.position.z = crossZ * 0.68 + p * whipR * 0.42;
+        cBladeB.position.z = crossZ * 0.68 + p * whipR * 0.42;
+
+        // X-intersection flare flash
+        const flSc = p < 0.22 ? 0.3 + (p / 0.22) * 1.45 : Math.max(0.05, 1.75 * (1 - (p - 0.22) / 0.55));
+        flareGrp.scale.setScalar(flSc);
+        flareGrp.position.z = crossZ * 1.02 + p * 0.85;
+
+        // Drift fluttering pixel embers forward
+        embers.forEach((em) => {
+          em.x += em.vx * sDt;
+          em.y = Math.max(0.12, em.y + em.vy * sDt);
+          em.z += em.vz * sDt;
+          em.mesh.position.set(em.x, em.y, em.z);
+          em.mesh.rotation.x += 0.24;
+          em.mesh.rotation.y += 0.20;
+          em.mesh.scale.setScalar(Math.max(0.05, fade));
+        });
+
+        matCrimson.opacity = 0.96 * fade;
+        matCoral.opacity = 0.96 * fade;
+        matGold.opacity = 0.96 * fade;
+        matWhite.opacity = 0.98 * fade;
+        bladeOuterMat.opacity = 0.86 * Math.max(0, 1 - p * 1.15);
+        bladeMidMat.opacity = 0.90 * Math.max(0, 1 - p * 1.15);
+        bladeEdgeMat.opacity = 0.98 * Math.max(0, 1 - p * 1.1);
       });
 
-      // Split-core slice burst on cleared projectiles
+      // Split-core glowing projectile halves at the X intersection
       if (Array.isArray(opts.slicedProjectiles)) {
         opts.slicedProjectiles.forEach((sp) => {
           const sGrp = new THREE.Group();
-          sGrp.position.set(sp.x, 0.88, sp.z);
-          const halfMat = new THREE.MeshStandardMaterial({
-            color: 0x38BDF8,
-            emissive: 0xFB923C,
-            emissiveIntensity: 0.9,
+          sGrp.position.set(sp.x, 1.0, sp.z);
+          const shellMat = new THREE.MeshStandardMaterial({
+            color: 0x3B2F4A,
+            emissive: 0xF59E0B,
+            emissiveIntensity: 0.95,
             flatShading: true,
             transparent: true,
             opacity: 1
           });
-          const h1 = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.22, 0.42), halfMat);
-          const h2 = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.22, 0.42), halfMat);
-          h1.position.y = 0.14;
-          h2.position.y = -0.14;
+          const h1 = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.26, 0.56), shellMat);
+          const h2 = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.26, 0.56), shellMat);
+          h1.position.y = 0.16;
+          h2.position.y = -0.16;
           sGrp.add(h1, h2);
-          spawnSparks(sp.x, 0.88, sp.z, 0xFDE047, 10, 6.5, 8.0, { themed: false });
-          pushSpecialFx(sGrp, 0.42, (p) => {
-            h1.position.set(p * 0.75, 0.14 + p * 0.95, 0);
-            h1.rotation.z += 0.22;
-            h2.position.set(-p * 0.75, -0.14 - p * 0.35, 0);
-            h2.rotation.z -= 0.22;
-            halfMat.opacity = Math.max(0, 1 - p);
+          spawnSparks(sp.x, 1.0, sp.z, 0xFDE047, 12, 7.0, 9.0, { themed: false });
+          pushSpecialFx(sGrp, 0.45, (p) => {
+            h1.position.set(p * 0.85, 0.16 + p * 1.05, p * 0.4);
+            h1.rotation.z += 0.24;
+            h2.position.set(-p * 0.85, -0.16 - p * 0.35, p * 0.4);
+            h2.rotation.z -= 0.24;
+            shellMat.opacity = Math.max(0, 1 - p);
           });
         });
       }
