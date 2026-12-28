@@ -4589,15 +4589,40 @@ export function bootGame(hooks = {}) {
       fxGeo.attributes.position.needsUpdate = true; fxGeo.attributes.aCol.needsUpdate = true; fxGeo.attributes.aSize.needsUpdate = true;
     }
     const rnd = () => Math.random() - 0.5;
-    function fxBeamAura(angle, len, n, k) {
+    function fxBeamAura(angle, len, n, k, blocked = false) {
       if (k !== 'sunset') return;
       const dx = Math.cos(angle), dz = Math.sin(angle), px = -dz, pz = dx;
+      const startS = Math.min(2.0, Math.max(0.5, len * 0.35));
+      const endS = blocked ? Math.max(startS + 0.1, len - 0.28) : Math.max(startS + 0.1, len);
       for (let i = 0; i < n; i++) {
-        const s = 2.0 + Math.random() * (len - 2.0), off = rnd() * (0.3 + s * 0.035), y = 0.58 + rnd() * 0.4;
+        const s = startS + Math.random() * (endS - startS), off = rnd() * (0.3 + s * 0.035), y = 0.58 + rnd() * 0.4;
         const x = dx * s + px * off, z = dz * s + pz * off;
         const sz = 0.5 + s * 0.03;
-        if (Math.random() < 0.32) fxEmit('ink', x, y - 0.05, z, dx * 3, 1, dz * 3, 0.3, sz + 0.16, 0.2, 2);
-        fxEmit(Math.random() < 0.16 ? 'ember' : 'fire', x, y, z, dx * 3 + rnd(), 0.6 + Math.random() * 1.6, dz * 3 + rnd(), 0.22 + Math.random() * 0.2, sz, 0.14, 2.5);
+        if (blocked) {
+          const rem = Math.max(0, (len - 0.18) - s);
+          const fwd = Math.min(3, rem / 0.38);
+          const splash = rem < 1.1 ? (1 - rem / 1.1) : 0;
+          const side = (off >= 0 ? 1 : -1) * (2.6 + Math.random() * 2.4) * splash;
+          const vx = dx * fwd + px * side;
+          const vz = dz * fwd + pz * side;
+          if (Math.random() < 0.32) fxEmit('ink', x, y - 0.05, z, vx, 1 + splash * 1.8, vz, 0.3, sz + 0.16, 0.2, 2);
+          fxEmit(Math.random() < 0.16 ? 'ember' : 'fire', x, y, z, vx + rnd() * (1 - splash * 0.6), 0.6 + Math.random() * 1.6 + splash * 1.8, vz + rnd() * (1 - splash * 0.6), 0.22 + Math.random() * 0.2, sz, 0.14, 2.5);
+        } else {
+          if (Math.random() < 0.32) fxEmit('ink', x, y - 0.05, z, dx * 3, 1, dz * 3, 0.3, sz + 0.16, 0.2, 2);
+          fxEmit(Math.random() < 0.16 ? 'ember' : 'fire', x, y, z, dx * 3 + rnd(), 0.6 + Math.random() * 1.6, dz * 3 + rnd(), 0.22 + Math.random() * 0.2, sz, 0.14, 2.5);
+        }
+      }
+      if (blocked) {
+        const hitS = Math.max(startS, len - 0.18);
+        for (let i = 0; i < 12; i++) {
+          const sideSign = i % 2 === 0 ? 1 : -1;
+          const speed = 2.2 + Math.random() * 2.8;
+          const off = rnd() * 0.45;
+          const y = 0.58 + rnd() * 0.5;
+          const sx = dx * hitS + px * off;
+          const szPos = dz * hitS + pz * off;
+          fxEmit(Math.random() < 0.3 ? 'ember' : 'fire', sx, y, szPos, dx * -0.6 + px * sideSign * speed, 1.6 + Math.random() * 2.0, dz * -0.6 + pz * sideSign * speed, 0.16 + Math.random() * 0.12, 0.42 + Math.random() * 0.18, 0.12, 2.4);
+        }
       }
     }
     function fxTrail(x, z, vx, vz) {
@@ -8309,8 +8334,13 @@ export function bootGame(hooks = {}) {
           bm.coreMesh.visible = active;
           bm.outer.visible = !active;
           if (active) updateBeamStream(bm.coreMesh, bm.age);
+          const beamWallHit = active
+            ? getTectonicWallBlock(0, 0, Math.cos(bm.angle) * bm.len, Math.sin(bm.angle) * bm.len)
+            : null;
+          const effLen = beamWallHit ? Math.max(1.2, beamWallHit.hitT * bm.len) : bm.len;
           bm.mesh.scale.x = active ? 1.55 : 0.5;
-          bm.mesh.position.set(Math.cos(bm.angle) * (bm.len / 2), 0.58, Math.sin(bm.angle) * (bm.len / 2));
+          bm.mesh.scale.z = effLen / bm.len;
+          bm.mesh.position.set(Math.cos(bm.angle) * (effLen / 2), 0.58, Math.sin(bm.angle) * (effLen / 2));
           bm.mesh.rotation.y = -bm.angle + Math.PI / 2;
         }
       );
@@ -8466,8 +8496,13 @@ export function bootGame(hooks = {}) {
         bm.coreMesh.visible = active;
         bm.outer.visible = !active;
         if (active) updateBeamStream(bm.coreMesh, bm.age);
+        const beamWallHit = active
+          ? getTectonicWallBlock(0, 0, Math.cos(bm.angle) * bm.len, Math.sin(bm.angle) * bm.len)
+          : null;
+        const effLen = beamWallHit ? Math.max(1.2, beamWallHit.hitT * bm.len) : bm.len;
         bm.mesh.scale.x = active ? 1.55 : 0.5;
-        bm.mesh.position.set(Math.cos(bm.angle) * (bm.len / 2), 0.58, Math.sin(bm.angle) * (bm.len / 2));
+        bm.mesh.scale.z = effLen / bm.len;
+        bm.mesh.position.set(Math.cos(bm.angle) * (effLen / 2), 0.58, Math.sin(bm.angle) * (effLen / 2));
         bm.mesh.rotation.y = -bm.angle + Math.PI / 2;
       });
       slams.forEach((s) => {
@@ -11130,14 +11165,17 @@ export function bootGame(hooks = {}) {
         const active = bm.age >= bm.warmup;
         bm.mat.opacity = active ? 0.96 : 0.3 + Math.sin(bm.age * 18) * 0.15;
         bm.coreMesh.visible = active; bm.outer.visible = !active;
-        if (active) {
-          updateBeamStream(bm.coreMesh, bm.age);
-          if (currentThemeKey === 'sunset') fxBeamAura(bm.angle, bm.len, 140, 'sunset');
-        }
         const beamWallHit = active
           ? getTectonicWallBlock(0, 0, Math.cos(bm.angle) * bm.len, Math.sin(bm.angle) * bm.len)
           : null;
         const effLen = beamWallHit ? Math.max(1.2, beamWallHit.hitT * bm.len) : bm.len;
+        if (active) {
+          updateBeamStream(bm.coreMesh, bm.age);
+          if (currentThemeKey === 'sunset') {
+            const auraCount = Math.max(24, Math.round(140 * (effLen / Math.max(1, bm.len))));
+            fxBeamAura(bm.angle, effLen, auraCount, 'sunset', !!beamWallHit);
+          }
+        }
         if (beamWallHit) {
           beamWallHit.wall.flashTimer = Math.max(beamWallHit.wall.flashTimer || 0, 0.14);
           if (Math.random() < 0.35) {
