@@ -267,6 +267,9 @@ function bootstrap(): void {
     onSkillPointsUpdated: (sp) => {
       skillTree.setSkillPoints(sp);
     },
+    onProgressionSnapshot: (snap) => {
+      progression.applySnapshot(snap);
+    },
     onMatchReward: (containerId, reward) => {
       progression.renderRewardBox(containerId, reward);
     },
@@ -454,25 +457,69 @@ function bootstrap(): void {
       brawlLobby.renderSpectateHud(hud);
     },
     onBrawlPersonalResult: (result) => {
-      if (!activeCustomRoomId) {
-        const tel = result.telemetry;
-        wsClient.send({
+      const tel = result.telemetry;
+      const finishPayload = {
+        matchId:
+          tel?.matchId ||
+          (activeCustomRoomId ? `custom_${activeCustomRoomId}_${Date.now()}` : undefined),
+        mode: tel?.mode ?? result.mode,
+        placement: result.placement,
+        totalPlayers: result.totalPlayers,
+        ko: result.ko,
+        theme: tel?.theme ?? result.theme,
+        survivedSec: tel?.survivedSec ?? result.survivedSec,
+        score: tel?.score ?? result.score,
+        isWinner: result.placement === 1,
+        grazes: tel?.grazes ?? 0,
+        bountyKos: tel?.bountyKos ?? 0,
+        skillStats: tel?.skillStats,
+        weaponStats: tel?.weaponStats,
+        padUses: tel?.padUses ?? 0,
+        absorbHits: tel?.absorbHits ?? 0,
+        edgeClutches: tel?.edgeClutches ?? 0,
+        noShieldLost: tel?.noShieldLost ?? false,
+        secretTriggers: tel?.secretTriggers,
+      };
+      const settleViaHttp = async () => {
+        try {
+          const res = await fetch('/api/progression/brawl-reward', {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(finishPayload),
+          });
+          if (!res.ok) return;
+          const data = (await res.json()) as {
+            ok?: boolean;
+            reward?: import('@shared/types').MatchRewardSummary | null;
+            progression?: import('@shared/types').ProgressionSnapshot;
+          };
+          if (!data.ok) return;
+          if (data.reward) {
+            skillTree.setSkillPoints(data.reward.snapshot.skillPoints);
+            progression.renderRewardBox('brawl-personal-reward-box', data.reward);
+          } else if (data.progression) {
+            skillTree.setSkillPoints(data.progression.skillPoints);
+            progression.applySnapshot(data.progression);
+          }
+        } catch {
+          // Ignore offline network failures
+        }
+      };
+
+      if (activeCustomRoomId) {
+        void settleViaHttp();
+      } else {
+        wsClient.sendNow({
           type: 'brawl_player_finished',
-          placement: result.placement,
-          totalPlayers: result.totalPlayers,
-          ko: result.ko,
-          theme: tel?.theme ?? result.theme,
-          survivedSec: tel?.survivedSec ?? result.survivedSec,
-          score: tel?.score ?? result.score,
-          bountyKos: tel?.bountyKos ?? 0,
-          skillStats: tel?.skillStats,
-          weaponStats: tel?.weaponStats,
-          padUses: tel?.padUses ?? 0,
-          absorbHits: tel?.absorbHits ?? 0,
-          edgeClutches: tel?.edgeClutches ?? 0,
-          noShieldLost: tel?.noShieldLost ?? false,
-          secretTriggers: tel?.secretTriggers,
+          ...finishPayload,
         });
+        window.setTimeout(() => {
+          const box = document.getElementById('brawl-personal-reward-box');
+          if (!box || !box.innerHTML.trim()) {
+            void settleViaHttp();
+          }
+        }, 1600);
       }
       document.body.classList.add('brawl-personal-open');
       brawlLobby.renderSpectateHud({ active: false, targetName: '', anyHumanAlive: true });

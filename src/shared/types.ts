@@ -844,6 +844,7 @@ export interface DailyBountyDef {
 export interface DailyBountyProgress extends DailyBountyDef {
   progress: number;
   completed: boolean;
+  claimed: boolean;
 }
 
 export interface ArenaPassportEntry {

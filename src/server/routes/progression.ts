@@ -84,6 +84,7 @@ export interface StoredProgressionState {
   bestWinStreak: number;
   bountyDayIndex: number;
   bountyProgress: Record<string, number>;
+  bountyClaimed: Record<string, boolean>;
   vaultClaimedDay: number;
   ownedCosmetics: string[];
   equippedCrown: string | null;
@@ -130,6 +131,7 @@ export function createDefaultProgressionState(utcDayIndex = 0): StoredProgressio
     bestWinStreak: 0,
     bountyDayIndex: utcDayIndex,
     bountyProgress: {},
+    bountyClaimed: {},
     vaultClaimedDay: 0,
     ownedCosmetics: [],
     equippedCrown: null,
@@ -184,6 +186,7 @@ export async function loadProgressionState(
       bestWinStreak: Math.max(0, Math.floor(Number(p.bestWinStreak) || 0)),
       bountyDayIndex: utcDayIndex,
       bountyProgress: sameDay && p.bountyProgress && typeof p.bountyProgress === 'object' ? { ...p.bountyProgress } : {},
+      bountyClaimed: sameDay && p.bountyClaimed && typeof p.bountyClaimed === 'object' ? { ...p.bountyClaimed } : {},
       vaultClaimedDay: typeof p.vaultClaimedDay === 'number' ? p.vaultClaimedDay : 0,
       ownedCosmetics: Array.isArray(p.ownedCosmetics)
         ? Array.from(new Set(p.ownedCosmetics.filter((id): id is string => typeof id === 'string' && Boolean(COSMETIC_BY_ID[id]))))
@@ -292,7 +295,7 @@ function hydrateSnapshot(
   const dayInfo = getServerDayInfo(nowMs);
   const lvl = computeLevelInfo(state.xp);
   const worldDrop = getWorldDropEvent(nowMs);
-  const bounties = buildDailyBountiesProgress(dayInfo.utcDayIndex, state.bountyProgress);
+  const bounties = buildDailyBountiesProgress(dayInfo.utcDayIndex, state.bountyProgress, state.bountyClaimed);
   const vaultClaimed = state.vaultClaimedDay === dayInfo.utcDayIndex;
   const vaultReady = !vaultClaimed && bounties.length > 0 && bounties.every((b) => b.completed);
   const mastery = buildMasteryMap(state.masteryPoints);
@@ -536,16 +539,8 @@ async function settleCore(
     }
   }
 
-  // Daily bounties
+  // Daily bounties (progress saved now; rewards claimed explicitly via COLLECT on WANTED cards or auto-collected on Vault claim)
   const completedBounties = updateBountiesForMatch(state, dayInfo.utcDayIndex, telemetry, isBrawl);
-  const bountyDefs = generateDailyBounties(dayInfo.utcDayIndex);
-  for (const cid of completedBounties) {
-    const def = bountyDefs.find((d) => d.id === cid);
-    if (def) {
-      spDelta += def.spReward;
-      coinsDelta += def.coinReward;
-    }
-  }
 
   // Mastery points (skills & weapons)
   if (telemetry.skillStats && typeof telemetry.skillStats === 'object') {
@@ -763,6 +758,7 @@ export function createProgressionRoutes(deps: ServerDeps): Hono {
       survivedSec: typeof body.survivedSec === 'number' ? body.survivedSec : 0,
       score: typeof body.score === 'number' ? body.score : 0,
       isWinner: Boolean(body.isWinner || body.placement === 1),
+      grazes: typeof body.grazes === 'number' ? Math.max(0, Math.min(200, Math.floor(body.grazes))) : 0,
       bountyKos: typeof body.bountyKos === 'number' ? body.bountyKos : 0,
       skillStats: body.skillStats,
       weaponStats: body.weaponStats,
@@ -779,6 +775,48 @@ export function createProgressionRoutes(deps: ServerDeps): Hono {
     return c.json({ ok: true, reward, progression: reward.snapshot });
   });
 
+  app.post('/claim-bounty', async (c) => {
+    const username = (await deps.reddit.getCurrentUsername()) ?? null;
+    if (!username) {
+      return c.json({ ok: false, error: 'Pick a username first to collect bounties.' }, 401);
+    }
+    let body: { bountyId?: unknown } = {};
+    try {
+      body = (await c.req.json()) as { bountyId?: unknown };
+    } catch {
+      return c.json({ ok: false, error: 'Invalid JSON body' }, 400);
+    }
+    const bountyId = typeof body.bountyId === 'string' ? body.bountyId : '';
+    if (!bountyId) {
+      return c.json({ ok: false, error: 'Missing bountyId.' }, 400);
+    }
+    const nowMs = deps.now();
+    const dayInfo = getServerDayInfo(nowMs);
+    const state = await loadProgressionState(deps.redis, username, dayInfo.utcDayIndex);
+    const def = generateDailyBounties(dayInfo.utcDayIndex).find((d) => d.id === bountyId);
+    if (!def) {
+      return c.json({ ok: false, error: 'Bounty not found for today.' }, 404);
+    }
+    if ((state.bountyProgress[def.id] ?? 0) < def.target) {
+      return c.json({ ok: false, error: 'Complete this bounty first.' }, 400);
+    }
+    if (state.bountyClaimed[def.id]) {
+      return c.json({ ok: false, error: 'Bounty already collected.' }, 400);
+    }
+    state.bountyClaimed[def.id] = true;
+    state.coins += def.coinReward;
+    await saveProgressionState(deps.redis, username, state);
+    await awardSkillPoints(deps.redis, username, def.spReward);
+    const snapshot = await getProgressionSnapshot(deps, username, nowMs);
+    return c.json({
+      ok: true,
+      bountyId: def.id,
+      spDelta: def.spReward,
+      coinsDelta: def.coinReward,
+      snapshot,
+    });
+  });
+
   app.post('/claim-vault', async (c) => {
     const username = (await deps.reddit.getCurrentUsername()) ?? null;
     if (!username) {
@@ -790,12 +828,21 @@ export function createProgressionRoutes(deps: ServerDeps): Hono {
     if (state.vaultClaimedDay === dayInfo.utcDayIndex) {
       return c.json({ ok: false, error: 'Daily Vault already claimed today.' }, 400);
     }
-    const bounties = buildDailyBountiesProgress(dayInfo.utcDayIndex, state.bountyProgress);
+    const bounties = buildDailyBountiesProgress(dayInfo.utcDayIndex, state.bountyProgress, state.bountyClaimed);
     if (!bounties.every((b) => b.completed)) {
       return c.json({ ok: false, error: 'Complete all 3 Daily Bounties first.' }, 400);
     }
+    let extraSp = 0;
+    let extraCoins = 0;
+    for (const b of bounties) {
+      if (!state.bountyClaimed[b.id]) {
+        state.bountyClaimed[b.id] = true;
+        extraSp += b.spReward;
+        extraCoins += b.coinReward;
+      }
+    }
     state.vaultClaimedDay = dayInfo.utcDayIndex;
-    state.coins += DAILY_VAULT_COIN_REWARD;
+    state.coins += DAILY_VAULT_COIN_REWARD + extraCoins;
     const crate = rollSupplyCrate(
       Math.random,
       state.ownedCosmetics,
@@ -805,9 +852,11 @@ export function createProgressionRoutes(deps: ServerDeps): Hono {
     );
     applyCrateReward(state, crate);
     await saveProgressionState(deps.redis, username, state);
-    await awardSkillPoints(deps.redis, username, DAILY_VAULT_SP_REWARD + crate.spDelta);
+    const totalVaultSp = DAILY_VAULT_SP_REWARD + extraSp + crate.spDelta;
+    const totalVaultCoins = DAILY_VAULT_COIN_REWARD + extraCoins + crate.coinsDelta;
+    await awardSkillPoints(deps.redis, username, DAILY_VAULT_SP_REWARD + extraSp + crate.spDelta);
     const snapshot = await getProgressionSnapshot(deps, username, nowMs);
-    return c.json({ ok: true, crate, snapshot });
+    return c.json({ ok: true, spDelta: totalVaultSp, coinsDelta: totalVaultCoins, crate, snapshot });
   });
 
   app.post('/buy', async (c) => {

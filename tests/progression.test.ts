@@ -291,4 +291,141 @@ describe('Unified Economy & 12 Retention / Progression Hooks', () => {
     expect(hi?.label).toBe('Level 4');
     expect(hi?.pct).toBe(86);
   });
+
+  it('uses "Daily" instead of "Solo" in daily bounty wording', () => {
+    let sawGrazeDaily = false;
+    for (let d = 20000; d < 20060; d++) {
+      const defs = generateDailyBounties(d);
+      for (const b of defs) {
+        expect(b.title).not.toMatch(/\bSolo\b/i);
+        if (b.metric === 'grazes') {
+          expect(b.title).toBe('Score 5 grazes in Daily');
+          sawGrazeDaily = true;
+        }
+      }
+    }
+    expect(sawGrazeDaily).toBe(true);
+  });
+
+  it('tracks Multiplayer Brawl bounties on Sunset, supports individual claim-bounty, and auto-collects unclaimed bounties on vault claim', async () => {
+    // Find a UTC day where Sunset theme bounty is featured
+    const baseDay = getServerDayInfo(Date.UTC(2026, 11, 28, 12, 0, 0)).utcDayIndex;
+    let sunsetDay = -1;
+    for (let d = baseDay; d < baseDay + 120; d++) {
+      const defs = generateDailyBounties(d);
+      if (defs.some((b) => b.metric === 'theme_run' && b.theme === 'sunset')) {
+        sunsetDay = d;
+        break;
+      }
+    }
+    expect(sunsetDay).toBeGreaterThan(0);
+
+    const startMs = sunsetDay * 86_400_000 + 12 * 3_600_000;
+    const env = createTestEnv('Dan', startMs);
+    const defs = generateDailyBounties(sunsetDay);
+    const themeDef = defs.find((b) => b.metric === 'theme_run' && b.theme === 'sunset')!;
+    const poolADef = defs[0];
+    const poolBDef = defs[1];
+
+    // Before completion, claiming fails with 400
+    const earlyClaim = await env.app.request('/api/progression/claim-bounty', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ bountyId: themeDef.id }),
+    });
+    expect(earlyClaim.status).toBe(400);
+
+    // Finish a Multiplayer Brawl match on Sunset via POST /api/progression/brawl-reward (includes grazes)
+    const brawlRes = await env.app.request('/api/progression/brawl-reward', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        matchId: 'brawl_sunset_test_1',
+        mode: 'solos',
+        theme: 'sunset',
+        placement: 1,
+        totalPlayers: 8,
+        ko: 5,
+        survivedSec: 75,
+        grazes: 6,
+        score: 520,
+        isWinner: true,
+      }),
+    });
+    expect(brawlRes.status).toBe(200);
+    const brawlJson = (await brawlRes.json()) as {
+      ok: boolean;
+      reward: {
+        snapshot: {
+          coins: number;
+          skillPoints: number;
+          bounties: Array<{ id: string; progress: number; completed: boolean; claimed: boolean }>;
+        };
+      };
+    };
+    expect(brawlJson.ok).toBe(true);
+    const bTheme = brawlJson.reward.snapshot.bounties.find((b) => b.id === themeDef.id)!;
+    const bA = brawlJson.reward.snapshot.bounties.find((b) => b.id === poolADef.id)!;
+    const bB = brawlJson.reward.snapshot.bounties.find((b) => b.id === poolBDef.id)!;
+    expect(bTheme.completed).toBe(true);
+    expect(bTheme.claimed).toBe(false);
+    expect(bA.completed).toBe(true);
+    expect(bA.claimed).toBe(false);
+    expect(bB.completed).toBe(true);
+    expect(bB.claimed).toBe(false);
+
+    const coinsBeforeClaim = brawlJson.reward.snapshot.coins;
+    const spBeforeClaim = brawlJson.reward.snapshot.skillPoints;
+
+    // Collect the Sunset bounty explicitly
+    const collectRes = await env.app.request('/api/progression/claim-bounty', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ bountyId: themeDef.id }),
+    });
+    expect(collectRes.status).toBe(200);
+    const collectJson = (await collectRes.json()) as {
+      ok: boolean;
+      spDelta: number;
+      coinsDelta: number;
+      snapshot: {
+        coins: number;
+        skillPoints: number;
+        vaultReady: boolean;
+        bounties: Array<{ id: string; claimed: boolean }>;
+      };
+    };
+    expect(collectJson.spDelta).toBe(themeDef.spReward);
+    expect(collectJson.coinsDelta).toBe(themeDef.coinReward);
+    expect(collectJson.snapshot.coins).toBe(coinsBeforeClaim + themeDef.coinReward);
+    expect(collectJson.snapshot.skillPoints).toBe(spBeforeClaim + themeDef.spReward);
+    expect(collectJson.snapshot.bounties.find((b) => b.id === themeDef.id)?.claimed).toBe(true);
+    expect(collectJson.snapshot.vaultReady).toBe(true);
+
+    // Double claim rejected
+    const dupClaim = await env.app.request('/api/progression/claim-bounty', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ bountyId: themeDef.id }),
+    });
+    expect(dupClaim.status).toBe(400);
+
+    // Claiming Vault succeeds and auto-collects the remaining 2 unclaimed bounties + Vault bonus
+    const vaultRes = await env.app.request('/api/progression/claim-vault', { method: 'POST' });
+    expect(vaultRes.status).toBe(200);
+    const vaultJson = (await vaultRes.json()) as {
+      ok: boolean;
+      spDelta: number;
+      coinsDelta: number;
+      snapshot: {
+        vaultClaimed: boolean;
+        bounties: Array<{ claimed: boolean }>;
+      };
+    };
+    expect(vaultJson.ok).toBe(true);
+    expect(vaultJson.snapshot.vaultClaimed).toBe(true);
+    expect(vaultJson.snapshot.bounties.every((b) => b.claimed)).toBe(true);
+    expect(vaultJson.spDelta).toBeGreaterThanOrEqual(3 + poolADef.spReward + poolBDef.spReward);
+    expect(vaultJson.coinsDelta).toBeGreaterThanOrEqual(120 + poolADef.coinReward + poolBDef.coinReward);
+  });
 });

@@ -2848,6 +2848,404 @@ body.brawl-personal-open #pov-crosshair {
   transform: rotate(10deg);
 }
 
+.wanted-card.claimable {
+  border-color: #f59e0b;
+  box-shadow: 0 0 0 2px #f5d96f, 0 10px 24px rgba(245, 158, 11, 0.34);
+}
+
+.wanted-claim-btn {
+  margin-top: 8px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 2px solid #0f172a;
+  background: #f5d96f;
+  color: #0f172a;
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 11px;
+  font-weight: 800;
+  cursor: pointer;
+  box-shadow: 2px 2px 0 #0f172a;
+  transition: transform 0.12s ease, background 0.12s ease;
+}
+
+.wanted-claim-btn:hover {
+  transform: translateY(-1px);
+  background: #fde047;
+}
+
+.wanted-claim-btn:active {
+  transform: translateY(1px);
+  box-shadow: 1px 1px 0 #0f172a;
+}
+
+/* Supply Chest Opening Ceremony Overlay */
+.crate-ceremony {
+  --cc-wood: #b45309;
+  --cc-wood-top: #d97706;
+  --cc-wood-dark: #78350f;
+  --cc-trim: #f5d96f;
+  --cc-clasp: #fde047;
+  --cc-ray: rgba(250, 204, 21, 0.42);
+  --cc-badge-bg: #f5d96f;
+  --cc-badge-fg: #141a2b;
+  position: fixed;
+  inset: 0;
+  z-index: 1500;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+
+.crate-ceremony.tier-rare {
+  --cc-wood: #1d4ed8;
+  --cc-wood-top: #2563eb;
+  --cc-wood-dark: #1e3a8a;
+  --cc-trim: #93c5fd;
+  --cc-clasp: #38bdf8;
+  --cc-ray: rgba(56, 189, 248, 0.45);
+  --cc-badge-bg: #38bdf8;
+  --cc-badge-fg: #0f172a;
+}
+
+.crate-ceremony.tier-epic {
+  --cc-wood: #6d28d9;
+  --cc-wood-top: #7c3aed;
+  --cc-wood-dark: #4c1d95;
+  --cc-trim: #e9d5ff;
+  --cc-clasp: #c084fc;
+  --cc-ray: rgba(192, 132, 252, 0.48);
+  --cc-badge-bg: #c084fc;
+  --cc-badge-fg: #0f172a;
+}
+
+.crate-ceremony.tier-secret {
+  --cc-wood: #1e1b4b;
+  --cc-wood-top: #312e81;
+  --cc-wood-dark: #0f172a;
+  --cc-trim: #facc15;
+  --cc-clasp: #fde047;
+  --cc-ray: rgba(250, 204, 21, 0.56);
+  --cc-badge-bg: #facc15;
+  --cc-badge-fg: #0f172a;
+}
+
+.cc-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(8, 12, 22, 0.84);
+  backdrop-filter: blur(4px);
+}
+
+.cc-stage {
+  position: relative;
+  width: min(460px, 100%);
+  padding: 26px 24px 24px;
+  border: 3px solid var(--cc-trim);
+  background: #141a2b;
+  color: #f8fafc;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65), 6px 6px 0 #0b0f1a;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  overflow: hidden;
+  text-align: center;
+}
+
+.cc-kicker {
+  position: relative;
+  z-index: 5;
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  color: #cbd5e1;
+}
+
+.cc-rarity-pill {
+  position: relative;
+  z-index: 5;
+  padding: 4px 12px;
+  border: 2px solid #0f172a;
+  background: var(--cc-badge-bg);
+  color: var(--cc-badge-fg);
+  font-family: 'Bricolage Grotesque', sans-serif;
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  transition: transform 0.25s cubic-bezier(0.2, 1.5, 0.4, 1);
+}
+
+.crate-ceremony.phase-revealed .cc-rarity-pill {
+  transform: scale(1.06);
+}
+
+.cc-chest-wrap {
+  position: relative;
+  width: 220px;
+  height: 158px;
+  margin-top: 38px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.cc-plinth {
+  position: absolute;
+  bottom: 12px;
+  width: 150px;
+  height: 22px;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at center, var(--cc-ray) 0%, transparent 72%);
+  pointer-events: none;
+}
+
+.cc-rays {
+  position: absolute;
+  width: 300px;
+  height: 300px;
+  border-radius: 50%;
+  background: repeating-conic-gradient(
+    from 0deg,
+    var(--cc-ray) 0deg 14deg,
+    transparent 14deg 30deg
+  );
+  opacity: 0;
+  transform: scale(0.35);
+  pointer-events: none;
+  transition: opacity 0.25s ease, transform 0.42s cubic-bezier(0.2, 1.25, 0.4, 1);
+}
+
+.crate-ceremony.phase-burst .cc-rays,
+.crate-ceremony.phase-revealed .cc-rays {
+  opacity: 0.92;
+  transform: scale(1);
+  animation: ccRaysSpin 9s linear infinite;
+}
+
+.cc-charge-ring {
+  position: absolute;
+  width: 168px;
+  height: 168px;
+  border-radius: 50%;
+  border: 3px solid var(--cc-clasp);
+  opacity: 0;
+  transform: scale(1.28);
+  pointer-events: none;
+}
+
+.crate-ceremony.phase-opening .cc-charge-ring {
+  animation: ccChargeIn 0.54s ease-in forwards;
+}
+
+.cc-flash {
+  position: absolute;
+  width: 140px;
+  height: 140px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #ffffff 0%, #fef08a 38%, transparent 72%);
+  opacity: 0;
+  transform: scale(0.2);
+  pointer-events: none;
+}
+
+.crate-ceremony.phase-burst .cc-flash {
+  animation: ccBurstFlash 0.48s ease-out forwards;
+}
+
+.cc-chest-svg {
+  position: relative;
+  z-index: 2;
+  width: 164px;
+  height: 136px;
+  overflow: visible;
+  filter: drop-shadow(0 8px 14px rgba(0, 0, 0, 0.45));
+}
+
+.cc-chest-glow-core,
+.cc-seam-glow {
+  opacity: 0;
+  color: #fef08a;
+  transition: opacity 0.2s ease;
+}
+
+.crate-ceremony.phase-opening .cc-seam-glow {
+  opacity: 1;
+}
+
+.crate-ceremony.phase-burst .cc-chest-glow-core,
+.crate-ceremony.phase-revealed .cc-chest-glow-core {
+  opacity: 0.95;
+}
+
+.cc-chest-lid {
+  transform-origin: 24px 54px;
+  transition: transform 0.36s cubic-bezier(0.22, 1.55, 0.38, 1);
+}
+
+.crate-ceremony.phase-opening .cc-chest-svg {
+  animation: ccTensionShake 0.54s linear;
+}
+
+.crate-ceremony.phase-burst .cc-chest-lid,
+.crate-ceremony.phase-revealed .cc-chest-lid {
+  transform: translate(-2px, -16px) rotate(-34deg) scale(1.03);
+}
+
+.cc-sparks {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+}
+
+.cc-spark {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 10px;
+  height: 10px;
+  margin-left: -5px;
+  margin-top: -5px;
+  background: var(--cc-clasp);
+  border: 1.5px solid #0f172a;
+  opacity: 0;
+}
+
+.cc-spark.is-diamond {
+  background: #ffffff;
+}
+
+.crate-ceremony.phase-burst .cc-spark,
+.crate-ceremony.phase-revealed .cc-spark {
+  animation: ccSparkOut 0.62s var(--d, 0s) cubic-bezier(0.16, 0.88, 0.32, 1) forwards;
+}
+
+.cc-action-btn {
+  width: 100%;
+  padding: 12px 16px;
+  border: 2.5px solid #0f172a;
+  background: #f5d96f;
+  color: #141a2b;
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  box-shadow: 3px 3px 0 #0f172a;
+  cursor: pointer;
+}
+
+.cc-action-btn:hover {
+  background: #fde047;
+}
+
+.crate-ceremony.phase-opening .cc-tap-btn,
+.crate-ceremony.phase-burst .cc-tap-btn,
+.crate-ceremony.phase-revealed .cc-tap-btn {
+  display: none;
+}
+
+.cc-loot-panel {
+  width: 100%;
+  display: none;
+  flex-direction: column;
+  gap: 12px;
+  position: relative;
+  z-index: 4;
+}
+
+.crate-ceremony.phase-revealed .cc-loot-panel {
+  display: flex;
+}
+
+.cc-loot-head {
+  font-family: 'Bricolage Grotesque', sans-serif;
+  font-size: 17px;
+  font-weight: 800;
+  color: #f8fafc;
+}
+
+.cc-loot-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(84px, 1fr));
+  gap: 10px;
+}
+
+.cc-loot-tile {
+  background: #f4edd6;
+  color: #141a2b;
+  border: 2px solid #0f172a;
+  padding: 10px 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  opacity: 0;
+  transform: translateY(18px) scale(0.76);
+  animation: ccLootPop 0.34s calc(var(--stagger, 0) * 0.1s) cubic-bezier(0.2, 1.5, 0.38, 1) forwards;
+}
+
+.cc-loot-ico svg {
+  width: 28px;
+  height: 28px;
+  display: block;
+}
+
+.cc-loot-val {
+  font-family: 'Bricolage Grotesque', sans-serif;
+  font-size: 17px;
+  font-weight: 800;
+  line-height: 1.05;
+}
+
+.cc-loot-lbl {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: #475569;
+}
+
+@keyframes ccTensionShake {
+  0% { transform: scale(1, 1) rotate(0deg); }
+  18% { transform: scale(1.06, 0.92) rotate(-4deg); }
+  34% { transform: scale(1.08, 0.9) rotate(5deg); }
+  50% { transform: scale(1.11, 0.88) rotate(-6deg); }
+  66% { transform: scale(1.13, 0.86) rotate(7deg); }
+  84% { transform: scale(1.16, 0.83) rotate(-8deg); }
+  100% { transform: scale(1.18, 0.82) rotate(0deg); }
+}
+
+@keyframes ccChargeIn {
+  0% { opacity: 0; transform: scale(1.3); }
+  50% { opacity: 0.85; }
+  100% { opacity: 0.15; transform: scale(0.3); }
+}
+
+@keyframes ccBurstFlash {
+  0% { opacity: 1; transform: scale(0.25); }
+  45% { opacity: 0.92; transform: scale(2.15); }
+  100% { opacity: 0; transform: scale(2.6); }
+}
+
+@keyframes ccRaysSpin {
+  from { transform: scale(1) rotate(0deg); }
+  to { transform: scale(1) rotate(360deg); }
+}
+
+@keyframes ccSparkOut {
+  0% { opacity: 1; transform: translate(0, 0) rotate(0deg) scale(1); }
+  75% { opacity: 1; }
+  100% { opacity: 0; transform: translate(var(--tx), var(--ty)) rotate(var(--r)) scale(0.4); }
+}
+
+@keyframes ccLootPop {
+  from { opacity: 0; transform: translateY(18px) scale(0.76); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
 /* Bounties Tab: Bottom Streak & Freeze Cards + Wide Claim Button */
 .prog-streak-card {
   padding: 14px 16px;

@@ -15,6 +15,7 @@ import type {
   MatchRewardSummary,
   OnlinePlayerSummary,
   PartyState,
+  ProgressionSnapshot,
   ThemeKey,
 } from '@shared/types';
 import type {
@@ -105,6 +106,7 @@ export interface BrawlLobbyCallbacks {
   ) => void;
   onExitBrawlMatch: () => void;
   onSkillPointsUpdated: (sp: number) => void;
+  onProgressionSnapshot?: (snapshot: ProgressionSnapshot) => void;
   onMatchReward?: (containerId: string, reward: MatchRewardSummary | null) => void;
   onCycleSpectate?: () => void;
   onSkipSpectate?: () => void;
@@ -462,6 +464,8 @@ export class BrawlLobbyController {
           'brawl-personal-reward-box',
           msg.reward as MatchRewardSummary,
         );
+      } else if (msg.snapshot) {
+        this.callbacks.onProgressionSnapshot?.(msg.snapshot as ProgressionSnapshot);
       }
     });
 

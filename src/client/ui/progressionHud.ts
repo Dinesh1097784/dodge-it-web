@@ -373,7 +373,11 @@ export class ProgressionController {
     const coins = s ? s.coins : 0;
     const lvl = s ? s.level : 1;
     const pct = s ? s.levelProgressPct : 0;
-    const vaultDot = s?.vaultReady ? '<span class="eco-dot" title="Daily Vault Ready"></span>' : '';
+    const hasClaimableBounty = Boolean(s?.bounties?.some((b) => b.completed && !b.claimed));
+    const vaultDot =
+      s?.vaultReady || hasClaimableBounty
+        ? '<span class="eco-dot" title="Daily Vault or Bounty Ready"></span>'
+        : '';
 
     const menuHtml = `
       <span class="eco-chip eco-lvl"><strong>LV ${lvl}</strong></span>
@@ -398,7 +402,7 @@ export class ProgressionController {
 
     const vaultBtn = document.getElementById('btn-vault');
     if (vaultBtn) {
-      vaultBtn.classList.toggle('is-ready', Boolean(s?.vaultReady));
+      vaultBtn.classList.toggle('is-ready', Boolean(s?.vaultReady || hasClaimableBounty));
     }
   }
 
@@ -438,20 +442,28 @@ export class ProgressionController {
 
     const tilts = ['tilt-l', 'tilt-c', 'tilt-r'];
     const wantedCards = s.bounties
-      .map(
-        (b, i) => `
-      <div class="wanted-card ${tilts[i % 3]}${b.completed ? ' done' : ''}">
+      .map((b, i) => {
+        const claimable = b.completed && !b.claimed;
+        const cardState = claimable ? ' claimable' : b.completed && b.claimed ? ' done' : '';
+        const footerHtml = claimable
+          ? `<button type="button" class="wanted-claim-btn" data-claim-bounty="${b.id}">COLLECT +${b.spReward} SP · +${b.coinReward} C</button>`
+          : b.completed && b.claimed
+            ? `<div class="wanted-prog">${b.progress} / ${b.target}</div>
+               <div class="wanted-rew">Collected</div>
+               <span class="wanted-stamp">COLLECTED</span>`
+            : `<div class="wanted-prog">${b.progress} / ${b.target}</div>
+               <div class="wanted-rew">+${b.spReward} SP · +${b.coinReward} C</div>`;
+        return `
+      <div class="wanted-card ${tilts[i % 3]}${cardState}">
         <span class="wanted-pin" aria-hidden="true"></span>
         <div class="wanted-head">WANTED</div>
         <div class="wanted-ico">
           <svg viewBox="0 0 24 24" aria-hidden="true">${BOUNTY_ICONS[b.metric] || BOUNTY_ICONS.ko}</svg>
         </div>
         <div class="wanted-title">${b.title}</div>
-        <div class="wanted-prog">${b.progress} / ${b.target}</div>
-        <div class="wanted-rew">+${b.spReward} SP · +${b.coinReward} C</div>
-        ${b.completed ? '<span class="wanted-stamp">DONE</span>' : ''}
-      </div>`,
-      )
+        ${footerHtml}
+      </div>`;
+      })
       .join('');
 
     const vaultAction = s.vaultClaimed
@@ -492,6 +504,12 @@ export class ProgressionController {
       ${vaultAction}
     `;
 
+    this.bodyEl.querySelectorAll<HTMLButtonElement>('[data-claim-bounty]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const bid = btn.getAttribute('data-claim-bounty') || '';
+        if (bid) void this.claimBounty(bid);
+      });
+    });
     this.bodyEl.querySelector('#prog-claim-vault')?.addEventListener('click', () => void this.claimVault());
     this.bodyEl.querySelector('#prog-buy-freeze')?.addEventListener('click', () => void this.buyItem('streak_freeze'));
   }
@@ -970,6 +988,29 @@ export class ProgressionController {
     `;
   }
 
+  private async claimBounty(bountyId: string): Promise<void> {
+    if (!this.callbacks.requireUsername()) return;
+    const res = await fetch('/api/progression/claim-bounty', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ bountyId }),
+    });
+    const data = (await res.json()) as {
+      ok?: boolean;
+      error?: string;
+      spDelta?: number;
+      coinsDelta?: number;
+      snapshot?: ProgressionSnapshot;
+    };
+    if (!res.ok || !data.ok || !data.snapshot) {
+      this.callbacks.onToast(data.error || 'Could not collect bounty.');
+      return;
+    }
+    this.applySnapshot(data.snapshot);
+    this.callbacks.onToast(`Bounty collected! +${data.spDelta ?? 0} SP · +${data.coinsDelta ?? 0} C`);
+  }
+
   private async claimVault(): Promise<void> {
     if (!this.callbacks.requireUsername()) return;
     const res = await fetch('/api/progression/claim-vault', {
@@ -979,6 +1020,8 @@ export class ProgressionController {
     const data = (await res.json()) as {
       ok?: boolean;
       error?: string;
+      spDelta?: number;
+      coinsDelta?: number;
       crate?: CrateRewardResult;
       snapshot?: ProgressionSnapshot;
     };
@@ -987,11 +1030,158 @@ export class ProgressionController {
       return;
     }
     this.applySnapshot(data.snapshot);
-    this.callbacks.onToast(
-      `Vault claimed! +${DAILY_VAULT_SP_REWARD} SP +${DAILY_VAULT_COIN_REWARD} C${
-        data.crate ? ` · ${data.crate.label}` : ''
-      }`,
+    const spTotal = data.spDelta ?? DAILY_VAULT_SP_REWARD;
+    const coinTotal = data.coinsDelta ?? DAILY_VAULT_COIN_REWARD;
+    if (data.crate) {
+      this.openCrateCeremony(data.crate, {
+        title: 'DAILY VAULT UNLOCKED',
+        spBonus: Math.max(0, spTotal - data.crate.spDelta),
+        coinsBonus: Math.max(0, coinTotal - data.crate.coinsDelta),
+      });
+    } else {
+      this.callbacks.onToast(`Vault claimed! +${spTotal} SP · +${coinTotal} C`);
+    }
+  }
+
+  openCrateCeremony(
+    crate: CrateRewardResult,
+    extraBanner?: { title: string; spBonus?: number; coinsBonus?: number },
+    autoStart = false,
+  ): void {
+    document.getElementById('crate-ceremony-overlay')?.remove();
+    const overlay = document.createElement('div');
+    overlay.id = 'crate-ceremony-overlay';
+    overlay.className = `crate-ceremony tier-${crate.tier}`;
+
+    const sparkPositions = Array.from({ length: 16 }, (_, idx) => {
+      const ang = (idx / 16) * Math.PI * 2;
+      const dist = idx % 2 === 0 ? 150 : 112;
+      const tx = Math.round(Math.cos(ang) * dist);
+      const ty = Math.round(Math.sin(ang) * dist - 14);
+      const delay = (idx % 4) * 0.03;
+      const rot = idx * 28;
+      return `<span class="cc-spark${idx % 3 === 0 ? ' is-diamond' : ''}" style="--tx:${tx}px;--ty:${ty}px;--d:${delay}s;--r:${rot}deg"></span>`;
+    }).join('');
+
+    const lootTiles: string[] = [];
+    if (extraBanner?.spBonus && extraBanner.spBonus > 0) {
+      lootTiles.push(
+        `<div class="cc-loot-tile is-sp" style="--stagger:0"><div class="cc-loot-ico">${MH_SP_ICON}</div><div class="cc-loot-val">+${extraBanner.spBonus}</div><div class="cc-loot-lbl">VAULT SP</div></div>`,
+      );
+    }
+    if (extraBanner?.coinsBonus && extraBanner.coinsBonus > 0) {
+      lootTiles.push(
+        `<div class="cc-loot-tile is-coin" style="--stagger:1"><div class="cc-loot-ico">${MH_COIN_ICON}</div><div class="cc-loot-val">+${extraBanner.coinsBonus}</div><div class="cc-loot-lbl">VAULT COINS</div></div>`,
+      );
+    }
+    lootTiles.push(
+      `<div class="cc-loot-tile is-coin" style="--stagger:${lootTiles.length}"><div class="cc-loot-ico">${MH_COIN_ICON}</div><div class="cc-loot-val">+${crate.coinsDelta}</div><div class="cc-loot-lbl">CRATE COINS</div></div>`,
     );
+    if (crate.spDelta > 0) {
+      lootTiles.push(
+        `<div class="cc-loot-tile is-sp" style="--stagger:${lootTiles.length}"><div class="cc-loot-ico">${MH_SP_ICON}</div><div class="cc-loot-val">+${crate.spDelta}</div><div class="cc-loot-lbl">BONUS SP</div></div>`,
+      );
+    }
+    if (crate.cosmeticName) {
+      lootTiles.push(
+        `<div class="cc-loot-tile is-cosmetic" style="--stagger:${lootTiles.length}"><div class="cc-loot-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.6 5.4L20 9.3l-4 3.9.9 5.6L12 16l-4.9 2.8.9-5.6-4-3.9 5.4-.9L12 3z" fill="#facc15" stroke="#0f172a" stroke-width="1.6" stroke-linejoin="round"/></svg></div><div class="cc-loot-val">${crate.cosmeticName}</div><div class="cc-loot-lbl">COSMETIC</div></div>`,
+      );
+    }
+    if (crate.streakFreezeGranted) {
+      lootTiles.push(
+        `<div class="cc-loot-tile is-freeze" style="--stagger:${lootTiles.length}"><div class="cc-loot-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v20M2 12h20M4.9 4.9l14.2 14.2M19.1 4.9L4.9 19.1" stroke="#38bdf8" stroke-width="2.2" stroke-linecap="square"/></svg></div><div class="cc-loot-val">+1</div><div class="cc-loot-lbl">STREAK FREEZE</div></div>`,
+      );
+    }
+
+    const tierLabel = `${crate.tier.toUpperCase()} CRATE`;
+    overlay.innerHTML = `
+      <div class="cc-backdrop" data-cc-close></div>
+      <div class="cc-stage" role="dialog" aria-modal="true" aria-label="${tierLabel}">
+        <div class="cc-kicker">${extraBanner?.title || 'SUPPLY DROP'}</div>
+        <div class="cc-rarity-pill">${tierLabel}</div>
+
+        <div class="cc-chest-wrap">
+          <div class="cc-rays" aria-hidden="true"></div>
+          <div class="cc-charge-ring" aria-hidden="true"></div>
+          <div class="cc-flash" aria-hidden="true"></div>
+          <div class="cc-sparks" aria-hidden="true">${sparkPositions}</div>
+          <div class="cc-plinth" aria-hidden="true"></div>
+          <svg class="cc-chest-svg" viewBox="0 0 140 116" aria-hidden="true">
+            <g class="cc-chest-glow-core">
+              <ellipse cx="70" cy="56" rx="44" ry="18" fill="currentColor" opacity="0.9"/>
+            </g>
+            <g class="cc-chest-body">
+              <rect x="18" y="54" width="104" height="50" rx="2" fill="var(--cc-wood)" stroke="#0f172a" stroke-width="5"/>
+              <rect x="24" y="60" width="92" height="38" fill="var(--cc-wood-dark)" opacity="0.35"/>
+              <rect x="24" y="54" width="12" height="50" fill="var(--cc-trim)" stroke="#0f172a" stroke-width="3.5"/>
+              <rect x="104" y="54" width="12" height="50" fill="var(--cc-trim)" stroke="#0f172a" stroke-width="3.5"/>
+              <rect x="18" y="92" width="104" height="12" fill="var(--cc-trim)" stroke="#0f172a" stroke-width="3.5"/>
+            </g>
+            <g class="cc-seam-glow">
+              <rect x="20" y="50" width="100" height="8" fill="#fef08a"/>
+            </g>
+            <g class="cc-chest-lid">
+              <path d="M16 54 L24 22 L116 22 L124 54 Z" fill="var(--cc-wood-top)" stroke="#0f172a" stroke-width="5" stroke-linejoin="round"/>
+              <path d="M24 54 L30 22 L40 22 L34 54 Z" fill="var(--cc-trim)" stroke="#0f172a" stroke-width="3.5" stroke-linejoin="round"/>
+              <path d="M106 54 L100 22 L110 22 L116 54 Z" fill="var(--cc-trim)" stroke="#0f172a" stroke-width="3.5" stroke-linejoin="round"/>
+              <rect x="18" y="45" width="104" height="10" fill="var(--cc-trim)" stroke="#0f172a" stroke-width="3.5"/>
+              <rect x="60" y="41" width="20" height="22" rx="2" fill="var(--cc-clasp)" stroke="#0f172a" stroke-width="4"/>
+              <rect x="66" y="48" width="8" height="8" fill="#0f172a"/>
+            </g>
+          </svg>
+        </div>
+
+        <button type="button" class="cc-action-btn cc-tap-btn" data-cc-open>TAP CHEST TO OPEN</button>
+
+        <div class="cc-loot-panel">
+          <div class="cc-loot-head">${crate.label}</div>
+          <div class="cc-loot-grid">${lootTiles.join('')}</div>
+          <button type="button" class="cc-action-btn cc-done-btn" data-cc-close>COLLECT LOOT</button>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(overlay);
+
+    let started = false;
+    let tBurst: ReturnType<typeof setTimeout> | null = null;
+    let tReveal: ReturnType<typeof setTimeout> | null = null;
+
+    const cleanup = () => {
+      if (tBurst) clearTimeout(tBurst);
+      if (tReveal) clearTimeout(tReveal);
+      overlay.remove();
+    };
+
+    const runSequence = () => {
+      if (started) return;
+      started = true;
+      overlay.classList.add('phase-opening');
+      tBurst = setTimeout(() => {
+        overlay.classList.remove('phase-opening');
+        overlay.classList.add('phase-burst');
+      }, 540);
+      tReveal = setTimeout(() => {
+        overlay.classList.add('phase-revealed');
+      }, 960);
+    };
+
+    overlay.querySelector('[data-cc-open]')?.addEventListener('click', runSequence);
+    overlay.querySelector('.cc-chest-wrap')?.addEventListener('click', runSequence);
+    overlay.querySelectorAll('[data-cc-close]').forEach((node) => {
+      node.addEventListener('click', () => {
+        if (!started) {
+          runSequence();
+          return;
+        }
+        if (overlay.classList.contains('phase-revealed')) {
+          cleanup();
+        }
+      });
+    });
+
+    if (autoStart) {
+      requestAnimationFrame(() => runSequence());
+    }
   }
 
   private async buyItem(itemId: string): Promise<void> {
@@ -1224,7 +1414,9 @@ export class ProgressionController {
     const revealEl = el.querySelector<HTMLElement>('[data-crate-reveal]');
     const boxEl = el.querySelector<HTMLElement>('[data-crate-box]');
     openBtn?.addEventListener('click', () => {
+      if (!crate) return;
       boxEl?.classList.add('opening');
+      this.openCrateCeremony(crate, undefined, true);
       setTimeout(() => {
         if (openBtn) openBtn.style.display = 'none';
         if (revealEl) revealEl.style.display = 'block';

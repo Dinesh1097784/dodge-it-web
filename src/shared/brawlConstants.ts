@@ -319,13 +319,13 @@ export const BRAWL_SKILLS: Record<BrawlSkillId, BrawlSkillDef> = {
     tier: 2,
     cost: 2,
     requires: 'kinetic_reflector',
-    primeWindowSec: 2.5,
-    cooldownSec: 14.0,
+    primeWindowSec: 5.0,
+    cooldownSec: 15.0,
     icon: '👻',
     color: '#4ade80',
-    stage1Label: 'Drop a decoy clone & dash-cloak for 2.5s',
+    stage1Label: 'Drop a decoy clone & stay invisible for 5.0s',
     stage2Label: 'Press skill or Space to swap back & detonate decoy',
-    description: 'Leaves a ticking voxel decoy behind; re-press or timeout detonates it.',
+    description: 'Leaves a ticking voxel decoy behind while you stay invisible for 5.0s; re-press or timeout detonates it.',
   },
 
   // 5 New Grindy Expansion Skills

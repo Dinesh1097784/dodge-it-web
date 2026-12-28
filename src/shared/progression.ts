@@ -449,7 +449,7 @@ export function generateDailyBounties(utcDayIndex: number): DailyBountyDef[] {
     {
       id: `d_${utcDayIndex}_graze`,
       metric: 'grazes',
-      title: 'Score 5 grazes in Solo',
+      title: 'Score 5 grazes in Daily',
       target: 5,
       spReward: 1,
       coinReward: 45,
@@ -494,6 +494,7 @@ export function generateDailyBounties(utcDayIndex: number): DailyBountyDef[] {
 export function buildDailyBountiesProgress(
   utcDayIndex: number,
   progressMap: Record<string, number>,
+  claimedMap: Record<string, boolean> = {},
 ): DailyBountyProgress[] {
   return generateDailyBounties(utcDayIndex).map((def) => {
     const raw = Math.max(0, Math.floor(progressMap[def.id] ?? 0));
@@ -502,6 +503,7 @@ export function buildDailyBountiesProgress(
       ...def,
       progress: clamped,
       completed: clamped >= def.target,
+      claimed: Boolean(claimedMap[def.id]),
     };
   });
 }

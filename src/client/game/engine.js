@@ -168,14 +168,14 @@ export function bootGame(hooks = {}) {
       for (let gi = 0; gi < brawlSession.gadgets.length; gi++) {
         const g = brawlSession.gadgets[gi];
         if (!g || g.kind !== 'tectonic_wall') continue;
-        const cosR = Math.cos(-(g.rotY || 0));
-        const sinR = Math.sin(-(g.rotY || 0));
+        const c = Math.cos(g.rotY || 0);
+        const s = Math.sin(g.rotY || 0);
         const ax = fromX - g.x, az = fromZ - g.z;
         const bx = toX - g.x, bz = toZ - g.z;
-        const x0 = ax * cosR - az * sinR;
-        const z0 = ax * sinR + az * cosR;
-        const x1 = bx * cosR - bz * sinR;
-        const z1 = bx * sinR + bz * cosR;
+        const x0 = ax * c - az * s;
+        const z0 = ax * s + az * c;
+        const x1 = bx * c - bz * s;
+        const z1 = bx * s + bz * c;
         const dx = x1 - x0;
         const dz = z1 - z0;
         const hw = (g.halfW || 2.85) + 0.35;
@@ -212,6 +212,118 @@ export function bootGame(hooks = {}) {
         }
       }
       return best;
+    }
+    function resolveTectonicWallCollision(entity, radius, entityY = 0, prevX = null, prevZ = null) {
+      if (
+        !entity ||
+        entityY >= 3.05 ||
+        !(
+          typeof coopSession !== 'undefined' &&
+          coopSession &&
+          coopSession.isBrawl &&
+          typeof brawlSession !== 'undefined' &&
+          brawlSession &&
+          Array.isArray(brawlSession.gadgets)
+        )
+      ) {
+        return false;
+      }
+      let hitAny = false;
+      for (let gi = 0; gi < brawlSession.gadgets.length; gi++) {
+        const g = brawlSession.gadgets[gi];
+        if (!g || g.kind !== 'tectonic_wall' || (g.riseAge || 0) < 0.04) continue;
+        const c = Math.cos(g.rotY || 0);
+        const s = Math.sin(g.rotY || 0);
+        const hw = (g.halfW || 2.85) + radius;
+        const hd = (g.halfD || 0.85) + radius;
+        const rx = entity.x - g.x;
+        const rz = entity.z - g.z;
+        let lx = rx * c - rz * s;
+        let lz = rx * s + rz * c;
+
+        // Anti-tunneling check if entity moved fast across the wall between prev and current positions
+        if (prevX !== null && prevZ !== null && !(Math.abs(lx) < hw && Math.abs(lz) < hd)) {
+          const prx = prevX - g.x;
+          const prz = prevZ - g.z;
+          const plx = prx * c - prz * s;
+          const plz = prx * s + prz * c;
+          const dmx = lx - plx;
+          const dmy = lz - plz;
+          let t0 = 0;
+          let t1 = 1;
+          const clipSeg = (p, q) => {
+            if (Math.abs(p) < 1e-6) return q >= 0;
+            const r = q / p;
+            if (p < 0) {
+              if (r > t1) return false;
+              if (r > t0) t0 = r;
+            } else {
+              if (r < t0) return false;
+              if (r < t1) t1 = r;
+            }
+            return true;
+          };
+          if (
+            clipSeg(-dmx, plx + hw) &&
+            clipSeg(dmx, hw - plx) &&
+            clipSeg(-dmy, plz + hd) &&
+            clipSeg(dmy, hd - plz) &&
+            t0 > 0 && t0 <= 1
+          ) {
+            const hx = plx + dmx * t0;
+            const hz = plz + dmy * t0;
+            const penX = hw - Math.abs(hx);
+            const penZ = hd - Math.abs(hz);
+            let nlx = 0;
+            let nlz = 0;
+            if (penX < penZ) {
+              nlx = plx >= 0 ? 1 : -1;
+              lx = nlx * (hw + 0.002);
+              lz = hz;
+            } else {
+              nlz = plz >= 0 ? 1 : -1;
+              lx = hx;
+              lz = nlz * (hd + 0.002);
+            }
+            entity.x = g.x + lx * c + lz * s;
+            entity.z = g.z - lx * s + lz * c;
+            const nwx = nlx * c + nlz * s;
+            const nwz = -nlx * s + nlz * c;
+            const vn = (entity.vx || 0) * nwx + (entity.vz || 0) * nwz;
+            if (vn < 0) {
+              entity.vx = (entity.vx || 0) - vn * nwx;
+              entity.vz = (entity.vz || 0) - vn * nwz;
+            }
+            hitAny = true;
+            continue;
+          }
+        }
+
+        if (Math.abs(lx) < hw && Math.abs(lz) < hd) {
+          const penX = hw - Math.abs(lx);
+          const penZ = hd - Math.abs(lz);
+          let nlx = 0;
+          let nlz = 0;
+          if (penX < penZ) {
+            nlx = lx >= 0 ? 1 : -1;
+            lx = nlx * (hw + 0.002);
+          } else {
+            nlz = lz >= 0 ? 1 : -1;
+            lz = nlz * (hd + 0.002);
+          }
+          entity.x = g.x + lx * c + lz * s;
+          entity.z = g.z - lx * s + lz * c;
+          const nwx = nlx * c + nlz * s;
+          const nwz = -nlx * s + nlz * c;
+          const vn = (entity.vx || 0) * nwx + (entity.vz || 0) * nwz;
+          if (vn < 0) {
+            entity.vx = (entity.vx || 0) - vn * nwx;
+            entity.vz = (entity.vz || 0) - vn * nwz;
+          }
+          hitAny = true;
+        }
+      }
+      return hitAny;
     }
     function flashTectonicWallBlock(wallHit, hazardObj = null, showLabel = true) {
       if (!wallHit || !wallHit.wall) return;
@@ -1624,6 +1736,7 @@ export function bootGame(hooks = {}) {
           padUses: brawlSession.padUses || 0,
           absorbHits: brawlSession.absorbHits || 0,
           edgeClutches: brawlSession.edgeClutches || 0,
+          grazes: player.grazes || 0,
           noShieldLost: (player.shields || 0) >= 3,
           secretTriggers: Array.isArray(brawlSession.secretTriggers) ? brawlSession.secretTriggers.slice() : []
         } : undefined
@@ -10804,6 +10917,7 @@ export function bootGame(hooks = {}) {
         if (!(coopSession && coopSession.isBrawl && brawlSession && brawlSession.grappleState && brawlSession.grappleState.phase === 'reeling')) {
           player.x += player.vx * dt;
           player.z += player.vz * dt;
+          resolveTectonicWallCollision(player, PLAYER_RADIUS, player.y, prevPlayerX, prevPlayerZ);
         }
       }
 
@@ -10816,6 +10930,9 @@ export function bootGame(hooks = {}) {
       }
 
       updateBotsAndCollisions(dt, pace);
+      if (localAlive) {
+        resolveTectonicWallCollision(player, PLAYER_RADIUS, player.y, prevPlayerX, prevPlayerZ);
+      }
 
       // Vertical Jump Physics + Coyote Time + 0.5s Parabolic Ledge-Recovery Grace Window
       const leapOwnsY = Boolean(
@@ -12159,7 +12276,7 @@ export function bootGame(hooks = {}) {
       grapple_slingshot: { primeSec: 2.5, cdSec: 9.0, color: 0x22D3EE },
       meteor_surf: { primeSec: 3.0, cdSec: 13.0, color: 0xFACC15 },
       kinetic_reflector: { primeSec: 4.0, cdSec: 11.0, color: 0xA78BFA },
-      phantom_decoy: { primeSec: 2.5, cdSec: 14.0, color: 0x4ADE80 },
+      phantom_decoy: { primeSec: 5.0, cdSec: 15.0, color: 0x4ADE80 },
       chrono_blink: { primeSec: 3.0, cdSec: 11.0, color: 0x38BDF8 },
       shockwave_whip: { primeSec: 1.2, cdSec: 9.0, color: 0xFB7185 },
       tectonic_wall: { primeSec: 3.5, cdSec: 12.0, color: 0xF59E0B },
@@ -12810,10 +12927,16 @@ export function bootGame(hooks = {}) {
           const az = brawlSession.chronoAnchor.z;
           const fromX = player.x;
           const fromZ = player.z;
-          player.x = ax; player.z = az; player.y = Math.max(0, player.y);
-          player.vx = 0; player.vy = 0; player.vz = 0;
+          player.x = ax;
+          player.z = az;
+          player.y = 0;
+          player.vx = 0;
+          player.vy = 0;
+          player.vz = 0;
+          player.coyoteTimer = 0.12;
           player.ledgeGraceTimer = LEDGE_GRACE_SEC;
           player.ledgeSaveUsed = false;
+          if (brawlSession.leapState) brawlSession.leapState = null;
           vfx.spawnImpactEffect('chrono_blink', ax, az, 3.4, 0x38BDF8, { fromX, fromZ, yaw: playerMesh.rotation.y });
           spawnFloatPopup(ax, az, 'BLINK!', 'graze');
           sound.playDash();
@@ -13288,8 +13411,8 @@ export function bootGame(hooks = {}) {
               : 0.66 + 0.14 * Math.sin(elapsed * 6.5);
           }
         }
-        const cosR = Math.cos(-(g.rotY || 0));
-        const sinR = Math.sin(-(g.rotY || 0));
+        const cosR = Math.cos(g.rotY || 0);
+        const sinR = Math.sin(g.rotY || 0);
         const hw = g.halfW || 2.85;
         const hd = g.halfD || 0.85;
         const insideWallOBB = (px, pz, pad = 0.25) => {
@@ -13319,15 +13442,8 @@ export function bootGame(hooks = {}) {
           }
         }
         bots.forEach((b) => {
-          if (!b.alive || b.falling || b.teamId === g.ownerTeam) return;
-          if (insideWallOBB(b.x, b.z, 0.55)) {
-            const dx = b.x - g.x, dz = b.z - g.z;
-            const sideSign = (dx * (g.dirX || 0) + dz * (g.dirZ || 1)) >= 0 ? 1 : -1;
-            b.x += (g.dirX || 0) * sideSign * 4.5 * dt;
-            b.z += (g.dirZ || 1) * sideSign * 4.5 * dt;
-            b.vx += (g.dirX || 0) * sideSign * 8.0 * dt;
-            b.vz += (g.dirZ || 1) * sideSign * 8.0 * dt;
-          }
+          if (!b.alive || b.falling) return;
+          resolveTectonicWallCollision(b, BOT_RADIUS, b.y || 0);
         });
       });
       if (localCrownMesh) {
@@ -13385,10 +13501,19 @@ export function bootGame(hooks = {}) {
         if (bountyRingMesh) bountyRingMesh.visible = false;
       }
 
-      // Weapon pickup spawner (waves of 3, capped at 6 on the floor)
+      // Weapon pickup spawner (waves of 3; despawn leftover uncollected floor pickups on each fresh wave)
       brawlSession.nextPickupAt -= dt;
       if (brawlSession.nextPickupAt <= 0) {
         brawlSession.nextPickupAt = 10.5;
+        for (let i = brawlSession.pickups.length - 1; i >= 0; i--) {
+          const oldP = brawlSession.pickups[i];
+          if (!oldP.falling) {
+            vfx.spawnSparks(oldP.x, 0.75, oldP.z, oldP.color || 0xFACC15, 5, 1.8, 3.2, { themed: false });
+          }
+          brawlGroup.remove(oldP.grp);
+          vfx.disposeObject(oldP.grp);
+        }
+        brawlSession.pickups.length = 0;
         for (let k = 0; k < 3; k++) {
           spawnFloorWeaponPickup(activeR);
         }
