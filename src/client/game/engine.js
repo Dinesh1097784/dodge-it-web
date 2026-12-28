@@ -138,7 +138,90 @@ export function bootGame(hooks = {}) {
         playerMesh.add(localCrownMesh);
         localCrownVariant = variant;
       }
-      localCrownMesh.visible = povMode !== 'first';
+      localCrownMesh.visible = povMode !== 'first' && !isLocalDecoyCloaked();
+    }
+    function isLocalDecoyCloaked() {
+      return Boolean(
+        typeof coopSession !== 'undefined' &&
+        coopSession &&
+        coopSession.isBrawl &&
+        typeof brawlSession !== 'undefined' &&
+        brawlSession &&
+        Array.isArray(brawlSession.gadgets) &&
+        brawlSession.gadgets.some((g) => g.kind === 'decoy' && g.ownerTeam === coopSession.localTeamId)
+      );
+    }
+    function getTectonicWallBlock(fromX, fromZ, toX, toZ) {
+      if (
+        !(
+          typeof coopSession !== 'undefined' &&
+          coopSession &&
+          coopSession.isBrawl &&
+          typeof brawlSession !== 'undefined' &&
+          brawlSession &&
+          Array.isArray(brawlSession.gadgets)
+        )
+      ) {
+        return null;
+      }
+      let best = null;
+      for (let gi = 0; gi < brawlSession.gadgets.length; gi++) {
+        const g = brawlSession.gadgets[gi];
+        if (!g || g.kind !== 'tectonic_wall') continue;
+        const cosR = Math.cos(-(g.rotY || 0));
+        const sinR = Math.sin(-(g.rotY || 0));
+        const ax = fromX - g.x, az = fromZ - g.z;
+        const bx = toX - g.x, bz = toZ - g.z;
+        const x0 = ax * cosR - az * sinR;
+        const z0 = ax * sinR + az * cosR;
+        const x1 = bx * cosR - bz * sinR;
+        const z1 = bx * sinR + bz * cosR;
+        const dx = x1 - x0;
+        const dz = z1 - z0;
+        const hw = (g.halfW || 2.85) + 0.35;
+        const hd = (g.halfD || 0.85) + 0.25;
+        let t0 = 0;
+        let t1 = 1;
+        const clip = (p, q) => {
+          if (Math.abs(p) < 1e-6) return q >= 0;
+          const r = q / p;
+          if (p < 0) {
+            if (r > t1) return false;
+            if (r > t0) t0 = r;
+          } else {
+            if (r < t0) return false;
+            if (r < t1) t1 = r;
+          }
+          return true;
+        };
+        if (
+          clip(-dx, x0 + hw) &&
+          clip(dx, hw - x0) &&
+          clip(-dz, z0 + hd) &&
+          clip(dz, hd - z0) &&
+          t0 >= 0 && t0 <= 1
+        ) {
+          if (!best || t0 < best.hitT) {
+            best = {
+              wall: g,
+              hitT: t0,
+              hitX: fromX + (toX - fromX) * t0,
+              hitZ: fromZ + (toZ - fromZ) * t0
+            };
+          }
+        }
+      }
+      return best;
+    }
+    function flashTectonicWallBlock(wallHit, hazardObj = null, showLabel = true) {
+      if (!wallHit || !wallHit.wall) return;
+      wallHit.wall.flashTimer = 0.26;
+      vfx.spawnSparks(wallHit.hitX, 1.1, wallHit.hitZ, 0xFDE047, 8, 4.2, 5.8, { themed: false });
+      if (showLabel && (!hazardObj || !hazardObj._wallBlockedAt || elapsed - hazardObj._wallBlockedAt > 0.55)) {
+        if (hazardObj) hazardObj._wallBlockedAt = elapsed;
+        spawnFloatPopup(wallHit.hitX, wallHit.hitZ, 'BLOCKED!', 'graze');
+        sound.playRingLock();
+      }
     }
     function setProgressionContext(ctx) {
       if (!ctx || typeof ctx !== 'object') return;
@@ -7305,6 +7388,7 @@ export function bootGame(hooks = {}) {
       if (typeof packet.grazes === 'number') sender.grazes = packet.grazes;
       if (typeof packet.ringOuts === 'number') sender.ringOuts = packet.ringOuts;
       if (typeof packet.score === 'number') sender.score = packet.score;
+      if (typeof packet.cloaked === 'boolean') sender.cloaked = packet.cloaked;
       const wasDashing = sender.dashTimer > 0;
       sender.dashTimer = packet.dash ? DASH_DURATION : 0;
       if (packet.dash && !wasDashing && sender.alive && !sender.falling) {
@@ -7550,7 +7634,10 @@ export function bootGame(hooks = {}) {
 
     function updateRemoteHumanTag(h) {
       if (!h.tagEl) return;
-      const shouldHide = (!h.alive && !h.falling) || (h.isLocal && povMode !== 'top');
+      const shouldHide =
+        (!h.alive && !h.falling) ||
+        (h.isLocal && (povMode !== 'top' || isLocalDecoyCloaked())) ||
+        (!h.isLocal && Boolean(h.cloaked));
       if (shouldHide) {
         if (h._lastTagOpacity !== '0') {
           h.tagEl.style.opacity = '0';
@@ -7760,7 +7847,7 @@ export function bootGame(hooks = {}) {
         h.z += h.vz * sdt;
       }
 
-      h.grp.visible = true;
+      h.grp.visible = !h.cloaked;
       h.grp.position.set(h.x, h.y, h.z);
       const sp = Math.hypot(h.vx, h.vz);
       if (h.mesh.userData) {
@@ -8112,6 +8199,7 @@ export function bootGame(hooks = {}) {
       const bumpPayload = coopSession.pendingBump;
       const lhCheck = getLocalHuman();
       const aliveNow = lhCheck ? lhCheck.alive : true;
+      const cloakedNow = isLocalDecoyCloaked();
       const rotNow = playerMesh.rotation.y || 0;
       if (
         !force &&
@@ -8125,6 +8213,7 @@ export function bootGame(hooks = {}) {
         Math.abs(rotNow - (coopSession._lastSentRot ?? 9999)) < 0.025 &&
         coopSession._lastSentAlive === aliveNow &&
         coopSession._lastSentShields === player.shields &&
+        coopSession._lastSentCloaked === cloakedNow &&
         nowMs - coopSession.lastInputSentMs < 240
       ) {
         return;
@@ -8136,6 +8225,7 @@ export function bootGame(hooks = {}) {
       coopSession._lastSentRot = rotNow;
       coopSession._lastSentAlive = aliveNow;
       coopSession._lastSentShields = player.shields;
+      coopSession._lastSentCloaked = cloakedNow;
       coopSession.lastMoveX = moveX;
       coopSession.lastMoveZ = moveZ;
       coopSession.inputSeq++;
@@ -8165,6 +8255,7 @@ export function bootGame(hooks = {}) {
         moveZ,
         usingKeys: moveX !== 0 || moveZ !== 0,
         dash: dashFlag,
+        cloaked: cloakedNow,
         sentAtMs: Math.round(nowMs)
       };
       if (bumpPayload) packet.bump = bumpPayload;
@@ -8837,7 +8928,7 @@ export function bootGame(hooks = {}) {
             if (h.mesh.userData.r) animRunner(h.mesh.userData.r, elapsed, Math.min(1, spd / 3));
           }
         }
-        h.grp.visible = h.alive || h.falling;
+        h.grp.visible = (h.alive || h.falling) && !h.cloaked;
         h.grp.position.set(h.x, h.y, h.z);
         updateRemoteHumanTag(h);
       });
@@ -9965,10 +10056,15 @@ export function bootGame(hooks = {}) {
                 const isAlliedToBot = (entTeam) =>
                   Boolean(coopSession && coopSession.isBrawl && (coopSession.teamSize || 1) > 1 && entTeam === b.teamId);
                 let targetObj = coopSession ? getNearestAliveHuman(b.x, b.z) : player;
-                if (coopSession && coopSession.isBrawl && isAlliedToBot(targetObj.teamId ?? coopSession.localTeamId)) {
-                  const enemyHuman = coopSession.humans.find((eh) => eh.alive && !eh.falling && !isAlliedToBot(eh.teamId));
-                  const enemyBot = bots.find((eb) => eb !== b && eb.alive && !eb.falling && !isAlliedToBot(eb.teamId));
-                  targetObj = enemyHuman || enemyBot || targetObj;
+                if (coopSession && coopSession.isBrawl && brawlSession && Array.isArray(brawlSession.gadgets)) {
+                  const baitDecoy = brawlSession.gadgets.find((gd) => gd.kind === 'decoy' && !isAlliedToBot(gd.ownerTeam));
+                  if (baitDecoy) {
+                    targetObj = { x: baitDecoy.x, z: baitDecoy.z, teamId: baitDecoy.ownerTeam };
+                  } else if (isAlliedToBot(targetObj.teamId ?? coopSession.localTeamId)) {
+                    const enemyHuman = coopSession.humans.find((eh) => eh.alive && !eh.falling && !eh.cloaked && !isAlliedToBot(eh.teamId));
+                    const enemyBot = bots.find((eb) => eb !== b && eb.alive && !eb.falling && !isAlliedToBot(eb.teamId));
+                    targetObj = enemyHuman || enemyBot || targetObj;
+                  }
                 }
                 let pDist = Math.hypot(targetObj.x, targetObj.z) || 1;
                 if (currentBotLevel !== 'easy' && Math.random() < 0.28) {
@@ -10648,7 +10744,7 @@ export function bootGame(hooks = {}) {
           if (brawlSession.meteorTimer > 0) moveMult *= 1.52;
           else if (brawlSession.overclockTimer > 0) moveMult *= 1.38;
           else if (brawlSession.frostTimer > 0) moveMult *= 1.30;
-          else if (brawlSession.cloakTimer > 0) moveMult *= 1.24;
+          else if (brawlSession.cloakTimer > 0 || isLocalDecoyCloaked()) moveMult *= 1.24;
           moveMult *= (getCM().moveSpeedMult || 1.0);
         }
         if (player.chillTimer > 0) moveMult *= 0.45;
@@ -10824,7 +10920,7 @@ export function bootGame(hooks = {}) {
       playerSquash.y += (1 - playerSquash.y) * sqK;
       playerSquash.z += (1 - playerSquash.z) * sqK;
       playerMesh.scale.set(0.58 * playerSquash.x, 0.58 * playerSquash.y, 0.58 * playerSquash.z);
-      vfx.updateContactAO(player.x, Math.max(0, player.y), player.z, localAlive && povMode !== 'first' && overSafeFloor);
+      vfx.updateContactAO(player.x, Math.max(0, player.y), player.z, localAlive && povMode !== 'first' && !isLocalDecoyCloaked() && overSafeFloor);
       { const u = playerMesh.userData, dx = player.x - (u.lx ?? player.x), dz = player.z - (u.lz ?? player.z); u.lx = player.x; u.lz = player.z;
         const sp = Math.hypot(dx, dz) / Math.max(dt, 1e-4); u.spd = u.spd * 0.8 + sp * 0.2 || 0;
         if (player.dashTimer > 0) playerMesh.rotation.y += dt * 18; else if (sp > 0.4) playerMesh.rotation.y = Math.atan2(dx, dz); }
@@ -10994,7 +11090,10 @@ export function bootGame(hooks = {}) {
               s.jumpedOver = true;
               s.nearMiss = false;
             } else if (d < s.radius + PLAYER_RADIUS * 0.45) {
-              if (player.dashTimer > 0) triggerGraze(s, true); else damagePlayer(s);
+              const sWall = getTectonicWallBlock(s.x, s.z, player.x, player.z) || getTectonicWallBlock(0, 0, player.x, player.z);
+              if (sWall) {
+                flashTectonicWallBlock(sWall, s, true);
+              } else if (player.dashTimer > 0) triggerGraze(s, true); else damagePlayer(s);
               if (gameState !== 'PLAYING') return;
             } else if (!airborne && !s.jumpedOver && d < s.radius + GRAZE_EXTRA && !s.hitPlayer && player.invulnTimer <= 0) {
               s.nearMiss = true;
@@ -11035,8 +11134,19 @@ export function bootGame(hooks = {}) {
           updateBeamStream(bm.coreMesh, bm.age);
           if (currentThemeKey === 'sunset') fxBeamAura(bm.angle, bm.len, 140, 'sunset');
         }
+        const beamWallHit = active
+          ? getTectonicWallBlock(0, 0, Math.cos(bm.angle) * bm.len, Math.sin(bm.angle) * bm.len)
+          : null;
+        const effLen = beamWallHit ? Math.max(1.2, beamWallHit.hitT * bm.len) : bm.len;
+        if (beamWallHit) {
+          beamWallHit.wall.flashTimer = Math.max(beamWallHit.wall.flashTimer || 0, 0.14);
+          if (Math.random() < 0.35) {
+            vfx.spawnSparks(beamWallHit.hitX, 0.95, beamWallHit.hitZ, 0xFDE047, 2, 3.0, 4.5, { themed: false });
+          }
+        }
         bm.mesh.scale.x = active ? 1.55 : 0.5;
-        bm.mesh.position.set(Math.cos(bm.angle) * (bm.len / 2), 0.58, Math.sin(bm.angle) * (bm.len / 2));
+        bm.mesh.scale.z = effLen / bm.len;
+        bm.mesh.position.set(Math.cos(bm.angle) * (effLen / 2), 0.58, Math.sin(bm.angle) * (effLen / 2));
         bm.mesh.rotation.y = -bm.angle + Math.PI / 2;
 
         if (active) {
@@ -11049,7 +11159,10 @@ export function bootGame(hooks = {}) {
               bm.nearMiss = false;
             } else if (Math.min(d, dSweep) < 0.36 + PLAYER_RADIUS * 0.5) {
               bm.nearMiss = false;
-              if (damagePlayer(bm, true)) bm.grazeReset = 0.65;
+              const bmWall = getTectonicWallBlock(0, 0, player.x, player.z);
+              if (bmWall) {
+                flashTectonicWallBlock(bmWall, bm, true);
+              } else if (damagePlayer(bm, true)) bm.grazeReset = 0.65;
               if (gameState !== 'PLAYING') return;
             } else if (!airborne && !bm.jumpedOver && d < 0.36 + GRAZE_EXTRA && !bm.hitPlayer && player.invulnTimer <= 0) {
               bm.nearMiss = true;
@@ -11092,7 +11205,10 @@ export function bootGame(hooks = {}) {
               sn.jumpedOver = true;
               sn.nearMiss = false;
             } else if (d < 0.38 + PLAYER_RADIUS * 0.5) {
-              if (player.dashTimer > 0) triggerGraze(sn, true); else damagePlayer(sn);
+              const snWall = getTectonicWallBlock(0, 0, player.x, player.z);
+              if (snWall) {
+                flashTectonicWallBlock(snWall, sn, true);
+              } else if (player.dashTimer > 0) triggerGraze(sn, true); else damagePlayer(sn);
               if (gameState !== 'PLAYING') return;
             } else if (!airborne && !sn.jumpedOver && d < 0.38 + GRAZE_EXTRA && !sn.hitPlayer && player.invulnTimer <= 0) {
               sn.nearMiss = true;
@@ -11173,6 +11289,13 @@ export function bootGame(hooks = {}) {
               pr.jumpedOver = true;
               pr.nearMiss = false;
             } else if (d < hitRad) {
+              const prWall = getTectonicWallBlock(pr.x - pr.vx * dt, pr.z - pr.vz * dt, player.x, player.z) || getTectonicWallBlock(0, 0, player.x, player.z);
+              if (prWall) {
+                flashTectonicWallBlock(prWall, pr, true);
+                hazardGroup.remove(pr.mesh);
+                projectiles.splice(i, 1);
+                continue;
+              }
               if (player.dashTimer > 0) triggerGraze(pr, true); else damagePlayer(pr);
               if (gameState !== 'PLAYING') return;
             } else if (!airborne && !pr.jumpedOver && d < (pr.hitR || 0.40) + GRAZE_EXTRA && !pr.hitPlayer && player.invulnTimer <= 0) {
@@ -11244,7 +11367,10 @@ export function bootGame(hooks = {}) {
               zn.jumpedOver = true;
               zn.nearMiss = false;
             } else if (d < zn.radius + PLAYER_RADIUS * 0.25) {
-              if (player.dashTimer > 0) triggerGraze(zn, true);
+              const znWall = getTectonicWallBlock(zn.x, zn.z, player.x, player.z) || getTectonicWallBlock(0, 0, player.x, player.z);
+              if (znWall) {
+                flashTectonicWallBlock(znWall, zn, true);
+              } else if (player.dashTimer > 0) triggerGraze(zn, true);
               else damagePlayer(zn);
               if (gameState !== 'PLAYING') return;
             } else if (!airborne && !zn.jumpedOver && d < zn.radius + GRAZE_EXTRA && !zn.hitPlayer && player.invulnTimer <= 0) {
@@ -11731,7 +11857,8 @@ export function bootGame(hooks = {}) {
         const lh = coopSession ? getLocalHuman() : null;
         const selfAlive = !coopSession || Boolean(lh && lh.alive);
         const isFirstSelf = povMode === 'first' && (!coopSession || !lh || lh.alive || lh.falling);
-        if (isFirstSelf) {
+        const decoyCloaked = isLocalDecoyCloaked();
+        if (isFirstSelf || decoyCloaked) {
           playerMesh.visible = false;
           playerRim.visible = false;
           cooldownRingMesh.visible = false;
@@ -13027,13 +13154,14 @@ export function bootGame(hooks = {}) {
       if (!brawlSession || !coopSession || !coopSession.isBrawl) return;
       const lh = getLocalHuman();
       const localAlive = Boolean(lh && lh.alive && !lh.falling);
+      const cloakedLocal = isLocalDecoyCloaked();
       syncLocalCrownVisual();
       if (brawlSession.edgeImmunityTimer > 0) brawlSession.edgeImmunityTimer = Math.max(0, brawlSession.edgeImmunityTimer - dt);
       if (brawlSession.whipArmTimer > 0) brawlSession.whipArmTimer = Math.max(0, brawlSession.whipArmTimer - dt);
       if (brawlSession.overclockTimer > 0) {
         brawlSession.overclockTimer = Math.max(0, brawlSession.overclockTimer - dt);
         const pSpd = Math.hypot(player.vx, player.vz);
-        overclockRigVisual.update(elapsed, pSpd, localAlive && povMode !== 'first');
+        overclockRigVisual.update(elapsed, pSpd, localAlive && !cloakedLocal && povMode !== 'first');
         brawlSession.overclockRibbonTick = (brawlSession.overclockRibbonTick || 0) - dt;
         if (localAlive && pSpd > 1.5 && brawlSession.overclockRibbonTick <= 0) {
           brawlSession.overclockRibbonTick = 0.055;
@@ -13222,7 +13350,7 @@ export function bootGame(hooks = {}) {
       // Weapon pickup spawner (waves of 3, capped at 6 on the floor)
       brawlSession.nextPickupAt -= dt;
       if (brawlSession.nextPickupAt <= 0) {
-        brawlSession.nextPickupAt = 8.5;
+        brawlSession.nextPickupAt = 10.5;
         for (let k = 0; k < 3; k++) {
           spawnFloorWeaponPickup(activeR);
         }
@@ -13302,10 +13430,11 @@ export function bootGame(hooks = {}) {
         if (mountedWeaponId) clearEquippedWeaponVisual();
       }
 
-      // Per-skill physical voxel attachments & phantom decoy tint
-      anchorVisual.visible = Boolean(localAlive && brawlSession.anchorTimer > 0);
+      // Per-skill physical voxel attachments & phantom decoy full invisibility
+      anchorVisual.visible = Boolean(localAlive && !cloakedLocal && brawlSession.anchorTimer > 0);
       const surfingNow = Boolean(
         localAlive &&
+        !cloakedLocal &&
         brawlSession.meteorTimer > 0 &&
         !brawlSession.leapState &&
         !(brawlSession.grappleState && brawlSession.grappleState.phase === 'reeling')
@@ -13323,7 +13452,7 @@ export function bootGame(hooks = {}) {
         const pOnFloor = activeR > 0.12 && Math.hypot(player.x, player.z) <= pEdgeNow + 0.12;
         if (pOnFloor) {
           playerGroup.position.y = drawY;
-          vfx.updateContactAO(player.x, drawY, player.z, povMode !== 'first');
+          vfx.updateContactAO(player.x, drawY, player.z, povMode !== 'first' && !cloakedLocal);
         }
         const mSpd = Math.hypot(player.vx, player.vz);
         const pitchTilt = Math.min(0.18, mSpd * 0.011);
@@ -13356,15 +13485,13 @@ export function bootGame(hooks = {}) {
           playerMesh.rotation.z = 0;
         }
       }
-      reflectVisual.update(elapsed, brawlSession.reflectStacks || 0, Boolean(localAlive && brawlSession.reflectTimer > 0));
-      frostSkatesVisual.setVisible(Boolean(localAlive && brawlSession.frostTimer > 0));
+      reflectVisual.update(elapsed, brawlSession.reflectStacks || 0, Boolean(localAlive && !cloakedLocal && brawlSession.reflectTimer > 0));
+      frostSkatesVisual.setVisible(Boolean(localAlive && !cloakedLocal && brawlSession.frostTimer > 0));
+      if (mountedWeaponMesh) mountedWeaponMesh.visible = Boolean(localAlive && !cloakedLocal);
       if (localAlive && brawlSession.frostTimer > 0 && Math.hypot(player.vx, player.vz) > 1.2 && Math.random() < 0.45) {
         vfx.spawnSparks(player.x, 0.14, player.z, 0xBAE6FD, 1, 1.8, 2.8, { themed: false });
       }
-      if (localAlive && brawlSession.cloakTimer > 0) {
-        playerMat.transparent = true;
-        playerMat.opacity = 0.42;
-      } else if (playerMat.transparent) {
+      if (playerMat.transparent) {
         playerMat.transparent = false;
         playerMat.opacity = 1.0;
       }
@@ -13601,7 +13728,7 @@ export function bootGame(hooks = {}) {
 
       // Diegetic Octagonal Prime Gauge + subtle suit emissive pulse while any Brawl skill is primed
       const activePrimed = brawlSession.primedSlot !== null ? brawlSession.skills[brawlSession.primedSlot] : null;
-      if (localAlive && activePrimed && activePrimed.state === 'primed') {
+      if (localAlive && !cloakedLocal && activePrimed && activePrimed.state === 'primed') {
         const auraCol = BRAWL_SKILL_SPECS[activePrimed.id]?.color ?? 0xFACC15;
         const pRatio = activePrimed.maxSec > 0 ? Math.max(0, Math.min(1, activePrimed.timer / activePrimed.maxSec)) : 1;
         vfx.updateSkillAura(player.x, player.y, player.z, true, elapsed, auraCol, pRatio);
@@ -14308,7 +14435,7 @@ export function bootGame(hooks = {}) {
         pickups: [],
         shots: [],
         gadgets: [],
-        nextPickupAt: 3.0,
+        nextPickupAt: 4.0,
         enabledWeapons: Array.isArray(enabledWeapons) ? enabledWeapons.slice() : null,
         isCustomRoom: Boolean(isCustomRoom),
         hudEmitAcc: 0,
