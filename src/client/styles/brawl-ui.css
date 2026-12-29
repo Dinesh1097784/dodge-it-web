@@ -3344,83 +3344,191 @@ html[data-state="PLAYING"] body:not(.brawl-active) #solo-dash-hud {
   opacity: 1;
   pointer-events: auto;
 }
-.tut-done-card {
-  width: min(440px, 100%);
-  background: #f6eeda;
-  color: #0f172a;
-  border: 3px solid #0f172a;
+.tut-done-shell {
+  width: min(760px, 100%);
+  display: grid;
+  grid-template-columns: 310px minmax(0, 1fr);
+  border: 3px solid #173827;
   border-radius: 12px;
-  padding: 24px 24px 20px;
-  box-shadow: 0 18px 46px rgba(0, 0, 0, 0.55);
-  text-align: center;
+  overflow: hidden;
+  box-shadow: 0 22px 54px rgba(0, 0, 0, 0.55), 6px 6px 0 #0f261b;
+  background: #f6eeda;
+}
+.tut-done-stage {
+  position: relative;
+  background: #1f4d36;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 340px;
+  overflow: hidden;
+  border-right: 3px solid #173827;
+}
+.tut-confetti-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.tc-sq {
+  position: absolute;
+  width: 7px;
+  height: 7px;
+  border-radius: 1px;
+  opacity: 0.9;
+  animation: tutConfettiDrift 3.6s ease-in-out infinite;
+}
+@keyframes tutConfettiDrift {
+  0%, 100% { transform: translateY(0) rotate(0deg); }
+  50% { transform: translateY(9px) rotate(18deg); }
+}
+#tut-done-canvas {
+  position: relative;
+  z-index: 2;
+  width: 300px;
+  height: 320px;
+  display: block;
+}
+.tut-done-panel {
+  background: #f6eeda;
+  color: #173827;
+  padding: 28px 28px 24px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
 }
 .tut-done-kicker {
   font-family: 'IBM Plex Mono', monospace;
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.14em;
-  color: #0284c7;
-  margin-bottom: 4px;
+  color: #2f6f4e;
+  margin-bottom: 6px;
 }
 .tut-done-title {
-  font-size: 26px;
+  font-size: 32px;
   font-weight: 800;
-  letter-spacing: -0.02em;
-  margin-bottom: 6px;
+  line-height: 1.05;
+  letter-spacing: -0.025em;
+  color: #173827;
+  margin-bottom: 8px;
 }
 .tut-done-sub {
   font-size: 13px;
-  color: #334155;
-  margin-bottom: 14px;
+  line-height: 1.45;
+  color: #2f4f3d;
+}
+.tut-done-rule {
+  height: 2px;
+  background: rgba(23, 56, 39, 0.16);
+  margin: 16px 0;
 }
 .tut-done-checks {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-  margin-bottom: 18px;
+  gap: 10px 12px;
+  margin-bottom: 20px;
 }
-.tut-done-pill {
-  font-family: 'IBM Plex Mono', monospace;
-  font-size: 11px;
+.tut-done-drill {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.tut-drill-ico {
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  border: 2px solid #173827;
+  background: #e6f4ea;
+  color: #173827;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.tut-drill-ico svg {
+  width: 15px;
+  height: 15px;
+}
+.tut-drill-lbl {
+  font-size: 12.5px;
   font-weight: 700;
-  color: #065f46;
-  background: #d1fae5;
-  border: 1.5px solid #10b981;
-  border-radius: 6px;
-  padding: 6px 8px;
+  color: #173827;
 }
 .tut-done-actions {
   display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  justify-content: center;
+  flex-direction: column;
+  gap: 10px;
 }
-.tut-done-actions button {
-  flex: 1 1 120px;
-}
-#tutorial-complete-modal .btn-primary {
-  background: #0f172a;
+.tut-done-btn-primary {
+  appearance: none;
+  width: 100%;
+  background: #173827;
   color: #f6eeda;
-  border: 2px solid #0f172a;
-  border-radius: 7px;
-  padding: 10px 12px;
-  font-weight: 800;
-  cursor: pointer;
-}
-#tutorial-complete-modal .btn-primary:hover {
-  background: #1e293b;
-}
-#tutorial-complete-modal .btn-secondary {
-  background: #e2e8f0;
-  color: #0f172a;
-  border: 2px solid #0f172a;
-  border-radius: 7px;
-  padding: 10px 12px;
+  border: 2px solid #173827;
+  border-radius: 6px;
+  padding: 12px 16px;
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 13px;
   font-weight: 700;
+  letter-spacing: 0.08em;
+  box-shadow: 0 3px 0 #0b1f15;
   cursor: pointer;
+  transition: transform 0.08s ease, box-shadow 0.08s ease, background 0.15s ease;
 }
-#tutorial-complete-modal .btn-secondary:hover {
-  background: #cbd5e1;
+.tut-done-btn-primary:hover {
+  background: #1f4d36;
+}
+.tut-done-btn-primary:active {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 #0b1f15;
+}
+.tut-done-btn-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.tut-done-btn-secondary {
+  appearance: none;
+  width: 100%;
+  background: #f6eeda;
+  color: #173827;
+  border: 2px solid #173827;
+  border-radius: 6px;
+  padding: 10px 10px;
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  box-shadow: 0 3px 0 #173827;
+  cursor: pointer;
+  transition: transform 0.08s ease, box-shadow 0.08s ease, background 0.15s ease;
+}
+.tut-done-btn-secondary:hover {
+  background: #ebe0c4;
+}
+.tut-done-btn-secondary:active {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 #173827;
+}
+@media (max-width: 680px) {
+  .tut-done-shell {
+    grid-template-columns: 1fr;
+  }
+  .tut-done-stage {
+    min-height: 220px;
+    border-right: none;
+    border-bottom: 3px solid #173827;
+  }
+  #tut-done-canvas {
+    width: 240px;
+    height: 210px;
+  }
+  .tut-done-panel {
+    padding: 20px;
+  }
+  .tut-done-title {
+    font-size: 26px;
+  }
 }
 
 .bot-tag.solo-you-tag .bot-name {

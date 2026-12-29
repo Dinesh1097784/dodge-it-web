@@ -235,7 +235,6 @@
         <button class="btn-next-level" id="btn-next-level" style="display:none">Next Level</button>
         <button class="btn-share" id="btn-share">Share score card</button>
         <button class="btn-secondary btn-leaderboard-end" id="btn-end-leaderboard">Leaderboard</button>
-        <button class="btn-secondary" id="btn-end-tutorial" type="button">Tutorial</button>
         <button class="btn-secondary" id="btn-menu"><span>Menu</span><kbd class="end-kbd">ESC</kbd></button>
         <button class="btn-primary" id="btn-retry"><span>Retry</span><kbd class="end-kbd">SPACE</kbd></button>
       </div>
@@ -294,22 +293,68 @@
     </div>
   </div>
 
-  <!-- Training Complete Modal -->
+  <!-- Training Complete Modal (Exact Match to Approved Recording) -->
   <div id="tutorial-complete-modal" inert>
-    <div class="tut-done-card">
-      <div class="tut-done-kicker">TRAINING ARENA</div>
-      <div class="tut-done-title">Training Complete</div>
-      <div class="tut-done-sub">You're ready for the Daily Boss Gauntlet and Multiplayer Brawl.</div>
-      <div class="tut-done-checks">
-        <div class="tut-done-pill">Dodge Attack</div>
-        <div class="tut-done-pill">Graze Projectile</div>
-        <div class="tut-done-pill">Dash Rival</div>
-        <div class="tut-done-pill">Escape Ring</div>
+    <div class="tut-done-shell">
+      <div class="tut-done-stage" aria-hidden="true">
+        <div class="tut-confetti-layer">
+          <span class="tc-sq" style="left:12%;top:14%;background:#facc15;animation-delay:0s;"></span>
+          <span class="tc-sq" style="left:28%;top:8%;background:#f6eeda;animation-delay:0.4s;"></span>
+          <span class="tc-sq" style="left:64%;top:11%;background:#4ade80;animation-delay:0.9s;"></span>
+          <span class="tc-sq" style="left:82%;top:18%;background:#fb7185;animation-delay:0.2s;"></span>
+          <span class="tc-sq" style="left:18%;top:32%;background:#4ade80;animation-delay:1.1s;"></span>
+          <span class="tc-sq" style="left:76%;top:36%;background:#facc15;animation-delay:0.6s;"></span>
+          <span class="tc-sq" style="left:9%;top:56%;background:#fb7185;animation-delay:1.3s;"></span>
+          <span class="tc-sq" style="left:88%;top:58%;background:#f6eeda;animation-delay:0.8s;"></span>
+          <span class="tc-sq" style="left:22%;top:78%;background:#facc15;animation-delay:1.5s;"></span>
+          <span class="tc-sq" style="left:72%;top:82%;background:#4ade80;animation-delay:0.3s;"></span>
+          <span class="tc-sq" style="left:46%;top:6%;background:#fb7185;animation-delay:1.7s;"></span>
+          <span class="tc-sq" style="left:91%;top:41%;background:#facc15;animation-delay:1.0s;"></span>
+          <span class="tc-sq" style="left:6%;top:86%;background:#f6eeda;animation-delay:0.5s;"></span>
+          <span class="tc-sq" style="left:54%;top:88%;background:#fb7185;animation-delay:1.2s;"></span>
+          <span class="tc-sq" style="left:36%;top:22%;background:#facc15;animation-delay:0.7s;"></span>
+          <span class="tc-sq" style="left:62%;top:26%;background:#f6eeda;animation-delay:1.4s;"></span>
+        </div>
+        <canvas id="tut-done-canvas" width="320" height="340"></canvas>
       </div>
-      <div class="tut-done-actions">
-        <button class="btn-primary" id="btn-tut-play-daily" type="button">PLAY DAILY</button>
-        <button class="btn-secondary" id="btn-tut-replay" type="button">REPLAY TRAINING</button>
-        <button class="btn-secondary" id="btn-tut-done-menu" type="button">MENU</button>
+      <div class="tut-done-panel">
+        <div class="tut-done-kicker">TRAINING ARENA</div>
+        <div class="tut-done-title">Training Complete</div>
+        <div class="tut-done-sub">You're ready for the Daily Boss Gauntlet and Multiplayer Brawl.</div>
+        <div class="tut-done-rule"></div>
+        <div class="tut-done-checks">
+          <div class="tut-done-drill">
+            <span class="tut-drill-ico">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h11"/><path d="M12 6l6 6-6 6"/></svg>
+            </span>
+            <span class="tut-drill-lbl">Dodge Attack</span>
+          </div>
+          <div class="tut-done-drill">
+            <span class="tut-drill-ico">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M4 12h2M18 12h2M12 4v2M12 18v2"/></svg>
+            </span>
+            <span class="tut-drill-lbl">Graze Projectile</span>
+          </div>
+          <div class="tut-done-drill">
+            <span class="tut-drill-ico">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h8M4 12h12M4 16h6"/><path d="M16 9l4 3-4 3"/></svg>
+            </span>
+            <span class="tut-drill-lbl">Dash Rival</span>
+          </div>
+          <div class="tut-done-drill">
+            <span class="tut-drill-ico">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M17 7l3-3"/></svg>
+            </span>
+            <span class="tut-drill-lbl">Escape Ring</span>
+          </div>
+        </div>
+        <div class="tut-done-actions">
+          <button class="tut-done-btn-primary" id="btn-tut-play-daily" type="button">PLAY DAILY &#9656;</button>
+          <div class="tut-done-btn-row">
+            <button class="tut-done-btn-secondary" id="btn-tut-replay" type="button">REPLAY TRAINING</button>
+            <button class="tut-done-btn-secondary" id="btn-tut-done-menu" type="button">MENU</button>
+          </div>
+        </div>
       </div>
     </div>
   </div>

@@ -1495,6 +1495,7 @@ export class ProgressionController {
       hits += 1;
       if (pipEls[hits - 1]) pipEls[hits - 1].classList.add('lit');
       if (hits === 1) {
+        (window as unknown as { __dodgeItPlayCrateSfx?: (b: string) => void }).__dodgeItPlayCrateSfx?.('hit1');
         overlay.classList.add('hit-1');
         if (headlineEl) headlineEl.textContent = 'Again!';
         shakeTimer = 0.22;
@@ -1507,6 +1508,7 @@ export class ProgressionController {
           }
         });
       } else if (hits === 2) {
+        (window as unknown as { __dodgeItPlayCrateSfx?: (b: string) => void }).__dodgeItPlayCrateSfx?.('hit2');
         overlay.classList.add('hit-2');
         if (headlineEl) headlineEl.textContent = 'One more!';
         shakeTimer = 0.24;
@@ -1519,6 +1521,7 @@ export class ProgressionController {
           }
         });
       } else if (hits === 3) {
+        (window as unknown as { __dodgeItPlayCrateSfx?: (b: string) => void }).__dodgeItPlayCrateSfx?.('shatter');
         overlay.classList.add('hit-3', 'phase-burst');
         shakeTimer = 0.26;
         shakeAmp = 0.28;
@@ -1540,6 +1543,7 @@ export class ProgressionController {
           if (closed) return;
           revealed = true;
           revealTime = 0;
+          (window as unknown as { __dodgeItPlayCrateSfx?: (b: string) => void }).__dodgeItPlayCrateSfx?.('reveal');
           overlay.classList.add('phase-revealed');
           if (headlineEl) headlineEl.textContent = revealHeadline;
           shadowDisc.scale.setScalar(0.68);

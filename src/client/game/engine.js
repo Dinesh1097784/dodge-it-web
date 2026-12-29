@@ -1030,6 +1030,49 @@ export function bootGame(hooks = {}) {
         this._tone({ type: 'sine', f0: 360, f1: 210, dur: 0.14, vol: 0.09, delay: 0.10, cutoff: 1400 });
       }
 
+      // ---- Approved Supply Crate Breaking SFX (verbatim from crate_sfx_audition.html) ----
+      playCrateHit(stage = 1) {
+        if (this.muted || !this.ctx || !this.sfxBus) return;
+        if (stage === 1) {
+          this._tone({ type: 'sine', f0: 195, f1: 78, dur: 0.11, vol: 0.42, cutoff: 460 });
+          this._tone({ type: 'triangle', f0: 360, f1: 165, dur: 0.065, vol: 0.22, cutoff: 1200 });
+          this._noise({ dur: 0.032, vol: 0.34, attack: 0.001, f0: 2100, f1: 680, type: 'bandpass', q: 1.8, color: 'white' });
+          this._noise({ dur: 0.055, vol: 0.22, delay: 0.018, attack: 0.002, f0: 1300, f1: 420, type: 'bandpass', q: 2.2, color: 'pink' });
+          this._tone({ type: 'sine', f0: 880, dur: 0.18, vol: 0.08, delay: 0.04, cutoff: 4200 });
+        } else {
+          this._tone({ type: 'sine', f0: 175, f1: 62, dur: 0.15, vol: 0.48, cutoff: 420 });
+          this._tone({ type: 'triangle', f0: 310, f1: 120, dur: 0.09, vol: 0.24, cutoff: 1050 });
+          [0, 0.022, 0.052, 0.085].forEach((d, i) => {
+            this._noise({ dur: 0.038 + (i % 2) * 0.02, vol: 0.30 - i * 0.04, delay: d, attack: 0.001, f0: 2600 - i * 320, f1: 580, type: 'bandpass', q: 2.0, color: 'white' });
+          });
+          this._tone({ type: 'triangle', f0: 1480, f1: 1120, dur: 0.09, vol: 0.12, delay: 0.03, cutoff: 4200 });
+          this._tone({ type: 'sine', f0: 659.25, f1: 987.77, dur: 0.26, vol: 0.11, delay: 0.05, cutoff: 4800 });
+        }
+      }
+
+      playCrateShatter() {
+        if (this.muted || !this.ctx || !this.sfxBus) return;
+        this._tone({ type: 'sine', f0: 145, f1: 36, dur: 0.32, vol: 0.58, cutoff: 300 });
+        this._noise({ dur: 0.28, vol: 0.42, attack: 0.002, f0: 780, f1: 160, type: 'lowpass', q: 0.8, color: 'brown' });
+        this._noise({ dur: 0.085, vol: 0.46, attack: 0.001, f0: 2800, f1: 540, type: 'bandpass', q: 1.4, color: 'white' });
+        this._noise({ dur: 0.18, vol: 0.34, delay: 0.02, attack: 0.003, f0: 1600, f1: 320, type: 'bandpass', q: 1.5, color: 'pink' });
+        [0.06, 0.11, 0.17, 0.24, 0.31].forEach((d, i) => {
+          this._tone({ type: 'sine', f0: 290 + (i % 3) * 85, f1: 140, dur: 0.045, vol: 0.14 - i * 0.015, delay: d, cutoff: 950 });
+          this._noise({ dur: 0.028, vol: 0.14 - i * 0.015, delay: d, attack: 0.001, f0: 1500 + i * 220, f1: 620, type: 'bandpass', q: 2.2, color: 'white' });
+        });
+        this._tone({ type: 'triangle', f0: 1174.66, f1: 1567.98, dur: 0.24, vol: 0.14, delay: 0.03, cutoff: 5200 });
+      }
+
+      playCrateReveal() {
+        if (this.muted || !this.ctx || !this.sfxBus) return;
+        const notes = [523.25, 659.25, 783.99, 1046.5];
+        notes.forEach((f, i) => {
+          this._tone({ type: 'sine', f0: f, dur: 0.34 + i * 0.06, vol: 0.20, delay: i * 0.075, cutoff: 5500 });
+          this._tone({ type: 'triangle', f0: f * 2, dur: 0.20, vol: 0.06, delay: i * 0.075 + 0.01, cutoff: 6000 });
+        });
+        this._noise({ dur: 0.24, vol: 0.07, delay: 0.22, attack: 0.04, f0: 4800, f1: 7200, type: 'highpass', q: 0.7, color: 'white' });
+      }
+
       playVictory() {
         if (this.muted || !this.ctx) return;
         const now = this.ctx.currentTime;
@@ -1395,6 +1438,13 @@ export function bootGame(hooks = {}) {
     }
 
     const sound = new SoundEngine();
+    window.__dodgeItPlayCrateSfx = (beat) => {
+      sound.init();
+      if (beat === 'hit1') sound.playCrateHit(1);
+      else if (beat === 'hit2') sound.playCrateHit(2);
+      else if (beat === 'shatter') sound.playCrateShatter();
+      else if (beat === 'reveal') sound.playCrateReveal();
+    };
     // Eagerly start menu music right upon loading (runs at once if autoplay permitted, else hooks onstatechange & first gesture)
     try {
       sound.init();
@@ -10089,8 +10139,136 @@ export function bootGame(hooks = {}) {
       }
     }
 
+    let tutDoneDiorama = null;
+
+    function disposeTutorialCompleteDiorama() {
+      if (!tutDoneDiorama) return;
+      try {
+        if (tutDoneDiorama.raf) cancelAnimationFrame(tutDoneDiorama.raf);
+        tutDoneDiorama.scene.traverse((obj) => {
+          if (obj.geometry) obj.geometry.dispose();
+          if (obj.material) {
+            if (Array.isArray(obj.material)) obj.material.forEach((m) => m.dispose());
+            else obj.material.dispose();
+          }
+        });
+        tutDoneDiorama.renderer.dispose();
+      } catch (e) {}
+      tutDoneDiorama = null;
+    }
+
+    function mountTutorialCompleteDiorama() {
+      disposeTutorialCompleteDiorama();
+      const canvas = document.getElementById('tut-done-canvas');
+      if (!canvas) return;
+      let dRenderer;
+      try {
+        dRenderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true });
+      } catch (e) {
+        return;
+      }
+      const w = 300, h = 320;
+      dRenderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      dRenderer.setSize(w, h, false);
+      dRenderer.toneMapping = THREE.NoToneMapping;
+      dRenderer.setClearColor(0x000000, 0);
+
+      const dScene = new THREE.Scene();
+      const frustum = 4.6;
+      const aspect = w / h;
+      const dCam = new THREE.OrthographicCamera(
+        -frustum * aspect / 2,
+        frustum * aspect / 2,
+        frustum / 2,
+        -frustum / 2,
+        0.1,
+        40
+      );
+      dCam.position.set(7.5, 6.2, 7.5);
+      dCam.lookAt(0, 1.35, 0);
+
+      const amb = new THREE.AmbientLight(0xffffff, 0.78);
+      dScene.add(amb);
+      const dir = new THREE.DirectionalLight(0xfffbeb, 0.92);
+      dir.position.set(6, 12, 5);
+      dScene.add(dir);
+      const rim = new THREE.DirectionalLight(0x86efac, 0.35);
+      rim.position.set(-5, 4, -6);
+      dScene.add(rim);
+
+      const root = new THREE.Group();
+      dScene.add(root);
+
+      // Isometric green winner's block (light-green top, sage front-left, dark-green shaded right)
+      const blockTop = new THREE.Mesh(
+        new THREE.BoxGeometry(2.35, 0.34, 2.35),
+        new THREE.MeshLambertMaterial({ color: 0x7ae582 })
+      );
+      blockTop.position.set(0, 0.56, 0);
+      root.add(blockTop);
+
+      const blockBody = new THREE.Mesh(
+        new THREE.BoxGeometry(2.35, 0.72, 2.35),
+        new THREE.MeshLambertMaterial({ color: 0x3f8f61 })
+      );
+      blockBody.position.set(0, 0.03, 0);
+      root.add(blockBody);
+
+      // Contact shadow disc
+      const shadow = new THREE.Mesh(
+        new THREE.CircleGeometry(0.68, 24),
+        new THREE.MeshBasicMaterial({ color: 0x133824, transparent: true, opacity: 0.34 })
+      );
+      shadow.rotation.x = -Math.PI / 2;
+      shadow.position.set(0, 0.74, 0);
+      root.add(shadow);
+
+      // 3D voxel runner standing cleanly on the winner's block (top y = 0.73)
+      const runner = new THREE.Group();
+      runner.position.set(0, 0.74, 0);
+      root.add(runner);
+      const addVoxel = (sx, sy, sz, col, px, py, pz) => {
+        const m = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), new THREE.MeshLambertMaterial({ color: col }));
+        m.position.set(px, py, pz);
+        runner.add(m);
+        return m;
+      };
+      // Shoes & legs
+      addVoxel(0.28, 0.20, 0.24, 0x1e293b, 0.03, 0.10, -0.17);
+      addVoxel(0.28, 0.20, 0.24, 0x1e293b, 0.03, 0.10, 0.17);
+      addVoxel(0.24, 0.50, 0.22, 0x334155, 0, 0.45, -0.17);
+      addVoxel(0.24, 0.50, 0.22, 0x334155, 0, 0.45, 0.17);
+      // Shirt & sky-blue tie
+      addVoxel(0.38, 0.78, 0.66, 0xf8fafc, 0, 1.09, 0);
+      addVoxel(0.05, 0.56, 0.12, 0x38bdf8, 0.20, 1.12, 0);
+      // Arms (white sleeve + peach hand)
+      addVoxel(0.24, 0.56, 0.20, 0xf1f5f9, 0, 1.18, -0.43);
+      addVoxel(0.24, 0.20, 0.20, 0xfdba74, 0, 0.80, -0.43);
+      addVoxel(0.24, 0.56, 0.20, 0xf1f5f9, 0, 1.18, 0.43);
+      addVoxel(0.24, 0.20, 0.20, 0xfdba74, 0, 0.80, 0.43);
+      // Head, eyes, mouth, hair
+      addVoxel(0.66, 0.72, 0.78, 0xfed7aa, 0, 1.84, 0);
+      addVoxel(0.05, 0.10, 0.10, 0x0f172a, 0.34, 1.88, -0.18);
+      addVoxel(0.05, 0.10, 0.10, 0x0f172a, 0.34, 1.88, 0.18);
+      addVoxel(0.05, 0.05, 0.20, 0x78350f, 0.34, 1.66, 0);
+      addVoxel(0.72, 0.22, 0.84, 0x451a03, -0.02, 2.26, 0);
+
+      const startT = performance.now();
+      tutDoneDiorama = { renderer: dRenderer, scene: dScene, raf: 0 };
+      const tick = (now) => {
+        if (!tutDoneDiorama || tutDoneDiorama.renderer !== dRenderer) return;
+        const t = (now - startT) / 1000;
+        root.position.y = Math.sin(t * 2.1) * 0.08;
+        runner.position.y = 0.74 + Math.abs(Math.sin(t * 2.8)) * 0.06;
+        dRenderer.render(dScene, dCam);
+        tutDoneDiorama.raf = requestAnimationFrame(tick);
+      };
+      tutDoneDiorama.raf = requestAnimationFrame(tick);
+    }
+
     function cleanupTutorialSession() {
       disposeTutorialSafeRing();
+      disposeTutorialCompleteDiorama();
       tutorialSession = null;
       const hud = document.getElementById('tutorial-hud');
       if (hud) { hud.classList.remove('show'); hud.inert = true; }
@@ -10189,7 +10367,7 @@ export function bootGame(hooks = {}) {
         sound.playVictory();
         updateTutorialHud();
         const done = document.getElementById('tutorial-complete-modal');
-        if (done) { done.classList.add('show'); done.inert = false; }
+        if (done) { done.classList.add('show'); done.inert = false; mountTutorialCompleteDiorama(); }
         return;
       }
       updateTutorialHud();
@@ -10416,13 +10594,12 @@ export function bootGame(hooks = {}) {
     document.getElementById('btn-start-run').addEventListener('click', () => openTutorial(false));
     document.getElementById('btn-setup-back').addEventListener('click', enterHeroStage);
     document.getElementById('btn-tutorial').addEventListener('click', () => startTutorialRun(false));
-    document.getElementById('btn-end-tutorial')?.addEventListener('click', () => startTutorialRun(false));
     document.getElementById('btn-pause-tutorial')?.addEventListener('click', () => startTutorialRun(false));
     document.getElementById('btn-tut-hud-skip')?.addEventListener('click', () => {
       hasSeenTutorial = true;
       try { localStorage.setItem(TUTORIAL_SEEN_KEY, '1'); } catch (e) {}
       cleanupTutorialSession();
-      startRun();
+      goToMenu();
     });
     document.getElementById('btn-tut-hud-exit')?.addEventListener('click', () => {
       cleanupTutorialSession();
