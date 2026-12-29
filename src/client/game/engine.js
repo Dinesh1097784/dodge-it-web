@@ -10258,8 +10258,31 @@ export function bootGame(hooks = {}) {
       const tick = (now) => {
         if (!tutDoneDiorama || tutDoneDiorama.renderer !== dRenderer) return;
         const t = (now - startT) / 1000;
-        root.position.y = Math.sin(t * 2.1) * 0.08;
-        runner.position.y = 0.74 + Math.abs(Math.sin(t * 2.8)) * 0.06;
+        const dropDur = 0.42;
+        root.position.y = t < dropDur ? 0 : Math.sin((t - dropDur) * 2.1) * 0.06;
+        if (t < dropDur) {
+          const u = t / dropDur;
+          const fall = u * u;
+          runner.position.y = 4.6 - fall * (4.6 - 0.74);
+          runner.scale.set(0.92, 1.12, 0.92);
+          shadow.scale.setScalar(0.25 + fall * 0.75);
+          shadow.material.opacity = 0.10 + fall * 0.24;
+        } else if (t < dropDur + 0.28) {
+          const b = (t - dropDur) / 0.28;
+          const damp = Math.exp(-b * 5.0) * Math.cos(b * Math.PI * 2.0);
+          const sy = 1 - 0.20 * damp;
+          const sxz = 1 + 0.18 * damp;
+          runner.position.y = 0.74;
+          runner.scale.set(sxz, sy, sxz);
+          shadow.scale.setScalar(1.0 + 0.12 * damp);
+          shadow.material.opacity = 0.34;
+        } else {
+          const idleT = t - (dropDur + 0.28);
+          runner.position.y = 0.74 + Math.abs(Math.sin(idleT * 2.8)) * 0.05;
+          runner.scale.set(1, 1, 1);
+          shadow.scale.setScalar(1.0 - Math.abs(Math.sin(idleT * 2.8)) * 0.06);
+          shadow.material.opacity = 0.34;
+        }
         dRenderer.render(dScene, dCam);
         tutDoneDiorama.raf = requestAnimationFrame(tick);
       };

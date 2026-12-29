@@ -3371,15 +3371,19 @@ html[data-state="PLAYING"] body:not(.brawl-active) #solo-dash-hud {
 }
 .tc-sq {
   position: absolute;
-  width: 7px;
-  height: 7px;
+  top: -12%;
+  width: 6.5px;
+  height: 6.5px;
   border-radius: 1px;
-  opacity: 0.9;
-  animation: tutConfettiDrift 3.6s ease-in-out infinite;
+  opacity: 0.92;
+  will-change: transform, opacity;
+  animation: tutConfettiRain 3.2s linear infinite;
 }
-@keyframes tutConfettiDrift {
-  0%, 100% { transform: translateY(0) rotate(0deg); }
-  50% { transform: translateY(9px) rotate(18deg); }
+@keyframes tutConfettiRain {
+  0%   { transform: translate3d(0, 0, 0) rotate(0deg); opacity: 0; }
+  8%   { opacity: 0.92; }
+  90%  { opacity: 0.92; }
+  100% { transform: translate3d(var(--sway, 14px), 420px, 0) rotate(360deg); opacity: 0; }
 }
 #tut-done-canvas {
   position: relative;
@@ -3438,12 +3442,33 @@ html[data-state="PLAYING"] body:not(.brawl-active) #solo-dash-hud {
   height: 28px;
   border-radius: 999px;
   border: 2px solid #173827;
-  background: #e6f4ea;
-  color: #173827;
+  background: #173827;
+  color: #f6eeda;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
+  opacity: 0;
+  transform: scale(2.2) rotate(-18deg);
+  box-shadow: 0 2px 0 rgba(23, 56, 39, 0.28);
+}
+#tutorial-complete-modal.show .tut-done-drill:nth-child(1) .tut-drill-ico {
+  animation: tutStampSlam 0.34s cubic-bezier(0.22, 1, 0.36, 1) 0.22s both;
+}
+#tutorial-complete-modal.show .tut-done-drill:nth-child(2) .tut-drill-ico {
+  animation: tutStampSlam 0.34s cubic-bezier(0.22, 1, 0.36, 1) 0.50s both;
+}
+#tutorial-complete-modal.show .tut-done-drill:nth-child(3) .tut-drill-ico {
+  animation: tutStampSlam 0.34s cubic-bezier(0.22, 1, 0.36, 1) 0.78s both;
+}
+#tutorial-complete-modal.show .tut-done-drill:nth-child(4) .tut-drill-ico {
+  animation: tutStampSlam 0.34s cubic-bezier(0.22, 1, 0.36, 1) 1.06s both;
+}
+@keyframes tutStampSlam {
+  0%   { opacity: 0; transform: scale(2.2) rotate(-18deg); }
+  55%  { opacity: 1; transform: scale(0.86) rotate(4deg); }
+  80%  { opacity: 1; transform: scale(1.06) rotate(-1deg); }
+  100% { opacity: 1; transform: scale(1) rotate(0deg); }
 }
 .tut-drill-ico svg {
   width: 15px;
