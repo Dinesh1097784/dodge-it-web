@@ -332,7 +332,7 @@ export function bootGame(hooks = {}) {
       if (showLabel && (!hazardObj || !hazardObj._wallBlockedAt || elapsed - hazardObj._wallBlockedAt > 0.55)) {
         if (hazardObj) hazardObj._wallBlockedAt = elapsed;
         spawnFloatPopup(wallHit.hitX, wallHit.hitZ, 'BLOCKED!', 'graze');
-        sound.playRingLock();
+        sound.playWallBlock();
       }
     }
     function setProgressionContext(ctx) {
@@ -537,6 +537,13 @@ export function bootGame(hooks = {}) {
         this.musicPaused = false;
         this.musicStep = 0;
         this.musicTrack = 0;
+        this.sfxBus = null;
+        this.sfxGain = null;
+        this.noiseBuffer = null;
+        this.pinkBuffer = null;
+        this.brownBuffer = null;
+        this._lastPlayed = Object.create(null);
+        this._grazeStep = 0;
         this.muted = false;
         try {
           this.muted = localStorage.getItem(MUTE_KEY) === '1';
@@ -551,6 +558,51 @@ export function bootGame(hooks = {}) {
             this.musicGain = this.ctx.createGain();
             this.musicGain.gain.value = this.muted ? 0.0001 : 0.24;
             this.musicGain.connect(this.ctx.destination);
+
+            // Warm master SFX bus: DynamicsCompressor -> lowpass warmth -> sfxGain -> destination
+            const comp = this.ctx.createDynamicsCompressor();
+            comp.threshold.value = -16;
+            comp.knee.value = 18;
+            comp.ratio.value = 6;
+            comp.attack.value = 0.004;
+            comp.release.value = 0.14;
+
+            const warmth = this.ctx.createBiquadFilter();
+            warmth.type = 'lowpass';
+            warmth.frequency.value = 9500;
+            warmth.Q.value = 0.6;
+
+            this.sfxGain = this.ctx.createGain();
+            this.sfxGain.gain.value = this.muted ? 0.0001 : 0.72;
+
+            comp.connect(warmth);
+            warmth.connect(this.sfxGain);
+            this.sfxGain.connect(this.ctx.destination);
+            this.sfxBus = comp;
+
+            // Precompute 1.6s white, pink, and brown noise buffers for realistic foley
+            const len = Math.floor(this.ctx.sampleRate * 1.6);
+            this.noiseBuffer = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+            this.pinkBuffer = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+            this.brownBuffer = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+            const wd = this.noiseBuffer.getChannelData(0);
+            const pd = this.pinkBuffer.getChannelData(0);
+            const bd = this.brownBuffer.getChannelData(0);
+            let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0, lastOut = 0;
+            for (let i = 0; i < len; i++) {
+              const white = Math.random() * 2 - 1;
+              wd[i] = white;
+              b0 = 0.99886 * b0 + white * 0.0555179;
+              b1 = 0.99332 * b1 + white * 0.0750759;
+              b2 = 0.96900 * b2 + white * 0.1538520;
+              b3 = 0.86650 * b3 + white * 0.3104856;
+              b4 = 0.55000 * b4 + white * 0.5329522;
+              b5 = -0.7616 * b5 - white * 0.0168980;
+              pd[i] = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + white * 0.5362) * 0.11;
+              b6 = white * 0.115926;
+              lastOut = (lastOut + 0.02 * white) / 1.02;
+              bd[i] = lastOut * 3.5;
+            }
             this.ctx.onstatechange = () => {
               let inStart = true;
               try { inStart = gameState === 'START'; } catch (e) { inStart = true; }
@@ -581,235 +633,397 @@ export function bootGame(hooks = {}) {
           localStorage.setItem(MUTE_KEY, this.muted ? '1' : '0');
         } catch (e) {}
         this._rampMusicGain(this._targetMusicGain(), 0.03);
+        if (this.sfxGain && this.ctx) {
+          this.sfxGain.gain.cancelScheduledValues(this.ctx.currentTime);
+          this.sfxGain.gain.setTargetAtTime(this.muted ? 0.0001 : 0.72, this.ctx.currentTime, 0.02);
+        }
         if (!this.muted && !this.musicPlaying && typeof gameState !== 'undefined' && gameState === 'START') {
           this.startMenuMusic();
         }
         return this.muted;
       }
 
-      playUpvote() {
-        if (this.muted || !this.ctx) return;
-        const now = this.ctx.currentTime;
-        [587.33, 880].forEach((f, idx) => {
-          const osc = this.ctx.createOscillator();
-          const gain = this.ctx.createGain();
-          osc.type = 'triangle';
-          const t = now + idx * 0.055;
-          osc.frequency.setValueAtTime(f, t);
-          gain.gain.setValueAtTime(0.001, t);
-          gain.gain.linearRampToValueAtTime(0.14, t + 0.015);
-          gain.gain.exponentialRampToValueAtTime(0.001, t + 0.2);
-          osc.connect(gain);
-          gain.connect(this.ctx.destination);
-          osc.start(t);
-          osc.stop(t + 0.22);
-        });
+      _jitter(pct = 0.05) {
+        return 1 + (Math.random() * 2 - 1) * pct;
       }
 
-      playDash() {
-        if (this.muted || !this.ctx) return;
-        const now = this.ctx.currentTime;
-        const len = Math.floor(this.ctx.sampleRate * 0.13);
-        const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
-        const data = buf.getChannelData(0);
-        for (let i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / len);
+      _canPlay(key, minMs = 45) {
+        if (this.muted || !this.ctx || !this.sfxBus) return false;
+        const nowMs = performance.now();
+        const prev = this._lastPlayed[key] || 0;
+        if (nowMs - prev < minMs) return false;
+        this._lastPlayed[key] = nowMs;
+        return true;
+      }
+
+      _tone({ type = 'sine', f0, f1 = null, dur, vol = 0.25, delay = 0, attack = 0.005, cutoff = 5000, q = 0.7 }) {
+        if (!this.ctx || !this.sfxBus) return;
+        const t0 = this.ctx.currentTime + delay;
+        const osc = this.ctx.createOscillator();
+        const filt = this.ctx.createBiquadFilter();
+        const gain = this.ctx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(Math.max(20, f0), t0);
+        if (f1 != null) {
+          osc.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t0 + dur);
+        }
+        filt.type = 'lowpass';
+        filt.frequency.setValueAtTime(cutoff, t0);
+        filt.Q.setValueAtTime(q, t0);
+
+        gain.gain.setValueAtTime(0.0001, t0);
+        gain.gain.linearRampToValueAtTime(vol, t0 + attack);
+        gain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+
+        osc.connect(filt);
+        filt.connect(gain);
+        gain.connect(this.sfxBus);
+        osc.start(t0);
+        osc.stop(t0 + dur + 0.02);
+      }
+
+      _noise({ dur, vol = 0.2, delay = 0, attack = 0.004, f0 = 1200, f1 = null, type = 'bandpass', q = 1.2, color = 'white' }) {
+        if (!this.ctx || !this.sfxBus) return;
+        const buf = color === 'pink' ? this.pinkBuffer : color === 'brown' ? this.brownBuffer : this.noiseBuffer;
+        if (!buf) return;
+        const t0 = this.ctx.currentTime + delay;
         const src = this.ctx.createBufferSource();
         src.buffer = buf;
-
-        const filter = this.ctx.createBiquadFilter();
-        filter.type = 'bandpass';
-        filter.frequency.setValueAtTime(1750, now);
-        filter.frequency.exponentialRampToValueAtTime(380, now + 0.12);
-        filter.Q.value = 1.4;
-
+        const filt = this.ctx.createBiquadFilter();
         const gain = this.ctx.createGain();
-        gain.gain.setValueAtTime(0.22, now);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
+        filt.type = type;
+        filt.frequency.setValueAtTime(Math.max(40, f0), t0);
+        if (f1 != null) filt.frequency.exponentialRampToValueAtTime(Math.max(40, f1), t0 + dur);
+        filt.Q.setValueAtTime(q, t0);
 
-        src.connect(filter);
-        filter.connect(gain);
-        gain.connect(this.ctx.destination);
-        src.start(now);
+        gain.gain.setValueAtTime(0.0001, t0);
+        gain.gain.linearRampToValueAtTime(vol, t0 + attack);
+        gain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
 
-        // Punchy low-mid launch thump
-        const thump = this.ctx.createOscillator();
-        const tGain = this.ctx.createGain();
-        thump.type = 'triangle';
-        thump.frequency.setValueAtTime(190, now);
-        thump.frequency.exponentialRampToValueAtTime(58, now + 0.09);
-        tGain.gain.setValueAtTime(0.18, now);
-        tGain.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
-        thump.connect(tGain);
-        tGain.connect(this.ctx.destination);
-        thump.start(now);
-        thump.stop(now + 0.11);
+        src.connect(filt);
+        filt.connect(gain);
+        gain.connect(this.sfxBus);
+        src.start(t0, Math.random() * 0.45);
+        src.stop(t0 + dur + 0.03);
+      }
+
+      // ---- Movement & Core Combat ----
+      playDash() {
+        if (!this._canPlay('dash', 60)) return;
+        const j = this._jitter(0.04);
+        this._noise({ dur: 0.045, vol: 0.24, f0: 950 * j, f1: 380, type: 'bandpass', q: 1.5, color: 'pink' });
+        this._tone({ type: 'sine', f0: 98 * j, f1: 48, dur: 0.06, vol: 0.22, cutoff: 220 });
+        this._noise({ dur: 0.22, vol: 0.42, attack: 0.018, f0: 360 * j, f1: 1850 * j, type: 'bandpass', q: 0.9, color: 'pink' });
+        this._noise({ dur: 0.24, vol: 0.30, delay: 0.045, attack: 0.015, f0: 1700 * j, f1: 280, type: 'bandpass', q: 1.1, color: 'pink' });
+        this._noise({ dur: 0.20, vol: 0.28, attack: 0.02, f0: 260, f1: 95, type: 'lowpass', q: 0.7, color: 'brown' });
+        this._noise({ dur: 0.09, vol: 0.14, delay: 0.03, attack: 0.01, f0: 3200, f1: 1400, type: 'highpass', q: 0.6, color: 'white' });
+      }
+
+      playJump() {
+        if (!this._canPlay('jump', 60)) return;
+        const j = this._jitter(0.04);
+        this._tone({ type: 'sine', f0: 240 * j, f1: 520 * j, dur: 0.11, vol: 0.20, cutoff: 2400 });
+        this._tone({ type: 'triangle', f0: 360 * j, f1: 660 * j, dur: 0.07, vol: 0.09, cutoff: 2600 });
+      }
+
+      playLand() {
+        if (!this._canPlay('land', 65)) return;
+        const j = this._jitter(0.06);
+        this._tone({ type: 'sine', f0: 135 * j, f1: 52, dur: 0.09, vol: 0.26, cutoff: 380 });
+        this._noise({ dur: 0.05, vol: 0.09, f0: 450, type: 'lowpass', q: 0.8 });
       }
 
       playGraze(combo) {
-        if (this.muted || !this.ctx) return;
-        const now = this.ctx.currentTime;
-        const scale = [523.25, 587.33, 659.25, 783.99, 880.0, 1046.5, 1174.66, 1318.5, 1567.98];
-        const freq = scale[Math.min(combo - 1, scale.length - 1)] || 523.25;
-
-        const osc = this.ctx.createOscillator();
-        const gain = this.ctx.createGain();
-        osc.type = 'sine';
-        osc.frequency.setValueAtTime(freq, now);
-        osc.frequency.exponentialRampToValueAtTime(freq * 1.04, now + 0.15);
-        gain.gain.setValueAtTime(0.18, now);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
-        osc.connect(gain);
-        gain.connect(this.ctx.destination);
-        osc.start(now);
-        osc.stop(now + 0.23);
-
-        const bell = this.ctx.createOscillator();
-        const bGain = this.ctx.createGain();
-        bell.type = 'triangle';
-        bell.frequency.setValueAtTime(freq * 2, now);
-        bGain.gain.setValueAtTime(0.08, now);
-        bGain.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
-        bell.connect(bGain);
-        bGain.connect(this.ctx.destination);
-        bell.start(now);
-        bell.stop(now + 0.12);
-
-        const shim = this.ctx.createOscillator();
-        const sGain = this.ctx.createGain();
-        shim.type = 'sine';
-        shim.frequency.setValueAtTime(freq * 2.5, now + 0.025);
-        sGain.gain.setValueAtTime(0.06, now + 0.025);
-        sGain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
-        shim.connect(sGain);
-        sGain.connect(this.ctx.destination);
-        shim.start(now + 0.025);
-        shim.stop(now + 0.19);
+        if (!this._canPlay('graze', 48)) return;
+        const scale = [523.25, 587.33, 659.25, 783.99, 880, 1046.5];
+        const idx = typeof combo === 'number' && combo > 0 ? Math.min(combo - 1, scale.length - 1) : (this._grazeStep++ % scale.length);
+        const f = scale[idx] || 523.25;
+        this._tone({ type: 'sine', f0: f, f1: f * 1.01, dur: 0.22, vol: 0.22, cutoff: 6000 });
+        this._tone({ type: 'triangle', f0: f * 2, f1: f * 2.02, dur: 0.16, vol: 0.09, delay: 0.015, cutoff: 6500 });
+        this._noise({ dur: 0.08, vol: 0.05, f0: 5200, f1: 7200, type: 'highpass', q: 0.7 });
       }
 
-      playBump(heavy) {
-        if (this.muted || !this.ctx) return;
-        const now = this.ctx.currentTime;
-        const osc = this.ctx.createOscillator();
-        const gain = this.ctx.createGain();
-        osc.type = 'triangle';
-        osc.frequency.setValueAtTime(heavy ? 480 : 320, now);
-        osc.frequency.exponentialRampToValueAtTime(90, now + 0.09);
-        gain.gain.setValueAtTime(heavy ? 0.26 : 0.13, now);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
-        osc.connect(gain);
-        gain.connect(this.ctx.destination);
-        osc.start(now);
-        osc.stop(now + 0.11);
+      playRingOut() {
+        if (!this._canPlay('ringOut', 65)) return;
+        this._tone({ type: 'triangle', f0: 180, f1: 55, dur: 0.22, vol: 0.34, cutoff: 650 });
+        this._noise({ dur: 0.14, vol: 0.14, f0: 900, f1: 220, type: 'bandpass', q: 1.0 });
+        this._tone({ type: 'sine', f0: 587.33, dur: 0.26, vol: 0.18, delay: 0.08, cutoff: 5000 });
+        this._tone({ type: 'sine', f0: 880, dur: 0.34, vol: 0.16, delay: 0.15, cutoff: 6000 });
+      }
 
+      playBodyBump(heavy = false) {
+        if (!this._canPlay(heavy ? 'bumpH' : 'bumpL', 50)) return;
         if (heavy) {
-          const sub = this.ctx.createOscillator();
-          const subG = this.ctx.createGain();
-          sub.type = 'sine';
-          sub.frequency.setValueAtTime(125, now);
-          sub.frequency.exponentialRampToValueAtTime(42, now + 0.13);
-          subG.gain.setValueAtTime(0.24, now);
-          subG.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
-          sub.connect(subG);
-          subG.connect(this.ctx.destination);
-          sub.start(now);
-          sub.stop(now + 0.15);
-
-          const nLen = Math.floor(this.ctx.sampleRate * 0.06);
-          const nBuf = this.ctx.createBuffer(1, nLen, this.ctx.sampleRate);
-          const nData = nBuf.getChannelData(0);
-          for (let i = 0; i < nLen; i++) nData[i] = (Math.random() * 2 - 1) * (1 - i / nLen);
-          const nSrc = this.ctx.createBufferSource();
-          nSrc.buffer = nBuf;
-          const nGain = this.ctx.createGain();
-          nGain.gain.setValueAtTime(0.14, now);
-          nGain.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
-          nSrc.connect(nGain);
-          nGain.connect(this.ctx.destination);
-          nSrc.start(now);
+          const j = this._jitter(0.06);
+          this._tone({ type: 'sine', f0: 145 * j, f1: 42, dur: 0.16, vol: 0.38, cutoff: 450 });
+          this._tone({ type: 'triangle', f0: 260 * j, f1: 90, dur: 0.09, vol: 0.16, cutoff: 900 });
+          this._noise({ dur: 0.09, vol: 0.16, f0: 900, f1: 260, type: 'lowpass', q: 0.9 });
+        } else {
+          const j = this._jitter(0.07);
+          this._tone({ type: 'sine', f0: 190 * j, f1: 92, dur: 0.075, vol: 0.22, cutoff: 700 });
+          this._noise({ dur: 0.035, vol: 0.07, f0: 620, type: 'bandpass', q: 1.6 });
         }
       }
 
-      playRingWarning() {
-        if (this.muted || !this.ctx) return;
-        const now = this.ctx.currentTime;
-        const osc = this.ctx.createOscillator();
-        const gain = this.ctx.createGain();
-        osc.type = 'sawtooth';
-        osc.frequency.setValueAtTime(240, now);
-        osc.frequency.linearRampToValueAtTime(195, now + 0.22);
-        gain.gain.setValueAtTime(0.08, now);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
-        osc.connect(gain);
-        gain.connect(this.ctx.destination);
-        osc.start(now);
-        osc.stop(now + 0.25);
-      }
-
-      playRingLock() {
-        if (this.muted || !this.ctx) return;
-        const now = this.ctx.currentTime;
-        [440, 587.33].forEach((freq, idx) => {
-          const osc = this.ctx.createOscillator();
-          const gain = this.ctx.createGain();
-          osc.type = 'triangle';
-          const t = now + idx * 0.07;
-          osc.frequency.setValueAtTime(freq, t);
-          gain.gain.setValueAtTime(0.001, t);
-          gain.gain.linearRampToValueAtTime(0.11, t + 0.015);
-          gain.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
-          osc.connect(gain);
-          gain.connect(this.ctx.destination);
-          osc.start(t);
-          osc.stop(t + 0.2);
-        });
-      }
-
-      playRingDrop() {
-        if (this.muted || !this.ctx) return;
-        const now = this.ctx.currentTime;
-        const osc = this.ctx.createOscillator();
-        const gain = this.ctx.createGain();
-        osc.type = 'sine';
-        osc.frequency.setValueAtTime(95, now);
-        osc.frequency.exponentialRampToValueAtTime(28, now + 0.65);
-        gain.gain.setValueAtTime(0.34, now);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.68);
-        osc.connect(gain);
-        gain.connect(this.ctx.destination);
-        osc.start(now);
-        osc.stop(now + 0.7);
+      playBump(heavy = false) {
+        this.playBodyBump(heavy);
       }
 
       playShieldBreak() {
-        if (this.muted || !this.ctx) return;
-        const now = this.ctx.currentTime;
-        const osc = this.ctx.createOscillator();
-        const gain = this.ctx.createGain();
-        osc.type = 'sawtooth';
-        osc.frequency.setValueAtTime(160, now);
-        osc.frequency.exponentialRampToValueAtTime(36, now + 0.28);
-        gain.gain.setValueAtTime(0.24, now);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
-        osc.connect(gain);
-        gain.connect(this.ctx.destination);
-        osc.start(now);
-        osc.stop(now + 0.32);
+        if (!this._canPlay('shieldBreak', 65)) return;
+        this._noise({ dur: 0.12, vol: 0.22, f0: 3400, f1: 900, type: 'bandpass', q: 2.2 });
+        this._tone({ type: 'triangle', f0: 760, f1: 310, dur: 0.11, vol: 0.15, cutoff: 3200 });
+        this._tone({ type: 'triangle', f0: 1120, f1: 480, dur: 0.09, vol: 0.11, delay: 0.025, cutoff: 3800 });
+        this._tone({ type: 'sine', f0: 165, f1: 58, dur: 0.22, vol: 0.26, delay: 0.02, cutoff: 500 });
+      }
+
+      // ---- Pickups, UI & Rings ----
+      playPickup() {
+        if (!this._canPlay('pickup', 50)) return;
+        const j = this._jitter(0.03);
+        this._tone({ type: 'sine', f0: 523.25 * j, dur: 0.13, vol: 0.22, cutoff: 3600 });
+        this._tone({ type: 'triangle', f0: 783.99 * j, dur: 0.18, vol: 0.18, delay: 0.055, cutoff: 4200 });
+      }
+
+      playUpvote() {
+        this.playPickup();
+      }
+
+      playUiClick() {
+        if (!this._canPlay('uiClick', 40)) return;
+        this._tone({ type: 'sine', f0: 680, f1: 420, dur: 0.038, vol: 0.12, cutoff: 2600 });
+      }
+
+      playReady() {
+        if (!this._canPlay('ready', 60)) return;
+        this._tone({ type: 'sine', f0: 440, dur: 0.14, vol: 0.15, cutoff: 3200 });
+        this._tone({ type: 'sine', f0: 659.25, dur: 0.18, vol: 0.14, delay: 0.06, cutoff: 3600 });
+      }
+
+      playRingWarning() {
+        if (!this._canPlay('ringWarn', 70)) return;
+        this._tone({ type: 'triangle', f0: 310, f1: 280, dur: 0.11, vol: 0.15, cutoff: 1400 });
+        this._noise({ dur: 0.04, vol: 0.05, f0: 1400, type: 'bandpass', q: 3.0 });
+      }
+
+      playRingLock() {
+        if (!this._canPlay('ringLock', 65)) return;
+        this._tone({ type: 'triangle', f0: 210, f1: 88, dur: 0.13, vol: 0.28, cutoff: 850 });
+        this._tone({ type: 'sine', f0: 420, f1: 180, dur: 0.06, vol: 0.14, delay: 0.03, cutoff: 1600 });
+        this._noise({ dur: 0.06, vol: 0.12, f0: 1100, f1: 350, type: 'bandpass', q: 2.0 });
+      }
+
+      playRingDrop() {
+        if (!this._canPlay('ringDrop', 70)) return;
+        this._tone({ type: 'sine', f0: 110, f1: 34, dur: 0.42, vol: 0.34, cutoff: 320 });
+        this._noise({ dur: 0.38, vol: 0.20, f0: 360, f1: 110, type: 'lowpass', q: 1.0 });
+      }
+
+      playWallBlock() {
+        if (!this._canPlay('wallBlock', 55)) return;
+        const j = this._jitter(0.05);
+        this._tone({ type: 'triangle', f0: 340 * j, f1: 140, dur: 0.11, vol: 0.24, cutoff: 1800 });
+        this._tone({ type: 'sine', f0: 920 * j, f1: 610, dur: 0.09, vol: 0.10, cutoff: 3200 });
+        this._noise({ dur: 0.06, vol: 0.12, f0: 1800, f1: 700, type: 'bandpass', q: 2.4 });
+      }
+
+      // ---- Boss Hazards ----
+      playBossSlam() {
+        if (!this._canPlay('bossSlam', 65)) return;
+        this._tone({ type: 'sine', f0: 130, f1: 32, dur: 0.36, vol: 0.44, cutoff: 280 });
+        this._noise({ dur: 0.22, vol: 0.22, f0: 540, f1: 110, type: 'lowpass', q: 0.9 });
+      }
+
+      playBossBeamTick() {
+        if (!this._canPlay('bossBeam', 180)) return;
+        this._tone({ type: 'triangle', f0: 145, f1: 132, dur: 0.18, vol: 0.12, attack: 0.025, cutoff: 520 });
+        this._tone({ type: 'sine', f0: 290, f1: 270, dur: 0.16, vol: 0.06, attack: 0.02, cutoff: 900 });
       }
 
       playSniperSnap() {
-        if (this.muted || !this.ctx) return;
-        const now = this.ctx.currentTime;
-        const osc = this.ctx.createOscillator();
-        const gain = this.ctx.createGain();
-        osc.type = 'triangle';
-        osc.frequency.setValueAtTime(520, now);
-        osc.frequency.exponentialRampToValueAtTime(120, now + 0.12);
-        gain.gain.setValueAtTime(0.11, now);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
-        osc.connect(gain);
-        gain.connect(this.ctx.destination);
-        osc.start(now);
-        osc.stop(now + 0.14);
+        if (!this._canPlay('sniperSnap', 65)) return;
+        const j = this._jitter(0.03);
+        this._noise({ dur: 0.018, vol: 0.62, attack: 0.001, f0: 4800 * j, f1: 1900, type: 'highpass', q: 0.7, color: 'white' });
+        this._noise({ dur: 0.065, vol: 0.44, attack: 0.001, f0: 2600 * j, f1: 520, type: 'bandpass', q: 1.3, color: 'white' });
+        this._tone({ type: 'sine', f0: 165 * j, f1: 48, dur: 0.09, vol: 0.34, attack: 0.002, cutoff: 340 });
+        this._noise({ dur: 0.09, vol: 0.28, delay: 0.004, attack: 0.002, f0: 980, f1: 220, type: 'lowpass', q: 0.9, color: 'pink' });
+        this._tone({ type: 'triangle', f0: 2150 * j, f1: 1620, dur: 0.022, vol: 0.07, delay: 0.035, cutoff: 4200 });
+        this._noise({ dur: 0.34, vol: 0.16, delay: 0.05, attack: 0.02, f0: 760, f1: 180, type: 'lowpass', q: 0.6, color: 'brown' });
+      }
+
+      playBossBurst() {
+        if (!this._canPlay('bossBurst', 65)) return;
+        this._tone({ type: 'sine', f0: 165, f1: 58, dur: 0.16, vol: 0.30, cutoff: 420 });
+        this._noise({ dur: 0.13, vol: 0.18, f0: 950, f1: 260, type: 'lowpass', q: 1.1 });
+      }
+
+      // ---- Weapons & Brawl Skills ----
+      playPistolShot() {
+        if (!this._canPlay('pistol', 45)) return;
+        const j = this._jitter(0.05);
+        this._tone({ type: 'triangle', f0: 520 * j, f1: 120, dur: 0.07, vol: 0.24, cutoff: 2600 });
+        this._noise({ dur: 0.045, vol: 0.18, f0: 2600, f1: 900, type: 'bandpass', q: 1.8 });
+      }
+
+      playRocketLaunch() {
+        if (!this._canPlay('rocketL', 55)) return;
+        this._tone({ type: 'sine', f0: 115, f1: 72, dur: 0.24, vol: 0.26, cutoff: 420 });
+        this._noise({ dur: 0.28, vol: 0.22, f0: 620, f1: 1900, type: 'bandpass', q: 1.1 });
+      }
+
+      playRocketExplode() {
+        if (!this._canPlay('rocketX', 65)) return;
+        this._tone({ type: 'sine', f0: 110, f1: 28, dur: 0.38, vol: 0.44, cutoff: 280 });
+        this._noise({ dur: 0.32, vol: 0.24, f0: 780, f1: 140, type: 'lowpass', q: 0.8 });
+      }
+
+      playLassoSwap() {
+        if (!this._canPlay('lasso', 60)) return;
+        const j = this._jitter(0.03);
+        this._noise({ dur: 0.11, vol: 0.24, attack: 0.015, f0: 420 * j, f1: 1180 * j, type: 'bandpass', q: 1.8, color: 'pink' });
+        this._noise({ dur: 0.09, vol: 0.30, delay: 0.065, attack: 0.012, f0: 680 * j, f1: 2100 * j, type: 'bandpass', q: 1.6, color: 'pink' });
+        this._noise({ dur: 0.022, vol: 0.46, delay: 0.125, attack: 0.001, f0: 3600 * j, f1: 1200, type: 'bandpass', q: 1.5, color: 'white' });
+        this._noise({ dur: 0.14, vol: 0.28, delay: 0.14, attack: 0.008, f0: 1450 * j, f1: 340, type: 'bandpass', q: 1.4, color: 'pink' });
+        this._noise({ dur: 0.12, vol: 0.18, delay: 0.14, attack: 0.008, f0: 290, f1: 110, type: 'lowpass', q: 0.8, color: 'brown' });
+      }
+
+      playFrostSkate() {
+        if (!this._canPlay('frost', 65)) return;
+        this._noise({ dur: 0.24, vol: 0.11, f0: 3600, f1: 6800, type: 'highpass', q: 0.8 });
+        this._tone({ type: 'sine', f0: 1318.5, f1: 1567.98, dur: 0.18, vol: 0.08, cutoff: 7000 });
+        this._tone({ type: 'sine', f0: 1760, dur: 0.16, vol: 0.06, delay: 0.04, cutoff: 7000 });
+      }
+
+      playPinballBounce() {
+        if (!this._canPlay('pinball', 55)) return;
+        this._tone({ type: 'sine', f0: 190, f1: 620, dur: 0.18, vol: 0.26, cutoff: 2600 });
+        this._tone({ type: 'triangle', f0: 320, f1: 780, dur: 0.12, vol: 0.11, delay: 0.02, cutoff: 3000 });
+      }
+
+      playGravityWell() {
+        if (!this._canPlay('gravWell', 65)) return;
+        this._tone({ type: 'sine', f0: 88, f1: 52, dur: 0.34, vol: 0.30, attack: 0.04, cutoff: 320 });
+        this._tone({ type: 'triangle', f0: 176, f1: 98, dur: 0.28, vol: 0.12, attack: 0.05, cutoff: 640 });
+        this._tone({ type: 'sine', f0: 320, f1: 140, dur: 0.08, vol: 0.16, delay: 0.28, cutoff: 1400 });
+      }
+
+      playDroneBump() {
+        if (!this._canPlay('drone', 55)) return;
+        this._tone({ type: 'triangle', f0: 620, f1: 240, dur: 0.08, vol: 0.18, cutoff: 2400 });
+        this._tone({ type: 'sine', f0: 180, f1: 90, dur: 0.08, vol: 0.20, cutoff: 700 });
+      }
+
+      playHulkLeap() {
+        if (!this._canPlay('hulkL', 65)) return;
+        this._tone({ type: 'sine', f0: 120, f1: 310, dur: 0.22, vol: 0.24, cutoff: 900 });
+        this._noise({ dur: 0.22, vol: 0.20, f0: 450, f1: 1800, type: 'bandpass', q: 1.0 });
+      }
+
+      playHulkSlam() {
+        if (!this._canPlay('hulkS', 65)) return;
+        this._tone({ type: 'sine', f0: 135, f1: 30, dur: 0.34, vol: 0.46, cutoff: 260 });
+        this._noise({ dur: 0.22, vol: 0.24, f0: 680, f1: 120, type: 'lowpass', q: 0.9 });
+      }
+
+      playAnchorDrop() {
+        if (!this._canPlay('anchor', 65)) return;
+        this._noise({ dur: 0.14, vol: 0.14, f0: 3200, f1: 1800, type: 'bandpass', q: 2.8 });
+        this._tone({ type: 'sine', f0: 96, f1: 38, dur: 0.30, vol: 0.40, delay: 0.05, cutoff: 340 });
+        this._tone({ type: 'triangle', f0: 540, f1: 380, dur: 0.26, vol: 0.14, delay: 0.05, cutoff: 2400 });
+        this._tone({ type: 'sine', f0: 1120, f1: 980, dur: 0.18, vol: 0.07, delay: 0.05, cutoff: 3600 });
+      }
+
+      playGrappleFire() {
+        if (!this._canPlay('grapple', 65)) return;
+        const j = this._jitter(0.03);
+        this._noise({ dur: 0.02, vol: 0.36, attack: 0.001, f0: 2800 * j, f1: 1400, type: 'bandpass', q: 3.0, color: 'white' });
+        this._tone({ type: 'triangle', f0: 1650 * j, f1: 1180, dur: 0.035, vol: 0.11, attack: 0.001, cutoff: 4200 });
+        for (let i = 0; i < 4; i++) {
+          const d = 0.022 + i * 0.026;
+          this._noise({ dur: 0.012, vol: 0.18, delay: d, attack: 0.001, f0: 3200 + i * 240, type: 'bandpass', q: 4.0, color: 'white' });
+        }
+        this._noise({ dur: 0.17, vol: 0.32, delay: 0.018, attack: 0.012, f0: 1200 * j, f1: 3900 * j, type: 'bandpass', q: 2.6, color: 'pink' });
+        this._noise({ dur: 0.045, vol: 0.34, delay: 0.145, attack: 0.002, f0: 1900 * j, f1: 680, type: 'bandpass', q: 2.2, color: 'white' });
+        this._tone({ type: 'triangle', f0: 620 * j, f1: 420, dur: 0.09, vol: 0.15, delay: 0.145, cutoff: 2600 });
+        this._tone({ type: 'sine', f0: 112 * j, f1: 58, dur: 0.09, vol: 0.24, delay: 0.145, cutoff: 260 });
+        this._noise({ dur: 0.16, vol: 0.22, delay: 0.16, attack: 0.018, f0: 540, f1: 1450, type: 'bandpass', q: 0.9, color: 'pink' });
+      }
+
+      playAbsorbPrime() {
+        if (!this._canPlay('absPrime', 65)) return;
+        this._tone({ type: 'sine', f0: 293.66, f1: 440, dur: 0.24, vol: 0.16, attack: 0.03, cutoff: 2800 });
+        this._tone({ type: 'triangle', f0: 587.33, f1: 659.25, dur: 0.22, vol: 0.08, attack: 0.04, cutoff: 3400 });
+      }
+
+      playAbsorbSwallow() {
+        if (!this._canPlay('absSwallow', 50)) return;
+        this._tone({ type: 'sine', f0: 780, f1: 320, dur: 0.11, vol: 0.20, cutoff: 3200 });
+        this._tone({ type: 'sine', f0: 1046.5, f1: 1174.66, dur: 0.14, vol: 0.10, delay: 0.04, cutoff: 4500 });
+      }
+
+      playAbsorbDischarge() {
+        if (!this._canPlay('absDisch', 65)) return;
+        [392, 587.33, 783.99].forEach((f, i) => {
+          this._tone({ type: 'triangle', f0: f, f1: f * 0.96, dur: 0.24, vol: 0.15 - i * 0.02, cutoff: 3600 });
+        });
+        this._noise({ dur: 0.14, vol: 0.15, f0: 2400, f1: 600, type: 'bandpass', q: 1.5 });
+      }
+
+      playMeteorSurf() {
+        if (!this._canPlay('meteorS', 65)) return;
+        this._noise({ dur: 0.28, vol: 0.18, f0: 520, f1: 1300, type: 'bandpass', q: 1.0 });
+        this._tone({ type: 'sine', f0: 165, f1: 245, dur: 0.20, vol: 0.18, cutoff: 700 });
+      }
+
+      playMeteorCrash() {
+        if (!this._canPlay('meteorC', 65)) return;
+        this._tone({ type: 'sine', f0: 120, f1: 30, dur: 0.36, vol: 0.42, cutoff: 300 });
+        this._noise({ dur: 0.26, vol: 0.24, f0: 1100, f1: 160, type: 'lowpass', q: 0.9 });
+      }
+
+      playChronoAnchor() {
+        if (!this._canPlay('chronoA', 65)) return;
+        this._tone({ type: 'sine', f0: 987.77, dur: 0.12, vol: 0.15, cutoff: 4800 });
+        this._tone({ type: 'sine', f0: 1318.5, dur: 0.18, vol: 0.12, delay: 0.07, cutoff: 5200 });
+      }
+
+      playChronoBlink() {
+        if (!this._canPlay('chronoB', 65)) return;
+        this._tone({ type: 'sine', f0: 1200, f1: 260, dur: 0.18, vol: 0.16, attack: 0.04, cutoff: 4000 });
+        this._tone({ type: 'triangle', f0: 240, f1: 920, dur: 0.14, vol: 0.13, delay: 0.04, cutoff: 3600 });
+      }
+
+      playWhipSlash() {
+        if (!this._canPlay('whip', 60)) return;
+        this._noise({ dur: 0.10, vol: 0.26, f0: 3800, f1: 720, type: 'bandpass', q: 1.8 });
+        this._noise({ dur: 0.10, vol: 0.24, f0: 4200, f1: 680, type: 'bandpass', q: 1.8, delay: 0.065 });
+        this._tone({ type: 'triangle', f0: 660, f1: 190, dur: 0.08, vol: 0.14, cutoff: 2600 });
+      }
+
+      playWallRaise() {
+        if (!this._canPlay('wallRaise', 70)) return;
+        const j = this._jitter(0.03);
+        this._noise({ dur: 0.56, vol: 0.52, attack: 0.035, f0: 150, f1: 92, type: 'lowpass', q: 0.8, color: 'brown' });
+        this._tone({ type: 'sine', f0: 66 * j, f1: 42, dur: 0.48, vol: 0.34, attack: 0.04, cutoff: 140 });
+        this._noise({ dur: 0.42, vol: 0.34, delay: 0.03, attack: 0.04, f0: 260 * j, f1: 680 * j, type: 'bandpass', q: 1.5, color: 'pink' });
+        [0.01, 0.06, 0.11, 0.16, 0.22, 0.29, 0.35].forEach((d, i) => {
+          this._noise({ dur: 0.035 + (i % 2) * 0.025, vol: 0.14 + (i % 3) * 0.05, delay: d, attack: 0.002, f0: 780 + i * 210, f1: 320 + i * 70, type: 'bandpass', q: 2.2, color: 'white' });
+        });
+        this._tone({ type: 'sine', f0: 95 * j, f1: 34, dur: 0.22, vol: 0.38, delay: 0.34, attack: 0.003, cutoff: 200 });
+        this._noise({ dur: 0.18, vol: 0.26, delay: 0.34, attack: 0.003, f0: 420, f1: 115, type: 'lowpass', q: 0.9, color: 'brown' });
+      }
+
+      playOverclockSurge() {
+        if (!this._canPlay('overclock', 65)) return;
+        this._tone({ type: 'triangle', f0: 190, f1: 640, dur: 0.28, vol: 0.16, attack: 0.03, cutoff: 2200 });
+        this._tone({ type: 'sine', f0: 380, f1: 1280, dur: 0.24, vol: 0.10, delay: 0.03, cutoff: 3800 });
+      }
+
+      playPhantomDecoy() {
+        if (!this._canPlay('decoy', 65)) return;
+        this._noise({ dur: 0.18, vol: 0.18, f0: 1400, f1: 320, type: 'bandpass', q: 1.0 });
+        this._tone({ type: 'sine', f0: 480, f1: 260, dur: 0.16, vol: 0.14, delay: 0.02, cutoff: 1800 });
+        this._tone({ type: 'sine', f0: 360, f1: 210, dur: 0.14, vol: 0.08, delay: 0.10, cutoff: 1400 });
       }
 
       playVictory() {
@@ -6000,6 +6214,7 @@ export function bootGame(hooks = {}) {
         player.coyoteTimer = 0;
         player.jumpAirGrace = 0.28;
         playerSquash.x = 0.88; playerSquash.y = 1.18; playerSquash.z = 0.88;
+        sound.playJump();
         vfx.spawnDustPlume(player.x, player.z, 1.1, 0xE2E8F0, false);
         spawnParticles(player.x, 0.15, player.z, 0xE2E8F0, 6, 2.4);
       }
@@ -6061,7 +6276,7 @@ export function bootGame(hooks = {}) {
         brawlSession.reflectStacks = Math.min(6, (brawlSession.reflectStacks || 0) + 1);
         vfx.spawnImpactEffect('kinetic_reflector', player.x, player.z, 2.2, 0xA78BFA);
         spawnFloatPopup(player.x, player.z, `ABSORBED ×${brawlSession.reflectStacks}!`, 'graze');
-        sound.playUpvote();
+        sound.playAbsorbSwallow();
         emitBrawlLoadoutHud();
         return false;
       }
@@ -6181,7 +6396,7 @@ export function bootGame(hooks = {}) {
               player.score = attacker.score;
               document.getElementById('hud-ko').textContent = player.ringOuts;
               spawnFloatPopup(bot.x, bot.z, `+${displayKoPts} RING OUT!`, 'ringout');
-              sound.playGraze(5);
+              sound.playRingOut();
               if (player.combo < 5) {
                 showStreakBanner('SMASH KO!', `${bot.name} RING-OUT · +${displayKoPts}`, 2);
               }
@@ -6212,7 +6427,7 @@ export function bootGame(hooks = {}) {
             if (!brawlSession.secretTriggers.includes('sky_dunk')) brawlSession.secretTriggers.push('sky_dunk');
           }
           spawnFloatPopup(bot.x, bot.z, `+${displayKoPts} RING OUT!`, 'ringout');
-          sound.playGraze(5);
+          sound.playRingOut();
           if (player.combo < 5) {
             showStreakBanner('SMASH KO!', `${bot.name} RING-OUT · +${displayKoPts}`, 2);
           }
@@ -6645,6 +6860,7 @@ export function bootGame(hooks = {}) {
     function spawnBurst(count, speed, offset) {
       bossSpew = 1;
       burstShotIndex++;
+      sound.playBossBurst();
       spawnShockwave(0, 0, THEMES[currentThemeKey]?.accentColor || 0xF97316, 2.8);
       vfx.spawnSparks(0, 1.0, 0, 0xFDE047, 8, 3.2, 5.2, { themed: false });
       const symCount = count % 2 === 1 ? count + 1 : count;
@@ -7274,6 +7490,7 @@ export function bootGame(hooks = {}) {
 
           const localTagEl = document.createElement('div');
           localTagEl.className = 'bot-tag coop-human-tag';
+          localTagEl.style.zIndex = '14';
           localTagEl.innerHTML = `<div class="bot-name" style="border-color:#22d3ee;background:rgba(8,47,73,0.92);color:#67e8f9;font-weight:800;">▼ YOU</div>`;
           if (labelsLayer) labelsLayer.appendChild(localTagEl);
 
@@ -7884,7 +8101,7 @@ export function bootGame(hooks = {}) {
       if (!h.tagEl) return;
       const shouldHide =
         (!h.alive && !h.falling) ||
-        (h.isLocal && (povMode !== 'top' || isLocalDecoyCloaked())) ||
+        (h.isLocal && (povMode === 'first' || isLocalDecoyCloaked())) ||
         (!h.isLocal && Boolean(h.cloaked));
       if (shouldHide) {
         if (h._lastTagOpacity !== '0') {
@@ -7893,7 +8110,8 @@ export function bootGame(hooks = {}) {
         }
         return;
       }
-      const pt = projectWorldToScreen(h.x, 1.65 + h.y, h.z);
+      const tagY = h.isLocal ? 2.25 : 1.65;
+      const pt = projectWorldToScreen(h.x, tagY + Math.max(0, h.y), h.z);
       if (!pt) {
         if (h._lastTagOpacity !== '0') {
           h.tagEl.style.opacity = '0';
@@ -11077,9 +11295,11 @@ export function bootGame(hooks = {}) {
               player.ledgeSaveUsed = false;
               if (prevVy < -14) {
                 playerSquash.x = 1.28; playerSquash.y = 0.74; playerSquash.z = 1.28;
+                sound.playLand();
                 vfx.spawnDustPlume(player.x, player.z, 1.8, 0xE2E8F0, true);
               } else {
                 playerSquash.x = 1.18; playerSquash.y = 0.84; playerSquash.z = 1.18;
+                if (prevVy < -4.5) sound.playLand();
                 vfx.spawnDustPlume(player.x, player.z, 1.0, 0xE2E8F0, false);
               }
             }
@@ -11327,6 +11547,7 @@ export function bootGame(hooks = {}) {
           if (s.lockRing) s.lockRing.visible = false;
           if (!s.impacted) {
             s.impacted = true;
+            sound.playBossSlam();
             const sc = SLAM_THEME_COLORS[currentThemeKey] || { outer: 0xE11D48, fill: 0xF43F5E };
             spawnShockwave(s.x, s.z, sc.outer, s.radius * 1.45);
             spawnParticles(s.x, 0.35, s.z, sc.fill, 12, 5.8);
@@ -11530,7 +11751,7 @@ export function bootGame(hooks = {}) {
         vfx.spawnSparks(pr.x, 0.65, pr.z, 0xC4B5FD, 10, 2.4, 4.4, { themed: false });
         const stacks = brawlSession ? brawlSession.reflectStacks : 1;
         spawnFloatPopup(player.x, player.z, `ABSORBED ×${stacks}!`, 'graze');
-        sound.playUpvote();
+        sound.playAbsorbSwallow();
         emitBrawlLoadoutHud();
       }
 
@@ -12175,7 +12396,7 @@ export function bootGame(hooks = {}) {
           playerMesh.visible = selfAlive ? (player.invulnTimer > 0 ? (Math.floor(elapsed * 22) % 2 === 0) : true) : false;
           if (!coopSession && selfAlive) {
             if (labelsLayer && !soloYouTagEl.parentNode) labelsLayer.appendChild(soloYouTagEl);
-            const ptYou = projectWorldToScreen(player.x, 1.85 + Math.max(0, player.y), player.z);
+            const ptYou = projectWorldToScreen(player.x, 2.25 + Math.max(0, player.y), player.z);
             if (ptYou) {
               soloYouTagEl.style.transform = `translate3d(${ptYou.x.toFixed(1)}px, ${ptYou.y.toFixed(1)}px, 0) translate(-50%, -100%)`;
               soloYouTagEl.style.opacity = '1';
@@ -12596,7 +12817,7 @@ export function bootGame(hooks = {}) {
       vfx.spawnShockwave(player.x, player.z, 0xA78BFA, 2.0, { heavy: false, themed: false });
       vfx.spawnSparks(fxX, 0.68, fxZ, 0xC4B5FD, 10, 2.4, 4.4, { themed: false });
       spawnFloatPopup(player.x, player.z, `ABSORBED ×${brawlSession.reflectStacks}!`, 'graze');
-      sound.playUpvote();
+      sound.playAbsorbSwallow();
       emitBrawlLoadoutHud();
       return true;
     }
@@ -12657,7 +12878,14 @@ export function bootGame(hooks = {}) {
         vfx.spawnImpactEffect(vfxStyle, cx, cz, radius, colorHex, { clampRadius: clampR, ...extraOpts });
       }
       shakeIntensity = Math.max(shakeIntensity, 0.36);
-      sound.playBump(true);
+      if (vfxStyle === 'rocket_launcher') sound.playRocketExplode();
+      else if (vfxStyle === 'anchor_slam') sound.playAnchorDrop();
+      else if (vfxStyle === 'meteor_surf') sound.playMeteorCrash();
+      else if (vfxStyle === 'kinetic_reflector') sound.playAbsorbDischarge();
+      else if (vfxStyle === 'phantom_decoy') sound.playPhantomDecoy();
+      else if (vfxStyle === 'overclock_surge') sound.playOverclockSurge();
+      else if (vfxStyle === 'hulk_leap') sound.playHulkSlam();
+      else sound.playBodyBump(true);
 
       bots.forEach((b) => {
         if (!b.alive || b.falling || !isEnemyContender(b.teamId)) return;
@@ -12800,7 +13028,9 @@ export function bootGame(hooks = {}) {
             teamId: coopSession.localTeamId
           });
         }
-        sound.playDash();
+        if (isRocket) sound.playRocketLaunch();
+        else if (wId === 'lasso_swap') sound.playLassoSwap();
+        else sound.playPistolShot();
         if (isRocket) shakeIntensity = Math.max(shakeIntensity, 0.22);
       } else if (wId === 'tile_breaker') {
         const pitR = 2.15;
@@ -12827,19 +13057,19 @@ export function bootGame(hooks = {}) {
           hooks.onBrawlRelaySend('brawl_drone', { x: dxS, z: dzS, dur: 6.0, radius: 0.72, ownerTeam: coopSession.localTeamId });
         }
         spawnFloatPopup(player.x, player.z, 'DRONE OUT!', 'bump');
-        sound.playUpvote();
+        sound.playDroneBump();
       } else if (wId === 'gravity_well') {
         const wx = player.x + dir.x * 3.8;
         const wz = player.z + dir.z * 3.8;
         vfx.spawnMuzzleFlash(mx, my, mz, dir.x, dir.z, 0x818CF8);
         spawnBrawlGadget('gravity_well', wx, wz, 3.2, 6.2, 0x818CF8, coopSession.localTeamId);
         spawnFloatPopup(wx, wz, 'GRAVITY WELL!', 'graze');
-        sound.playRingLock();
+        sound.playGravityWell();
       } else if (wId === 'pinball_pad') {
         vfx.spawnMuzzleFlash(mx, my, mz, dir.x, dir.z, 0x4ADE80);
         spawnBrawlGadget('pinball_pad', player.x, player.z, 10.0, 1.45, 0x4ADE80, -1);
         spawnFloatPopup(player.x, player.z, 'PINBALL PAD!', 'graze');
-        sound.playUpvote();
+        sound.playPinballBounce();
       } else if (wId === 'frost_skates') {
         vfx.spawnMuzzleFlash(mx, my, mz, dir.x, dir.z, 0x7DD3FC);
         brawlSession.frostTimer = 6.0;
@@ -12847,7 +13077,7 @@ export function bootGame(hooks = {}) {
         brawlSession.frostLastZ = player.z;
         spawnBrawlGadget('ice_streak', player.x, player.z, 3.8, 1.15, 0x7DD3FC, coopSession.localTeamId);
         spawnFloatPopup(player.x, player.z, 'FROST SKATES!', 'bump');
-        sound.playUpvote();
+        sound.playFrostSkate();
       }
       syncEquippedWeaponVisual();
     }
@@ -12921,7 +13151,7 @@ export function bootGame(hooks = {}) {
           camFollow.fovOffset = 4.2;
           vfx.spawnDustPlume(player.x, player.z, 1.8, 0x22D3EE, true);
           spawnFloatPopup(player.x, player.z, 'SLINGSHOT!', 'bump');
-          sound.playDash();
+          sound.playGrappleFire();
           return;
         }
         return;
@@ -13103,7 +13333,7 @@ export function bootGame(hooks = {}) {
           if (brawlSession.leapState) brawlSession.leapState = null;
           vfx.spawnImpactEffect('chrono_blink', ax, az, 3.4, 0x38BDF8, { fromX, fromZ, yaw: playerMesh.rotation.y });
           spawnFloatPopup(ax, az, 'BLINK!', 'graze');
-          sound.playDash();
+          sound.playChronoBlink();
           if (brawlSession.chronoAnchor.mesh) {
             brawlGroup.remove(brawlSession.chronoAnchor.mesh);
             vfx.disposeObject(brawlSession.chronoAnchor.mesh);
@@ -13146,7 +13376,7 @@ export function bootGame(hooks = {}) {
             vfx.disposeObject(vo.mesh);
           }
           brawlSession.vortexOrb = null;
-          sound.playRingLock();
+          sound.playGravityWell();
         }
       } else if (slot.id === 'tectonic_wall') {
         for (let i = brawlSession.gadgets.length - 1; i >= 0; i--) {
@@ -13224,7 +13454,7 @@ export function bootGame(hooks = {}) {
         vfx.spawnGroundCrack(player.x, player.z, 2.3, 0xF97316, { clampRadius: clampR });
         vfx.spawnDustPlume(player.x, player.z, 1.8, 0xF97316, false);
         spawnFloatPopup(player.x, player.z, 'ANCHORED!', 'graze');
-        sound.playRingLock();
+        sound.playReady();
       } else if (slot.id === 'grapple_slingshot') {
         let targetEnt = null;
         let targetIsBot = true;
@@ -13274,7 +13504,7 @@ export function bootGame(hooks = {}) {
         vfx.spawnSparks(gx, 0.75, gz, 0x22D3EE, 12, 4.5, 5.5);
         vfx.spawnDustPlume(gx, gz, 1.3, 0x22D3EE, false);
         spawnFloatPopup(player.x, player.z, 'TETHER LOCKED!', 'bump');
-        sound.playUpvote();
+        sound.playGrappleFire();
       } else if (slot.id === 'chrono_blink') {
         if (brawlSession.chronoAnchor && brawlSession.chronoAnchor.mesh) {
           brawlGroup.remove(brawlSession.chronoAnchor.mesh);
@@ -13285,7 +13515,7 @@ export function bootGame(hooks = {}) {
         brawlGroup.add(mesh);
         brawlSession.chronoAnchor = { x: player.x, z: player.z, timer: spec.primeSec, maxSec: spec.primeSec, mesh };
         spawnFloatPopup(player.x, player.z, 'ANCHOR SET', 'graze');
-        sound.playUpvote();
+        sound.playChronoAnchor();
       } else if (slot.id === 'shockwave_whip') {
         const aim = getBrawlAimDir(false);
         const range = 6.8 * spec.powerMult;
@@ -13327,7 +13557,7 @@ export function bootGame(hooks = {}) {
         brawlSession.whipArmTimer = 0.28;
         slot.state = 'cooldown'; slot.timer = spec.cdSec; slot.maxSec = spec.cdSec; brawlSession.primedSlot = null;
         spawnFloatPopup(player.x, player.z, slicedProjectiles.length > 0 ? 'SLICED!' : 'WHIP!', 'bump');
-        sound.playBump(true);
+        sound.playWhipSlash();
       } else if (slot.id === 'tectonic_wall') {
         const aim = getBrawlAimDir(false);
         const wx = player.x + aim.x * 3.1, wz = player.z + aim.z * 3.1;
@@ -13357,14 +13587,14 @@ export function bootGame(hooks = {}) {
           mesh: wMesh
         });
         spawnFloatPopup(wx, wz, 'BASTION UP!', 'bump');
-        sound.playRingLock();
+        sound.playWallRaise();
       } else if (slot.id === 'overclock_surge') {
         player.dashCooldown = 0;
         brawlSession.overclockTimer = spec.primeSec;
         brawlSession.overclockRibbonTick = 0;
         vfx.spawnImpactEffect('overclock_surge', player.x, player.z, 2.8, 0x22C55E, { exhaust: false, originY: Math.max(0, player.y) });
         spawnFloatPopup(player.x, player.z, 'OVERCLOCK!', 'graze');
-        sound.playUpvote();
+        sound.playOverclockSurge();
       } else if (slot.id === 'vortex_swap') {
         if (brawlSession.vortexOrb && brawlSession.vortexOrb.mesh) {
           brawlGroup.remove(brawlSession.vortexOrb.mesh);
@@ -13377,7 +13607,7 @@ export function bootGame(hooks = {}) {
         brawlGroup.add(vMesh);
         brawlSession.vortexOrb = { x: vMesh.position.x, z: vMesh.position.z, baseY: orbY, vx: aim.x * 9.5, vz: aim.z * 9.5, mesh: vMesh };
         spawnFloatPopup(player.x, player.z, 'VORTEX OUT!', 'bump');
-        sound.playDash();
+        sound.playGravityWell();
       } else if (slot.id === 'meteor_surf') {
         brawlSession.meteorTimer = spec.primeSec;
         brawlSession.meteorTrailTick = 0;
@@ -13387,14 +13617,14 @@ export function bootGame(hooks = {}) {
         vfx.spawnDustPlume(player.x, player.z, 1.6, 0xFACC15, false);
         vfx.spawnSparks(player.x, 0.45, player.z, 0xF97316, 10, 4.2, 5.0);
         spawnFloatPopup(player.x, player.z, 'METEOR SURF!', 'graze');
-        sound.playDash();
+        sound.playMeteorSurf();
       } else if (slot.id === 'kinetic_reflector') {
         brawlSession.reflectTimer = spec.primeSec;
         brawlSession.reflectStacks = 0;
         spawnShockwave(player.x, player.z, 0xA78BFA, 2.5);
         vfx.spawnSparks(player.x, 0.65, player.z, 0xA78BFA, 10, 4.5, 5.2);
         spawnFloatPopup(player.x, player.z, 'ABSORB UP!', 'graze');
-        sound.playUpvote();
+        sound.playAbsorbPrime();
       } else if (slot.id === 'phantom_decoy') {
         brawlSession.cloakTimer = spec.primeSec;
         spawnBrawlGadget('decoy', player.x, player.z, spec.primeSec + 0.2, 0.9, 0x4ADE80, coopSession.localTeamId);
@@ -13402,7 +13632,7 @@ export function bootGame(hooks = {}) {
         if (lastDecoy && lastDecoy.mesh) lastDecoy.mesh.rotation.y = playerMesh.rotation.y;
         vfx.spawnDustPlume(player.x, player.z, 2.1, 0x4ADE80, false);
         spawnFloatPopup(player.x, player.z, 'DECOY DROPPED!', 'graze');
-        sound.playDash();
+        sound.playPhantomDecoy();
       }
       emitBrawlLoadoutHud();
     }
@@ -13733,7 +13963,7 @@ export function bootGame(hooks = {}) {
           syncEquippedWeaponVisual();
           spawnParticles(p.x, 0.65, p.z, p.color, 10);
           spawnFloatPopup(p.x, p.z, p.label, 'graze');
-          sound.playUpvote();
+          sound.playPickup();
           brawlGroup.remove(p.grp);
           vfx.disposeObject(p.grp);
           brawlSession.pickups.splice(i, 1);
@@ -13851,7 +14081,7 @@ export function bootGame(hooks = {}) {
               camFollow.fovOffset = 4.2;
               vfx.spawnDustPlume(player.x, player.z, 1.8, 0x22D3EE, true);
               spawnFloatPopup(player.x, player.z, 'SLINGSHOT!', 'bump');
-              sound.playDash();
+              sound.playGrappleFire();
             }
           } else if (gs.phase === 'reeling') {
             const u = Math.min(1, gs.timer / 0.30);
@@ -13979,7 +14209,7 @@ export function bootGame(hooks = {}) {
                 vfx.spawnDustPlume(player.x, player.z, 2.4, 0xEF4444, true);
                 vfx.spawnDebris(player.x, 0.2, player.z, 0xEF4444, 10, 5.2, 4.2);
               }
-              sound.playDash();
+              sound.playHulkLeap();
             }
           } else if (ls.phase === 'airborne') {
             ls.airElapsed += dt;
@@ -14224,11 +14454,11 @@ export function bootGame(hooks = {}) {
               const sp = Math.hypot(sh.vx, sh.vz) || 1;
               vfx.spawnImpactEffect('kinetic_reflector', hitEnt.x, hitEnt.z, 2.0, 0xA78BFA);
               knockbackEnemyTarget(hitEnt, hitIsBot, sh.vx / sp, sh.vz / sp, sh.power || 22.0, 0.45, 'ZAP!');
-              sound.playBump(false);
+              sound.playAbsorbDischarge();
             } else if (hitBossReflect) {
               vfx.spawnImpactEffect('kinetic_reflector', sh.x, sh.z, 1.9, 0xA78BFA);
               spawnFloatPopup(sh.x, sh.z, 'BOLT HIT!', 'graze');
-              sound.playUpvote();
+              sound.playAbsorbSwallow();
             } else {
               vfx.spawnSparks(sh.x, 0.72, sh.z, 0xC4B5FD, 6, 2.2, 3.4, { themed: false });
             }
@@ -14236,7 +14466,7 @@ export function bootGame(hooks = {}) {
             const sp = Math.hypot(sh.vx, sh.vz) || 1;
             vfx.spawnImpactEffect('knockback_pistol', hitEnt.x, hitEnt.z, 1.8, 0xFACC15, { dirX: sh.vx / sp, dirZ: sh.vz / sp });
             knockbackEnemyTarget(hitEnt, hitIsBot, sh.vx / sp, sh.vz / sp, 19.5, 0.42, 'BANG!', { sourceKind: 'knockback_pistol', shotId: sh.shotId || null });
-            sound.playBump(false);
+            sound.playBodyBump(false);
           } else if (sh.kind === 'lasso_swap') {
             if (hitEnt && localAlive) {
               const ox = player.x, oz = player.z;
@@ -14254,7 +14484,7 @@ export function bootGame(hooks = {}) {
               }
               vfx.spawnImpactEffect('lasso_swap', ox, oz, 2.2, 0xF472B6, { x2: tx, z2: tz });
               spawnFloatPopup(tx, tz, 'SWAP!', 'bump');
-              sound.playUpvote();
+              sound.playLassoSwap();
             } else {
               vfx.spawnSparks(sh.x, 0.72, sh.z, 0xF472B6, 6, 2.0, 3.2, { themed: false });
             }
@@ -14358,7 +14588,7 @@ export function bootGame(hooks = {}) {
               vfx.spawnImpactEffect('bumper_drone', g.x, g.z, 2.0, 0x22D3EE);
               if (!isRemoteDrone) {
                 knockbackEnemyTarget(tgt.ent, tgt.isBot, pushX, pushZ, 23.0, 0.48, 'DRONE RAM!');
-                sound.playBump(true);
+                sound.playDroneBump();
               }
             }
           } else {
@@ -14547,7 +14777,7 @@ export function bootGame(hooks = {}) {
                 b.vy = 20.5;
                 b.y = 0.12;
                 knockbackEnemyTarget(b, true, b.x / dOut, b.z / dOut, 19.0, 0.5, 'BOING!');
-                sound.playUpvote();
+                sound.playPinballBounce();
               }
             });
             if (localAlive && g.age > 0.55 && player.y < 0.35 && Math.hypot(player.x - g.x, player.z - g.z) < g.radius) {
@@ -14565,7 +14795,7 @@ export function bootGame(hooks = {}) {
               playerSquash.x = 0.76; playerSquash.y = 1.42; playerSquash.z = 0.76;
               camFollow.fovOffset = 5.2;
               spawnFloatPopup(player.x, player.z, 'BOING!', 'bump');
-              sound.playUpvote();
+              sound.playPinballBounce();
             }
           }
         } else if (g.kind === 'ice_streak' || g.kind === 'ice_patch') {

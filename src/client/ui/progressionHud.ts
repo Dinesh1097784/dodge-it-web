@@ -1327,29 +1327,45 @@ export class ProgressionController {
     addPart(0.42, 0.86, 0.72, 0xf8fafc, 0, 1.21, 0);
     // Sky-blue tie on +X front chest
     addPart(0.06, 0.62, 0.14, 0x38bdf8, 0.22, 1.24, 0);
-    // Arms (white sleeve + peach hand)
-    addPart(0.28, 0.62, 0.22, 0xf1f5f9, 0, 1.32, -0.47);
-    addPart(0.28, 0.22, 0.22, 0xfdba74, 0, 0.90, -0.47);
-    addPart(0.28, 0.62, 0.22, 0xf1f5f9, 0, 1.32, 0.47);
-    addPart(0.28, 0.22, 0.22, 0xfdba74, 0, 0.90, 0.47);
-    // Head + eyes + mouth + hair
-    addPart(0.72, 0.80, 0.86, 0xfed7aa, 0, 2.04, 0);
-    addPart(0.05, 0.11, 0.11, 0x0f172a, 0.37, 2.08, -0.20);
-    addPart(0.05, 0.11, 0.11, 0x0f172a, 0.37, 2.08, 0.20);
-    addPart(0.05, 0.06, 0.22, 0x78350f, 0.37, 1.84, 0);
-    addPart(0.78, 0.24, 0.92, 0x451a03, -0.02, 2.50, 0);
+    // Arms (articulated shoulder pivots angled forward & inward to cradle reward cube)
+    const leftArmPivot = new THREE.Group();
+    leftArmPivot.position.set(0, 1.52, -0.46);
+    leftArmPivot.rotation.set(0, 0.18, 1.08);
+    runnerGroup.add(leftArmPivot);
+    addPart(0.26, 0.56, 0.22, 0xf1f5f9, 0, -0.24, 0, leftArmPivot);
+    addPart(0.24, 0.22, 0.22, 0xfdba74, 0, -0.60, 0, leftArmPivot);
 
-    // Floating REAL server-rolled top reward cube (NO cosmetic, NO hardcoded Jade Crown)
+    const rightArmPivot = new THREE.Group();
+    rightArmPivot.position.set(0, 1.52, 0.46);
+    rightArmPivot.rotation.set(0, -0.18, 1.08);
+    runnerGroup.add(rightArmPivot);
+    addPart(0.26, 0.56, 0.22, 0xf1f5f9, 0, -0.24, 0, rightArmPivot);
+    addPart(0.24, 0.22, 0.22, 0xfdba74, 0, -0.60, 0, rightArmPivot);
+
+    // Head pivot tilted slightly downward looking directly at the held reward
+    const headPivot = new THREE.Group();
+    headPivot.position.set(0, 1.66, 0);
+    headPivot.rotation.z = -0.34;
+    runnerGroup.add(headPivot);
+    addPart(0.72, 0.80, 0.86, 0xfed7aa, 0, 0.38, 0, headPivot);
+    addPart(0.05, 0.11, 0.11, 0x0f172a, 0.37, 0.42, -0.20, headPivot);
+    addPart(0.05, 0.11, 0.11, 0x0f172a, 0.37, 0.42, 0.20, headPivot);
+    addPart(0.05, 0.06, 0.22, 0x78350f, 0.37, 0.18, 0, headPivot);
+    addPart(0.78, 0.24, 0.92, 0x451a03, -0.02, 0.84, 0, headPivot);
+
+    // Held REAL server-rolled top reward cube cradled in both hands (NO cosmetic, NO hardcoded Jade Crown)
     const rewardGroup = new THREE.Group();
     rewardGroup.visible = false;
-    islandGroup.add(rewardGroup);
+    rewardGroup.position.set(0.62, 1.28, 0);
+    rewardGroup.rotation.z = -0.10;
+    runnerGroup.add(rewardGroup);
     const rwHex = primaryMat ? (matColors[primaryMat.theme] ?? 0xd97706) : tierPal.band;
     const rwCube = new THREE.Mesh(
-      new THREE.BoxGeometry(0.68, 0.64, 0.68),
+      new THREE.BoxGeometry(0.50, 0.46, 0.50),
       new THREE.MeshLambertMaterial({ color: rwHex, emissive: rwHex, emissiveIntensity: 0.22 }),
     );
     const rwTrim = new THREE.Mesh(
-      new THREE.BoxGeometry(0.74, 0.16, 0.74),
+      new THREE.BoxGeometry(0.55, 0.12, 0.55),
       new THREE.MeshLambertMaterial({ color: 0xfef08a, emissive: 0xfacc15, emissiveIntensity: 0.35 }),
     );
     rewardGroup.add(rwCube, rwTrim);
@@ -1437,11 +1453,10 @@ export class ProgressionController {
           const pop = 1 + 2.0 * Math.pow(u - 1, 3) + 1.0 * Math.pow(u - 1, 2);
           runnerGroup.visible = true;
           runnerGroup.scale.setScalar(Math.max(0.05, pop));
-          const dropU = Math.min(1, Math.max(0, (revealTime - 0.1) / 0.42));
-          const bounce = 1 - Math.pow(1 - dropU, 3);
-          rewardGroup.visible = revealTime >= 0.08;
-          rewardGroup.position.set(0, 5.2 - bounce * 1.9 + Math.sin(elapsed * 3.6) * 0.09, 0);
-          rewardGroup.rotation.y += dt * 1.8;
+          rewardGroup.visible = true;
+          rewardGroup.position.set(0.62, 1.28 + Math.sin(elapsed * 3.0) * 0.03, 0);
+          rewardGroup.rotation.set(0, 0, -0.10 + Math.sin(elapsed * 2.2) * 0.04);
+          headPivot.rotation.z = -0.34 + Math.sin(elapsed * 2.2) * 0.03;
         }
       }
 

@@ -3200,7 +3200,7 @@ html[data-state="PLAYING"] body:not(.brawl-active) #solo-dash-hud {
 
 .bot-tag.solo-you-tag {
   pointer-events: none;
-  z-index: 12;
+  z-index: 14;
 }
 
 .bot-tag.solo-you-tag .bot-name {
