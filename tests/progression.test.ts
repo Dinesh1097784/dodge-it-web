@@ -103,14 +103,40 @@ describe('Unified Economy & 12 Retention / Progression Hooks', () => {
     expect(getMasteryInfo(MASTERY_THRESHOLDS.obsidian).nextThreshold).toBeNull();
   });
 
-  it('rolls Supply Crates cleanly across Secret/Epic/Rare/Common tiers', () => {
-    const secret = rollSupplyCrate(() => 0.01, [], false, false);
+  it('rolls Supply Crates cleanly across Secret/Epic/Rare/Common tiers with zero cosmetic drops', () => {
+    const secret = rollSupplyCrate(() => 0.01, [], false, false, false, 'sunset');
     expect(secret.tier).toBe('secret');
     expect(secret.spDelta).toBeGreaterThanOrEqual(3);
+    expect(secret.materialDrop?.theme).toBe('sunset');
+    expect(secret.materialDrop?.grade).toBe('refined');
+    expect((secret as unknown as Record<string, unknown>).cosmeticId).toBeUndefined();
+    expect((secret as unknown as Record<string, unknown>).cosmeticName).toBeUndefined();
 
-    const common = rollSupplyCrate(() => 0.99, [], true, false);
+    const common = rollSupplyCrate(() => 0.99, [], true, false, false, 'forest');
     expect(common.tier).toBe('common');
     expect(common.coinsDelta).toBe(40);
+    expect(common.materialDrop?.theme).toBe('forest');
+    expect(common.materialDrop?.grade).toBe('scrap');
+    expect((common as unknown as Record<string, unknown>).cosmeticId).toBeUndefined();
+    expect((common as unknown as Record<string, unknown>).cosmeticName).toBeUndefined();
+
+    // Sweep 60 deterministic rolls across all tiers and boost modes
+    const seenTiers = new Set<string>();
+    for (let i = 0; i < 60; i++) {
+      const seedVal = (i + 0.5) / 60;
+      const roll = rollSupplyCrate(() => seedVal, [], false, i % 2 === 0, true);
+      seenTiers.add(roll.tier);
+      expect((roll as unknown as Record<string, unknown>).cosmeticId).toBeUndefined();
+      expect((roll as unknown as Record<string, unknown>).cosmeticName).toBeUndefined();
+      expect(roll.materialDrop).toBeDefined();
+      expect(roll.materialDrop!.amount).toBeGreaterThan(0);
+      if (roll.tier === 'epic' || roll.tier === 'secret') {
+        expect(roll.materialDrop!.grade).toBe('refined');
+      } else {
+        expect(roll.materialDrop!.grade).toBe('scrap');
+      }
+    }
+    expect(seenTiers).toEqual(new Set(['common', 'rare', 'epic', 'secret']));
   });
 
   it('accrues SP, Coins, XP, Mastery, Passport, and Secret Achievements idempotently', async () => {
@@ -427,5 +453,127 @@ describe('Unified Economy & 12 Retention / Progression Hooks', () => {
     expect(vaultJson.snapshot.bounties.every((b) => b.claimed)).toBe(true);
     expect(vaultJson.spDelta).toBeGreaterThanOrEqual(3 + poolADef.spReward + poolBDef.spReward);
     expect(vaultJson.coinsDelta).toBeGreaterThanOrEqual(120 + poolADef.coinReward + poolBDef.coinReward);
+  });
+
+  it('guarantees crates for Brawl wins & Top 3, keeps ownedCosmetics unchanged, credits material drops, and allows buying formerly crateOnly items', async () => {
+    const env = createTestEnv('Eve');
+
+    // Placement 1 (win) MUST get a crate even when rng = 0.99
+    const winRes = await settleBrawlMatchProgression(
+      { redis: env.redis, now: env.getNow },
+      'Eve',
+      {
+        matchId: 'brawl_p1',
+        mode: 'solos',
+        theme: 'sunset',
+        placement: 1,
+        totalPlayers: 8,
+        ko: 2,
+        survivedSec: 60,
+        score: 300,
+        isWinner: true,
+      },
+      env.getNow(),
+      () => 0.99,
+    );
+    expect(winRes?.crate).not.toBeNull();
+    expect(winRes?.matchId).toBe('brawl_p1');
+    expect(winRes?.crate?.materialDrop?.theme).toBe('sunset');
+    expect(winRes?.snapshot.ownedCosmetics).toEqual([]);
+    expect(winRes?.snapshot.materials.sunset.scrap).toBeGreaterThanOrEqual(3 + (winRes?.crate?.materialDrop?.grade === 'scrap' ? winRes.crate.materialDrop.amount : 0));
+
+    // Placement 2 & 3 (Top 3) MUST get a crate even when rng = 0.99
+    for (const p of [2, 3]) {
+      const topRes = await settleBrawlMatchProgression(
+        { redis: env.redis, now: env.getNow },
+        'Eve',
+        {
+          matchId: `brawl_p${p}`,
+          mode: 'solos',
+          theme: 'forest',
+          placement: p,
+          totalPlayers: 8,
+          ko: 1,
+          survivedSec: 45,
+          score: 180,
+          isWinner: false,
+        },
+        env.getNow(),
+        () => 0.99,
+      );
+      expect(topRes?.crate).not.toBeNull();
+      expect(topRes?.snapshot.ownedCosmetics).toEqual([]);
+    }
+
+    // Placement 4 respects random chance (null at 0.99, non-null at 0.1)
+    const p4Miss = await settleBrawlMatchProgression(
+      { redis: env.redis, now: env.getNow },
+      'Eve',
+      {
+        matchId: 'brawl_p4_miss',
+        mode: 'solos',
+        theme: 'slate',
+        placement: 4,
+        totalPlayers: 8,
+        ko: 0,
+        survivedSec: 20,
+        score: 90,
+        isWinner: false,
+      },
+      env.getNow(),
+      () => 0.99,
+    );
+    expect(p4Miss?.crate).toBeNull();
+
+    const p4Hit = await settleBrawlMatchProgression(
+      { redis: env.redis, now: env.getNow },
+      'Eve',
+      {
+        matchId: 'brawl_p4_hit',
+        mode: 'solos',
+        theme: 'slate',
+        placement: 4,
+        totalPlayers: 8,
+        ko: 0,
+        survivedSec: 20,
+        score: 90,
+        isWinner: false,
+      },
+      env.getNow(),
+      () => 0.1,
+    );
+    expect(p4Hit?.crate).not.toBeNull();
+    expect(p4Hit?.snapshot.ownedCosmetics).toEqual([]);
+
+    // Daily Vault claim also grants material and NEVER unlocks cosmetics
+    const dayIdx = getServerDayInfo(env.getNow()).utcDayIndex;
+    const defs = generateDailyBounties(dayIdx);
+    const st = await loadProgressionState(env.redis, 'Eve', dayIdx);
+    for (const d of defs) st.bountyProgress[d.id] = d.target;
+    st.coins = 1000;
+    await saveProgressionState(env.redis, 'Eve', st);
+
+    const vaultRes = await env.app.request('/api/progression/claim-vault', { method: 'POST' });
+    expect(vaultRes.status).toBe(200);
+    const vaultJson = (await vaultRes.json()) as {
+      crate: { materialDrop?: { theme: string; amount: number } };
+      snapshot: { ownedCosmetics: string[] };
+    };
+    expect(vaultJson.crate.materialDrop).toBeDefined();
+    expect(vaultJson.snapshot.ownedCosmetics).toEqual([]);
+
+    // Formerly crateOnly cosmetics are now purchasable with Coins in Armory
+    const buyObsidian = await env.app.request('/api/progression/buy', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ itemId: 'crown_obsidian' }),
+    });
+    expect(buyObsidian.status).toBe(200);
+    const buyVoid = await env.app.request('/api/progression/buy', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ itemId: 'stamp_violet' }),
+    });
+    expect(buyVoid.status).toBe(200);
   });
 });

@@ -171,7 +171,6 @@ export const COSMETIC_CATALOG: readonly CosmeticDef[] = [
     rarity: 'secret',
     colorHex: '#22D3EE',
     description: 'Dark volcanic crown edged with glowing cyan.',
-    crateOnly: true,
   },
 
   // Trails (stylized voxel streak particles behind runner)
@@ -247,8 +246,7 @@ export const COSMETIC_CATALOG: readonly CosmeticDef[] = [
     cost: 320,
     rarity: 'secret',
     colorHex: '#C084FC',
-    description: 'Fractured violet sigil reserved for lucky drops.',
-    crateOnly: true,
+    description: 'Fractured violet sigil etched in cosmic glass.',
   },
 ];
 
@@ -510,13 +508,13 @@ export function buildDailyBountiesProgress(
 
 export function rollSupplyCrate(
   rng: () => number,
-  ownedCosmetics: string[],
+  _ownedCosmetics: string[],
   hasStreakFreeze: boolean,
   boostRare = false,
   allowStreakFreeze = false,
+  theme?: ThemeKey,
 ): CrateRewardResult {
   const r = rng();
-  const owned = new Set(ownedCosmetics);
 
   let tier: CrateTier;
   if (boostRare) {
@@ -531,79 +529,58 @@ export function rollSupplyCrate(
     else tier = 'common';
   }
 
-  const unownedByRarity = (rarities: Array<CosmeticDef['rarity']>) =>
-    COSMETIC_CATALOG.filter((c) => !owned.has(c.id) && rarities.includes(c.rarity));
+  const matTheme: ThemeKey =
+    theme && ARENA_MATERIALS[theme]
+      ? theme
+      : THEME_KEYS[Math.floor(rng() * THEME_KEYS.length)] ?? 'slate';
+  const matName = ARENA_MATERIALS[matTheme].name;
 
   if (tier === 'secret') {
-    const pool = unownedByRarity(['secret', 'epic']);
-    const pick = pool.length > 0 ? pool[Math.floor(rng() * pool.length)] : null;
-    if (pick) {
-      return {
-        tier,
-        label: 'SECRET CRATE',
-        coinsDelta: 100,
-        spDelta: 3,
-        cosmeticId: pick.id,
-        cosmeticName: pick.name,
-      };
-    }
     return {
       tier,
       label: 'SECRET CRATE',
-      coinsDelta: 220,
-      spDelta: 4,
+      coinsDelta: 180,
+      spDelta: 3,
+      materialDrop: {
+        theme: matTheme,
+        name: matName,
+        grade: 'refined',
+        amount: 2,
+      },
+      streakFreezeGranted: allowStreakFreeze && !hasStreakFreeze ? true : undefined,
     };
   }
 
   if (tier === 'epic') {
-    const pool = unownedByRarity(['epic', 'rare']);
-    const pick = pool.length > 0 ? pool[Math.floor(rng() * pool.length)] : null;
-    if (pick) {
-      return {
-        tier,
-        label: 'EPIC CRATE',
-        coinsDelta: 75,
-        spDelta: 2,
-        cosmeticId: pick.id,
-        cosmeticName: pick.name,
-      };
-    }
     return {
       tier,
       label: 'EPIC CRATE',
-      coinsDelta: 140,
+      coinsDelta: 120,
       spDelta: 2,
-      streakFreezeGranted: allowStreakFreeze && !hasStreakFreeze,
+      materialDrop: {
+        theme: matTheme,
+        name: matName,
+        grade: 'refined',
+        amount: 1,
+      },
+      streakFreezeGranted: allowStreakFreeze && !hasStreakFreeze ? true : undefined,
     };
   }
 
   if (tier === 'rare') {
-    if (allowStreakFreeze && !hasStreakFreeze && rng() < 0.35) {
-      return {
-        tier,
-        label: 'RARE CRATE',
-        coinsDelta: 65,
-        spDelta: 1,
-        streakFreezeGranted: true,
-      };
-    }
-    const pool = unownedByRarity(['common', 'rare']);
-    const pick = pool.length > 0 && rng() < 0.5 ? pool[Math.floor(rng() * pool.length)] : null;
-    if (pick) {
-      return {
-        tier,
-        label: 'RARE CRATE',
-        coinsDelta: 45,
-        spDelta: 1,
-        cosmeticId: pick.id,
-        cosmeticName: pick.name,
-      };
-    }
+    const grantFreeze = allowStreakFreeze && !hasStreakFreeze && rng() < 0.35;
     return {
       tier,
       label: 'RARE CRATE',
-      coinsDelta: 80,
+      coinsDelta: 75,
       spDelta: 1,
+      materialDrop: {
+        theme: matTheme,
+        name: matName,
+        grade: 'scrap',
+        amount: 3,
+      },
+      streakFreezeGranted: grantFreeze ? true : undefined,
     };
   }
 
@@ -612,6 +589,12 @@ export function rollSupplyCrate(
     label: 'SUPPLY CRATE',
     coinsDelta: 40,
     spDelta: rng() < 0.35 ? 1 : 0,
+    materialDrop: {
+      theme: matTheme,
+      name: matName,
+      grade: 'scrap',
+      amount: 2,
+    },
   };
 }
 

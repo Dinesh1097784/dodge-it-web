@@ -412,8 +412,8 @@ function applyCrateReward(
   crate: CrateRewardResult,
 ): { spDelta: number; coinsDelta: number } {
   state.coins += crate.coinsDelta;
-  if (crate.cosmeticId && COSMETIC_BY_ID[crate.cosmeticId] && !state.ownedCosmetics.includes(crate.cosmeticId)) {
-    state.ownedCosmetics.push(crate.cosmeticId);
+  if (crate.materialDrop) {
+    state.materials[crate.materialDrop.theme][crate.materialDrop.grade] += crate.materialDrop.amount;
   }
   if (crate.streakFreezeGranted && state.streakFreezes < 1) {
     state.streakFreezes = 1;
@@ -620,13 +620,13 @@ async function settleCore(
     });
   }
 
-  // Mystery Supply Crate roll
-  const crateChance = levelCrateBoost
+  // Mystery Supply Crate roll (guaranteed for Brawl wins & Top 3; never grants cosmetics)
+  const isBrawlWin = isBrawl && (telemetry.isWinner || placement === 1);
+  const isBrawlTop3 = isBrawl && placement <= 3;
+  const crateChance = levelCrateBoost || isBrawlWin || isBrawlTop3
     ? 1.0
     : isBrawl
-      ? telemetry.isWinner || placement === 1
-        ? 0.55
-        : 0.28
+      ? 0.35
       : telemetry.isWinner
         ? 0.35
         : 0.15;
@@ -636,7 +636,9 @@ async function settleCore(
       rng,
       state.ownedCosmetics,
       state.streakFreezes > 0,
-      worldDrop.id === 'golden_crown' || levelCrateBoost,
+      isBrawlWin || worldDrop.id === 'golden_crown' || levelCrateBoost,
+      false,
+      validTheme,
     );
     const applied = applyCrateReward(state, crate);
     spDelta += applied.spDelta;
@@ -661,6 +663,7 @@ async function settleCore(
   );
 
   return {
+    matchId: telemetry.matchId,
     xpDelta,
     spDelta,
     coinsDelta,
@@ -843,12 +846,15 @@ export function createProgressionRoutes(deps: ServerDeps): Hono {
     }
     state.vaultClaimedDay = dayInfo.utcDayIndex;
     state.coins += DAILY_VAULT_COIN_REWARD + extraCoins;
+    const vaultTheme =
+      THEME_KEYS[Math.floor(Math.random() * THEME_KEYS.length)] ?? 'slate';
     const crate = rollSupplyCrate(
       Math.random,
       state.ownedCosmetics,
       state.streakFreezes > 0,
       true,
       true,
+      vaultTheme,
     );
     applyCrateReward(state, crate);
     await saveProgressionState(deps.redis, username, state);
@@ -895,9 +901,6 @@ export function createProgressionRoutes(deps: ServerDeps): Hono {
     const def = COSMETIC_BY_ID[itemId];
     if (!def) {
       return c.json({ ok: false, error: 'Unknown item.' }, 400);
-    }
-    if (def.crateOnly) {
-      return c.json({ ok: false, error: 'This item only drops from Supply Crates.' }, 400);
     }
     if (state.ownedCosmetics.includes(def.id)) {
       return c.json({ ok: false, error: 'Already owned.' }, 400);

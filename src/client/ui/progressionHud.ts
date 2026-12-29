@@ -7,7 +7,6 @@ import {
   ARMOR_SLOT_META,
   ARMOR_SLOTS,
   ARMOR_SUBSTATS,
-  COSMETIC_BY_ID,
   COSMETIC_CATALOG,
   DAILY_VAULT_COIN_REWARD,
   DAILY_VAULT_SP_REWARD,
@@ -217,6 +216,7 @@ export class ProgressionController {
   private lastEpoch = -1;
   private tickTimer: ReturnType<typeof setInterval> | null = null;
   private secretToastTimer: ReturnType<typeof setTimeout> | null = null;
+  private openedCrateMatchIds = new Set<string>();
 
   constructor(callbacks: ProgressionHudCallbacks) {
     this.callbacks = callbacks;
@@ -553,8 +553,6 @@ export class ProgressionController {
               btnHtml = eq
                 ? `<button type="button" class="armory-act-btn is-eq" data-prog-equip="${c.category}|">Unequip</button>`
                 : `<button type="button" class="armory-act-btn" data-prog-equip="${c.category}|${c.id}">Equip</button>`;
-            } else if (c.crateOnly) {
-              btnHtml = `<span class="armory-crate-tag">Crate drop</span>`;
             } else {
               btnHtml = `<button type="button" class="armory-act-btn" data-prog-buy="${c.id}" ${s.coins < c.cost ? 'disabled' : ''}>Buy · ${c.cost} C</button>`;
             }
@@ -1106,10 +1104,10 @@ export class ProgressionController {
       ? `${extraBanner.title} · ${crate.tier.toUpperCase()} CRATE`
       : `${crate.tier.toUpperCase()} CRATE`;
 
-    const primaryMat = extraBanner?.materials?.[0] ?? null;
+    const primaryMat = crate.materialDrop ?? extraBanner?.materials?.[0] ?? null;
     const totalCoins = crate.coinsDelta + (extraBanner?.coinsBonus ?? 0);
     const totalSp = crate.spDelta + (extraBanner?.spBonus ?? 0);
-    const revealHeadline = crate.cosmeticName || crate.label;
+    const revealHeadline = crate.label;
 
     const lootTiles: string[] = [];
     lootTiles.push(
@@ -1121,18 +1119,17 @@ export class ProgressionController {
       );
     }
     if (primaryMat) {
+      const matLabel =
+        primaryMat.grade && primaryMat.grade !== 'scrap'
+          ? `${primaryMat.grade.toUpperCase()} ${primaryMat.name.toUpperCase()}`
+          : primaryMat.name.toUpperCase();
       lootTiles.push(
-        `<div class="cc-loot-tile is-mat" style="--stagger:${lootTiles.length}"><div class="cc-loot-ico">${MH_MATERIAL_ICONS[primaryMat.theme] ?? MH_MATERIAL_ICONS.forest}</div><div class="cc-loot-val">+${primaryMat.amount}</div><div class="cc-loot-lbl">${primaryMat.name.toUpperCase()}</div></div>`,
+        `<div class="cc-loot-tile is-mat" style="--stagger:${lootTiles.length}"><div class="cc-loot-ico">${MH_MATERIAL_ICONS[primaryMat.theme] ?? MH_MATERIAL_ICONS.forest}</div><div class="cc-loot-val">+${primaryMat.amount}</div><div class="cc-loot-lbl">${matLabel}</div></div>`,
       );
     }
     lootTiles.push(
       `<div class="cc-loot-tile is-tier" style="--stagger:${lootTiles.length}"><div class="cc-loot-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 4v10l-7 4-7-4V7l7-4z" fill="${tierPal.bandLeft}" stroke="#0f172a" stroke-width="2" stroke-linejoin="round"/></svg></div><div class="cc-loot-val">${rarityTitle}</div><div class="cc-loot-lbl">TIER</div></div>`,
     );
-    if (crate.cosmeticName) {
-      lootTiles.push(
-        `<div class="cc-loot-tile is-cosmetic" style="--stagger:${lootTiles.length}"><div class="cc-loot-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 17l2-9 6 4 6-4 2 9H4z" fill="${COSMETIC_BY_ID[crate.cosmeticId || '']?.colorHex || '#facc15'}" stroke="#0f172a" stroke-width="2" stroke-linejoin="round"/></svg></div><div class="cc-loot-val cc-loot-sm">${crate.cosmeticName}</div><div class="cc-loot-lbl">COSMETIC</div></div>`,
-      );
-    }
     if (crate.streakFreezeGranted) {
       lootTiles.push(
         `<div class="cc-loot-tile is-freeze" style="--stagger:${lootTiles.length}"><div class="cc-loot-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v20M2 12h20M4.9 4.9l14.2 14.2M19.1 4.9L4.9 19.1" stroke="#38bdf8" stroke-width="2.2" stroke-linecap="square"/></svg></div><div class="cc-loot-val">+1</div><div class="cc-loot-lbl">FREEZE</div></div>`,
@@ -1445,14 +1442,7 @@ export class ProgressionController {
       ctx.arc(rwGlow.x, rwGlow.y, 40, 0, Math.PI * 2);
       ctx.fill();
 
-      if (crate.cosmeticId) {
-        const cHex = COSMETIC_BY_ID[crate.cosmeticId]?.colorHex || tierPal.accent;
-        // Floating voxel crown tinted with the REAL dropped cosmetic color
-        drawIsoBox(-g(0.42), -g(0.30), rwZ, g(0.84), g(0.60), g(0.24), cHex, cHex, '#0f172a', '#0f172a', 0.85);
-        drawIsoBox(-g(0.42), g(0.14), rwZ + g(0.24), g(0.18), g(0.16), g(0.26), '#fef08a', cHex, '#0f172a', '#0f172a', 0.7);
-        drawIsoBox(-g(0.09), g(0.14), rwZ + g(0.24), g(0.18), g(0.16), g(0.36), '#fef08a', cHex, '#0f172a', '#0f172a', 0.7);
-        drawIsoBox(g(0.24), g(0.14), rwZ + g(0.24), g(0.18), g(0.16), g(0.26), '#fef08a', cHex, '#0f172a', '#0f172a', 0.7);
-      } else if (primaryMat) {
+      if (primaryMat) {
         const mp = matPalettes[primaryMat.theme] || matPalettes.forest;
         drawIsoBox(-g(0.34), -g(0.34), rwZ, g(0.68), g(0.68), g(0.64), mp.top, mp.left, mp.right, '#0f172a', 0.9);
       } else {
@@ -1845,6 +1835,9 @@ export class ProgressionController {
       : '';
 
     const crate = reward.crate;
+    const crateMatText = crate?.materialDrop
+      ? ` · +${crate.materialDrop.amount} ${crate.materialDrop.grade !== 'scrap' ? crate.materialDrop.grade.toUpperCase() + ' ' : ''}${crate.materialDrop.name}`
+      : '';
     const crateHtml = crate
       ? `
       <div class="rew-crate mh-crate tier-${crate.tier}" data-crate-box>
@@ -1852,9 +1845,9 @@ export class ProgressionController {
           OPEN ${crate.label}
         </button>
         <div class="rew-crate-reveal" data-crate-reveal style="display:none;">
-          <strong>${crate.label}</strong> · +${crate.coinsDelta} C${crate.spDelta > 0 ? ` · +${crate.spDelta} SP` : ''}${
-            crate.cosmeticName ? ` · ${crate.cosmeticName}` : ''
-          }${crate.streakFreezeGranted ? ' · +1 STREAK FREEZE' : ''}
+          <strong>${crate.label}</strong> · +${crate.coinsDelta} C${crate.spDelta > 0 ? ` · +${crate.spDelta} SP` : ''}${crateMatText}${
+            crate.streakFreezeGranted ? ' · +1 STREAK FREEZE' : ''
+          }
         </div>
       </div>`
       : '';
@@ -1897,14 +1890,18 @@ export class ProgressionController {
     const openBtn = el.querySelector<HTMLButtonElement>('[data-crate-open]');
     const revealEl = el.querySelector<HTMLElement>('[data-crate-reveal]');
     const boxEl = el.querySelector<HTMLElement>('[data-crate-box]');
-    openBtn?.addEventListener('click', () => {
+    const launchCeremony = () => {
       if (!crate) return;
       boxEl?.classList.add('opening');
       this.openCrateCeremony(
         crate,
         {
-          title: 'MATCH HAUL CRATE',
-          materials: Array.isArray(reward.materialDrops) ? reward.materialDrops : undefined,
+          title: 'MATCH CRATE',
+          materials: crate.materialDrop
+            ? [crate.materialDrop]
+            : Array.isArray(reward.materialDrops)
+              ? reward.materialDrops
+              : undefined,
         },
         false,
       );
@@ -1914,6 +1911,20 @@ export class ProgressionController {
         boxEl?.classList.remove('opening');
         boxEl?.classList.add('opened');
       }, 360);
-    });
+    };
+    openBtn?.addEventListener('click', launchCeremony);
+
+    if (
+      crate &&
+      (containerId === 'brawl-personal-reward-box' || containerId === 'brawl-end-reward-box')
+    ) {
+      const dedupeKey =
+        reward.matchId ||
+        `${crate.tier}_${reward.xpDelta}_${reward.coinsDelta}_${reward.snapshot.xp}`;
+      if (!this.openedCrateMatchIds.has(dedupeKey)) {
+        this.openedCrateMatchIds.add(dedupeKey);
+        window.setTimeout(() => launchCeremony(), 120);
+      }
+    }
   }
 }

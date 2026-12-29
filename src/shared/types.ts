@@ -882,8 +882,7 @@ export interface CrateRewardResult {
   label: string;
   coinsDelta: number;
   spDelta: number;
-  cosmeticId?: string;
-  cosmeticName?: string;
+  materialDrop?: MaterialDropEntry;
   streakFreezeGranted?: boolean;
 }
 
@@ -1003,6 +1002,7 @@ export interface MatchRewardTelemetry {
 }
 
 export interface MatchRewardSummary {
+  matchId?: string;
   xpDelta: number;
   spDelta: number;
   coinsDelta: number;
