@@ -556,15 +556,15 @@ export function bootGame(hooks = {}) {
           if (AC) {
             this.ctx = new AC();
             this.musicGain = this.ctx.createGain();
-            this.musicGain.gain.value = this.muted ? 0.0001 : 0.24;
+            this.musicGain.gain.value = this.muted ? 0.0001 : 0.36;
             this.musicGain.connect(this.ctx.destination);
 
             // Warm master SFX bus: DynamicsCompressor -> lowpass warmth -> sfxGain -> destination
             const comp = this.ctx.createDynamicsCompressor();
-            comp.threshold.value = -16;
-            comp.knee.value = 18;
-            comp.ratio.value = 6;
-            comp.attack.value = 0.004;
+            comp.threshold.value = -14;
+            comp.knee.value = 14;
+            comp.ratio.value = 4;
+            comp.attack.value = 0.005;
             comp.release.value = 0.14;
 
             const warmth = this.ctx.createBiquadFilter();
@@ -573,7 +573,7 @@ export function bootGame(hooks = {}) {
             warmth.Q.value = 0.6;
 
             this.sfxGain = this.ctx.createGain();
-            this.sfxGain.gain.value = this.muted ? 0.0001 : 0.72;
+            this.sfxGain.gain.value = this.muted ? 0.0001 : 0.58;
 
             comp.connect(warmth);
             warmth.connect(this.sfxGain);
@@ -617,7 +617,7 @@ export function bootGame(hooks = {}) {
 
       _targetMusicGain() {
         if (this.muted || this.musicPaused) return 0.0001;
-        return 0.24;
+        return 0.36;
       }
 
       _rampMusicGain(target, timeConst) {
@@ -635,7 +635,7 @@ export function bootGame(hooks = {}) {
         this._rampMusicGain(this._targetMusicGain(), 0.03);
         if (this.sfxGain && this.ctx) {
           this.sfxGain.gain.cancelScheduledValues(this.ctx.currentTime);
-          this.sfxGain.gain.setTargetAtTime(this.muted ? 0.0001 : 0.72, this.ctx.currentTime, 0.02);
+          this.sfxGain.gain.setTargetAtTime(this.muted ? 0.0001 : 0.58, this.ctx.currentTime, 0.02);
         }
         if (!this.muted && !this.musicPlaying && typeof gameState !== 'undefined' && gameState === 'START') {
           this.startMenuMusic();
@@ -707,30 +707,34 @@ export function bootGame(hooks = {}) {
         src.stop(t0 + dur + 0.03);
       }
 
-      // ---- Movement & Core Combat ----
+      // ---- Movement & Core Combat (4-Tier Loudness Hierarchy) ----
+      // Tier 1 (0.05–0.14): subtle movement & UI (never overpowers music or ring drops)
+      // Tier 2 (0.14–0.24): standard combat & pickups
+      // Tier 3 (0.26–0.38): heavy skills & weapons
+      // Tier 4 (0.42–0.62): prominent arena & impact events
       playDash() {
         if (!this._canPlay('dash', 60)) return;
         const j = this._jitter(0.04);
-        this._noise({ dur: 0.045, vol: 0.24, f0: 950 * j, f1: 380, type: 'bandpass', q: 1.5, color: 'pink' });
-        this._tone({ type: 'sine', f0: 98 * j, f1: 48, dur: 0.06, vol: 0.22, cutoff: 220 });
-        this._noise({ dur: 0.22, vol: 0.42, attack: 0.018, f0: 360 * j, f1: 1850 * j, type: 'bandpass', q: 0.9, color: 'pink' });
-        this._noise({ dur: 0.24, vol: 0.30, delay: 0.045, attack: 0.015, f0: 1700 * j, f1: 280, type: 'bandpass', q: 1.1, color: 'pink' });
-        this._noise({ dur: 0.20, vol: 0.28, attack: 0.02, f0: 260, f1: 95, type: 'lowpass', q: 0.7, color: 'brown' });
-        this._noise({ dur: 0.09, vol: 0.14, delay: 0.03, attack: 0.01, f0: 3200, f1: 1400, type: 'highpass', q: 0.6, color: 'white' });
+        this._noise({ dur: 0.045, vol: 0.075, f0: 950 * j, f1: 380, type: 'bandpass', q: 1.5, color: 'pink' });
+        this._tone({ type: 'sine', f0: 98 * j, f1: 48, dur: 0.06, vol: 0.07, cutoff: 220 });
+        this._noise({ dur: 0.22, vol: 0.125, attack: 0.018, f0: 360 * j, f1: 1850 * j, type: 'bandpass', q: 0.9, color: 'pink' });
+        this._noise({ dur: 0.24, vol: 0.09, delay: 0.045, attack: 0.015, f0: 1700 * j, f1: 280, type: 'bandpass', q: 1.1, color: 'pink' });
+        this._noise({ dur: 0.20, vol: 0.085, attack: 0.02, f0: 260, f1: 95, type: 'lowpass', q: 0.7, color: 'brown' });
+        this._noise({ dur: 0.09, vol: 0.05, delay: 0.03, attack: 0.01, f0: 3200, f1: 1400, type: 'highpass', q: 0.6, color: 'white' });
       }
 
       playJump() {
         if (!this._canPlay('jump', 60)) return;
         const j = this._jitter(0.04);
-        this._tone({ type: 'sine', f0: 240 * j, f1: 520 * j, dur: 0.11, vol: 0.20, cutoff: 2400 });
-        this._tone({ type: 'triangle', f0: 360 * j, f1: 660 * j, dur: 0.07, vol: 0.09, cutoff: 2600 });
+        this._tone({ type: 'sine', f0: 240 * j, f1: 520 * j, dur: 0.11, vol: 0.105, cutoff: 2400 });
+        this._tone({ type: 'triangle', f0: 360 * j, f1: 660 * j, dur: 0.07, vol: 0.05, cutoff: 2600 });
       }
 
       playLand() {
         if (!this._canPlay('land', 65)) return;
         const j = this._jitter(0.06);
-        this._tone({ type: 'sine', f0: 135 * j, f1: 52, dur: 0.09, vol: 0.26, cutoff: 380 });
-        this._noise({ dur: 0.05, vol: 0.09, f0: 450, type: 'lowpass', q: 0.8 });
+        this._tone({ type: 'sine', f0: 135 * j, f1: 52, dur: 0.09, vol: 0.115, cutoff: 380 });
+        this._noise({ dur: 0.05, vol: 0.05, f0: 450, type: 'lowpass', q: 0.8 });
       }
 
       playGraze(combo) {
@@ -738,30 +742,30 @@ export function bootGame(hooks = {}) {
         const scale = [523.25, 587.33, 659.25, 783.99, 880, 1046.5];
         const idx = typeof combo === 'number' && combo > 0 ? Math.min(combo - 1, scale.length - 1) : (this._grazeStep++ % scale.length);
         const f = scale[idx] || 523.25;
-        this._tone({ type: 'sine', f0: f, f1: f * 1.01, dur: 0.22, vol: 0.22, cutoff: 6000 });
+        this._tone({ type: 'sine', f0: f, f1: f * 1.01, dur: 0.22, vol: 0.21, cutoff: 6000 });
         this._tone({ type: 'triangle', f0: f * 2, f1: f * 2.02, dur: 0.16, vol: 0.09, delay: 0.015, cutoff: 6500 });
         this._noise({ dur: 0.08, vol: 0.05, f0: 5200, f1: 7200, type: 'highpass', q: 0.7 });
       }
 
       playRingOut() {
         if (!this._canPlay('ringOut', 65)) return;
-        this._tone({ type: 'triangle', f0: 180, f1: 55, dur: 0.22, vol: 0.34, cutoff: 650 });
-        this._noise({ dur: 0.14, vol: 0.14, f0: 900, f1: 220, type: 'bandpass', q: 1.0 });
-        this._tone({ type: 'sine', f0: 587.33, dur: 0.26, vol: 0.18, delay: 0.08, cutoff: 5000 });
-        this._tone({ type: 'sine', f0: 880, dur: 0.34, vol: 0.16, delay: 0.15, cutoff: 6000 });
+        this._tone({ type: 'triangle', f0: 180, f1: 55, dur: 0.22, vol: 0.50, cutoff: 650 });
+        this._noise({ dur: 0.14, vol: 0.24, f0: 900, f1: 220, type: 'bandpass', q: 1.0 });
+        this._tone({ type: 'sine', f0: 587.33, dur: 0.26, vol: 0.30, delay: 0.08, cutoff: 5000 });
+        this._tone({ type: 'sine', f0: 880, dur: 0.34, vol: 0.28, delay: 0.15, cutoff: 6000 });
       }
 
       playBodyBump(heavy = false) {
         if (!this._canPlay(heavy ? 'bumpH' : 'bumpL', 50)) return;
         if (heavy) {
           const j = this._jitter(0.06);
-          this._tone({ type: 'sine', f0: 145 * j, f1: 42, dur: 0.16, vol: 0.38, cutoff: 450 });
+          this._tone({ type: 'sine', f0: 145 * j, f1: 42, dur: 0.16, vol: 0.34, cutoff: 450 });
           this._tone({ type: 'triangle', f0: 260 * j, f1: 90, dur: 0.09, vol: 0.16, cutoff: 900 });
           this._noise({ dur: 0.09, vol: 0.16, f0: 900, f1: 260, type: 'lowpass', q: 0.9 });
         } else {
           const j = this._jitter(0.07);
-          this._tone({ type: 'sine', f0: 190 * j, f1: 92, dur: 0.075, vol: 0.22, cutoff: 700 });
-          this._noise({ dur: 0.035, vol: 0.07, f0: 620, type: 'bandpass', q: 1.6 });
+          this._tone({ type: 'sine', f0: 190 * j, f1: 92, dur: 0.075, vol: 0.115, cutoff: 700 });
+          this._noise({ dur: 0.035, vol: 0.045, f0: 620, type: 'bandpass', q: 1.6 });
         }
       }
 
@@ -771,18 +775,18 @@ export function bootGame(hooks = {}) {
 
       playShieldBreak() {
         if (!this._canPlay('shieldBreak', 65)) return;
-        this._noise({ dur: 0.12, vol: 0.22, f0: 3400, f1: 900, type: 'bandpass', q: 2.2 });
-        this._tone({ type: 'triangle', f0: 760, f1: 310, dur: 0.11, vol: 0.15, cutoff: 3200 });
-        this._tone({ type: 'triangle', f0: 1120, f1: 480, dur: 0.09, vol: 0.11, delay: 0.025, cutoff: 3800 });
-        this._tone({ type: 'sine', f0: 165, f1: 58, dur: 0.22, vol: 0.26, delay: 0.02, cutoff: 500 });
+        this._noise({ dur: 0.12, vol: 0.34, f0: 3400, f1: 900, type: 'bandpass', q: 2.2 });
+        this._tone({ type: 'triangle', f0: 760, f1: 310, dur: 0.11, vol: 0.24, cutoff: 3200 });
+        this._tone({ type: 'triangle', f0: 1120, f1: 480, dur: 0.09, vol: 0.18, delay: 0.025, cutoff: 3800 });
+        this._tone({ type: 'sine', f0: 165, f1: 58, dur: 0.22, vol: 0.46, delay: 0.02, cutoff: 500 });
       }
 
       // ---- Pickups, UI & Rings ----
       playPickup() {
         if (!this._canPlay('pickup', 50)) return;
         const j = this._jitter(0.03);
-        this._tone({ type: 'sine', f0: 523.25 * j, dur: 0.13, vol: 0.22, cutoff: 3600 });
-        this._tone({ type: 'triangle', f0: 783.99 * j, dur: 0.18, vol: 0.18, delay: 0.055, cutoff: 4200 });
+        this._tone({ type: 'sine', f0: 523.25 * j, dur: 0.13, vol: 0.20, cutoff: 3600 });
+        this._tone({ type: 'triangle', f0: 783.99 * j, dur: 0.18, vol: 0.16, delay: 0.055, cutoff: 4200 });
       }
 
       playUpvote() {
@@ -791,38 +795,38 @@ export function bootGame(hooks = {}) {
 
       playUiClick() {
         if (!this._canPlay('uiClick', 40)) return;
-        this._tone({ type: 'sine', f0: 680, f1: 420, dur: 0.038, vol: 0.12, cutoff: 2600 });
+        this._tone({ type: 'sine', f0: 680, f1: 420, dur: 0.038, vol: 0.08, cutoff: 2600 });
       }
 
       playReady() {
         if (!this._canPlay('ready', 60)) return;
-        this._tone({ type: 'sine', f0: 440, dur: 0.14, vol: 0.15, cutoff: 3200 });
-        this._tone({ type: 'sine', f0: 659.25, dur: 0.18, vol: 0.14, delay: 0.06, cutoff: 3600 });
+        this._tone({ type: 'sine', f0: 440, dur: 0.14, vol: 0.20, cutoff: 3200 });
+        this._tone({ type: 'sine', f0: 659.25, dur: 0.18, vol: 0.18, delay: 0.06, cutoff: 3600 });
       }
 
       playRingWarning() {
         if (!this._canPlay('ringWarn', 70)) return;
-        this._tone({ type: 'triangle', f0: 310, f1: 280, dur: 0.11, vol: 0.15, cutoff: 1400 });
+        this._tone({ type: 'triangle', f0: 310, f1: 280, dur: 0.11, vol: 0.13, cutoff: 1400 });
         this._noise({ dur: 0.04, vol: 0.05, f0: 1400, type: 'bandpass', q: 3.0 });
       }
 
       playRingLock() {
         if (!this._canPlay('ringLock', 65)) return;
-        this._tone({ type: 'triangle', f0: 210, f1: 88, dur: 0.13, vol: 0.28, cutoff: 850 });
-        this._tone({ type: 'sine', f0: 420, f1: 180, dur: 0.06, vol: 0.14, delay: 0.03, cutoff: 1600 });
-        this._noise({ dur: 0.06, vol: 0.12, f0: 1100, f1: 350, type: 'bandpass', q: 2.0 });
+        this._tone({ type: 'triangle', f0: 210, f1: 88, dur: 0.13, vol: 0.46, cutoff: 850 });
+        this._tone({ type: 'sine', f0: 420, f1: 180, dur: 0.06, vol: 0.24, delay: 0.03, cutoff: 1600 });
+        this._noise({ dur: 0.06, vol: 0.20, f0: 1100, f1: 350, type: 'bandpass', q: 2.0 });
       }
 
       playRingDrop() {
         if (!this._canPlay('ringDrop', 70)) return;
-        this._tone({ type: 'sine', f0: 110, f1: 34, dur: 0.42, vol: 0.34, cutoff: 320 });
-        this._noise({ dur: 0.38, vol: 0.20, f0: 360, f1: 110, type: 'lowpass', q: 1.0 });
+        this._tone({ type: 'sine', f0: 110, f1: 34, dur: 0.46, vol: 0.56, cutoff: 340 });
+        this._noise({ dur: 0.42, vol: 0.42, f0: 360, f1: 110, type: 'lowpass', q: 1.0 });
       }
 
       playWallBlock() {
         if (!this._canPlay('wallBlock', 55)) return;
         const j = this._jitter(0.05);
-        this._tone({ type: 'triangle', f0: 340 * j, f1: 140, dur: 0.11, vol: 0.24, cutoff: 1800 });
+        this._tone({ type: 'triangle', f0: 340 * j, f1: 140, dur: 0.11, vol: 0.22, cutoff: 1800 });
         this._tone({ type: 'sine', f0: 920 * j, f1: 610, dur: 0.09, vol: 0.10, cutoff: 3200 });
         this._noise({ dur: 0.06, vol: 0.12, f0: 1800, f1: 700, type: 'bandpass', q: 2.4 });
       }
@@ -830,143 +834,143 @@ export function bootGame(hooks = {}) {
       // ---- Boss Hazards ----
       playBossSlam() {
         if (!this._canPlay('bossSlam', 65)) return;
-        this._tone({ type: 'sine', f0: 130, f1: 32, dur: 0.36, vol: 0.44, cutoff: 280 });
-        this._noise({ dur: 0.22, vol: 0.22, f0: 540, f1: 110, type: 'lowpass', q: 0.9 });
+        this._tone({ type: 'sine', f0: 130, f1: 32, dur: 0.36, vol: 0.58, cutoff: 280 });
+        this._noise({ dur: 0.22, vol: 0.36, f0: 540, f1: 110, type: 'lowpass', q: 0.9 });
       }
 
       playBossBeamTick() {
         if (!this._canPlay('bossBeam', 180)) return;
-        this._tone({ type: 'triangle', f0: 145, f1: 132, dur: 0.18, vol: 0.12, attack: 0.025, cutoff: 520 });
-        this._tone({ type: 'sine', f0: 290, f1: 270, dur: 0.16, vol: 0.06, attack: 0.02, cutoff: 900 });
+        this._tone({ type: 'triangle', f0: 145, f1: 132, dur: 0.18, vol: 0.10, attack: 0.025, cutoff: 520 });
+        this._tone({ type: 'sine', f0: 290, f1: 270, dur: 0.16, vol: 0.05, attack: 0.02, cutoff: 900 });
       }
 
       playSniperSnap() {
         if (!this._canPlay('sniperSnap', 65)) return;
         const j = this._jitter(0.03);
-        this._noise({ dur: 0.018, vol: 0.62, attack: 0.001, f0: 4800 * j, f1: 1900, type: 'highpass', q: 0.7, color: 'white' });
-        this._noise({ dur: 0.065, vol: 0.44, attack: 0.001, f0: 2600 * j, f1: 520, type: 'bandpass', q: 1.3, color: 'white' });
-        this._tone({ type: 'sine', f0: 165 * j, f1: 48, dur: 0.09, vol: 0.34, attack: 0.002, cutoff: 340 });
-        this._noise({ dur: 0.09, vol: 0.28, delay: 0.004, attack: 0.002, f0: 980, f1: 220, type: 'lowpass', q: 0.9, color: 'pink' });
-        this._tone({ type: 'triangle', f0: 2150 * j, f1: 1620, dur: 0.022, vol: 0.07, delay: 0.035, cutoff: 4200 });
-        this._noise({ dur: 0.34, vol: 0.16, delay: 0.05, attack: 0.02, f0: 760, f1: 180, type: 'lowpass', q: 0.6, color: 'brown' });
+        this._noise({ dur: 0.018, vol: 0.36, attack: 0.001, f0: 4800 * j, f1: 1900, type: 'highpass', q: 0.7, color: 'white' });
+        this._noise({ dur: 0.065, vol: 0.26, attack: 0.001, f0: 2600 * j, f1: 520, type: 'bandpass', q: 1.3, color: 'white' });
+        this._tone({ type: 'sine', f0: 165 * j, f1: 48, dur: 0.09, vol: 0.24, attack: 0.002, cutoff: 340 });
+        this._noise({ dur: 0.09, vol: 0.18, delay: 0.004, attack: 0.002, f0: 980, f1: 220, type: 'lowpass', q: 0.9, color: 'pink' });
+        this._tone({ type: 'triangle', f0: 2150 * j, f1: 1620, dur: 0.022, vol: 0.06, delay: 0.035, cutoff: 4200 });
+        this._noise({ dur: 0.34, vol: 0.11, delay: 0.05, attack: 0.02, f0: 760, f1: 180, type: 'lowpass', q: 0.6, color: 'brown' });
       }
 
       playBossBurst() {
         if (!this._canPlay('bossBurst', 65)) return;
-        this._tone({ type: 'sine', f0: 165, f1: 58, dur: 0.16, vol: 0.30, cutoff: 420 });
-        this._noise({ dur: 0.13, vol: 0.18, f0: 950, f1: 260, type: 'lowpass', q: 1.1 });
+        this._tone({ type: 'sine', f0: 165, f1: 58, dur: 0.16, vol: 0.23, cutoff: 420 });
+        this._noise({ dur: 0.13, vol: 0.14, f0: 950, f1: 260, type: 'lowpass', q: 1.1 });
       }
 
       // ---- Weapons & Brawl Skills ----
       playPistolShot() {
         if (!this._canPlay('pistol', 45)) return;
         const j = this._jitter(0.05);
-        this._tone({ type: 'triangle', f0: 520 * j, f1: 120, dur: 0.07, vol: 0.24, cutoff: 2600 });
-        this._noise({ dur: 0.045, vol: 0.18, f0: 2600, f1: 900, type: 'bandpass', q: 1.8 });
+        this._tone({ type: 'triangle', f0: 520 * j, f1: 120, dur: 0.07, vol: 0.22, cutoff: 2600 });
+        this._noise({ dur: 0.045, vol: 0.16, f0: 2600, f1: 900, type: 'bandpass', q: 1.8 });
       }
 
       playRocketLaunch() {
         if (!this._canPlay('rocketL', 55)) return;
-        this._tone({ type: 'sine', f0: 115, f1: 72, dur: 0.24, vol: 0.26, cutoff: 420 });
-        this._noise({ dur: 0.28, vol: 0.22, f0: 620, f1: 1900, type: 'bandpass', q: 1.1 });
+        this._tone({ type: 'sine', f0: 115, f1: 72, dur: 0.24, vol: 0.30, cutoff: 420 });
+        this._noise({ dur: 0.28, vol: 0.26, f0: 620, f1: 1900, type: 'bandpass', q: 1.1 });
       }
 
       playRocketExplode() {
         if (!this._canPlay('rocketX', 65)) return;
-        this._tone({ type: 'sine', f0: 110, f1: 28, dur: 0.38, vol: 0.44, cutoff: 280 });
-        this._noise({ dur: 0.32, vol: 0.24, f0: 780, f1: 140, type: 'lowpass', q: 0.8 });
+        this._tone({ type: 'sine', f0: 110, f1: 28, dur: 0.38, vol: 0.58, cutoff: 280 });
+        this._noise({ dur: 0.32, vol: 0.36, f0: 780, f1: 140, type: 'lowpass', q: 0.8 });
       }
 
       playLassoSwap() {
         if (!this._canPlay('lasso', 60)) return;
         const j = this._jitter(0.03);
-        this._noise({ dur: 0.11, vol: 0.24, attack: 0.015, f0: 420 * j, f1: 1180 * j, type: 'bandpass', q: 1.8, color: 'pink' });
-        this._noise({ dur: 0.09, vol: 0.30, delay: 0.065, attack: 0.012, f0: 680 * j, f1: 2100 * j, type: 'bandpass', q: 1.6, color: 'pink' });
-        this._noise({ dur: 0.022, vol: 0.46, delay: 0.125, attack: 0.001, f0: 3600 * j, f1: 1200, type: 'bandpass', q: 1.5, color: 'white' });
-        this._noise({ dur: 0.14, vol: 0.28, delay: 0.14, attack: 0.008, f0: 1450 * j, f1: 340, type: 'bandpass', q: 1.4, color: 'pink' });
-        this._noise({ dur: 0.12, vol: 0.18, delay: 0.14, attack: 0.008, f0: 290, f1: 110, type: 'lowpass', q: 0.8, color: 'brown' });
+        this._noise({ dur: 0.11, vol: 0.19, attack: 0.015, f0: 420 * j, f1: 1180 * j, type: 'bandpass', q: 1.8, color: 'pink' });
+        this._noise({ dur: 0.09, vol: 0.24, delay: 0.065, attack: 0.012, f0: 680 * j, f1: 2100 * j, type: 'bandpass', q: 1.6, color: 'pink' });
+        this._noise({ dur: 0.022, vol: 0.32, delay: 0.125, attack: 0.001, f0: 3600 * j, f1: 1200, type: 'bandpass', q: 1.5, color: 'white' });
+        this._noise({ dur: 0.14, vol: 0.22, delay: 0.14, attack: 0.008, f0: 1450 * j, f1: 340, type: 'bandpass', q: 1.4, color: 'pink' });
+        this._noise({ dur: 0.12, vol: 0.14, delay: 0.14, attack: 0.008, f0: 290, f1: 110, type: 'lowpass', q: 0.8, color: 'brown' });
       }
 
       playFrostSkate() {
         if (!this._canPlay('frost', 65)) return;
-        this._noise({ dur: 0.24, vol: 0.11, f0: 3600, f1: 6800, type: 'highpass', q: 0.8 });
-        this._tone({ type: 'sine', f0: 1318.5, f1: 1567.98, dur: 0.18, vol: 0.08, cutoff: 7000 });
-        this._tone({ type: 'sine', f0: 1760, dur: 0.16, vol: 0.06, delay: 0.04, cutoff: 7000 });
+        this._noise({ dur: 0.24, vol: 0.09, f0: 3600, f1: 6800, type: 'highpass', q: 0.8 });
+        this._tone({ type: 'sine', f0: 1318.5, f1: 1567.98, dur: 0.18, vol: 0.075, cutoff: 7000 });
+        this._tone({ type: 'sine', f0: 1760, dur: 0.16, vol: 0.055, delay: 0.04, cutoff: 7000 });
       }
 
       playPinballBounce() {
         if (!this._canPlay('pinball', 55)) return;
-        this._tone({ type: 'sine', f0: 190, f1: 620, dur: 0.18, vol: 0.26, cutoff: 2600 });
-        this._tone({ type: 'triangle', f0: 320, f1: 780, dur: 0.12, vol: 0.11, delay: 0.02, cutoff: 3000 });
+        this._tone({ type: 'sine', f0: 190, f1: 620, dur: 0.18, vol: 0.22, cutoff: 2600 });
+        this._tone({ type: 'triangle', f0: 320, f1: 780, dur: 0.12, vol: 0.10, delay: 0.02, cutoff: 3000 });
       }
 
       playGravityWell() {
         if (!this._canPlay('gravWell', 65)) return;
-        this._tone({ type: 'sine', f0: 88, f1: 52, dur: 0.34, vol: 0.30, attack: 0.04, cutoff: 320 });
-        this._tone({ type: 'triangle', f0: 176, f1: 98, dur: 0.28, vol: 0.12, attack: 0.05, cutoff: 640 });
-        this._tone({ type: 'sine', f0: 320, f1: 140, dur: 0.08, vol: 0.16, delay: 0.28, cutoff: 1400 });
+        this._tone({ type: 'sine', f0: 88, f1: 52, dur: 0.34, vol: 0.32, attack: 0.04, cutoff: 320 });
+        this._tone({ type: 'triangle', f0: 176, f1: 98, dur: 0.28, vol: 0.14, attack: 0.05, cutoff: 640 });
+        this._tone({ type: 'sine', f0: 320, f1: 140, dur: 0.08, vol: 0.18, delay: 0.28, cutoff: 1400 });
       }
 
       playDroneBump() {
         if (!this._canPlay('drone', 55)) return;
         this._tone({ type: 'triangle', f0: 620, f1: 240, dur: 0.08, vol: 0.18, cutoff: 2400 });
-        this._tone({ type: 'sine', f0: 180, f1: 90, dur: 0.08, vol: 0.20, cutoff: 700 });
+        this._tone({ type: 'sine', f0: 180, f1: 90, dur: 0.08, vol: 0.18, cutoff: 700 });
       }
 
       playHulkLeap() {
         if (!this._canPlay('hulkL', 65)) return;
-        this._tone({ type: 'sine', f0: 120, f1: 310, dur: 0.22, vol: 0.24, cutoff: 900 });
-        this._noise({ dur: 0.22, vol: 0.20, f0: 450, f1: 1800, type: 'bandpass', q: 1.0 });
+        this._tone({ type: 'sine', f0: 120, f1: 310, dur: 0.22, vol: 0.28, cutoff: 900 });
+        this._noise({ dur: 0.22, vol: 0.22, f0: 450, f1: 1800, type: 'bandpass', q: 1.0 });
       }
 
       playHulkSlam() {
         if (!this._canPlay('hulkS', 65)) return;
-        this._tone({ type: 'sine', f0: 135, f1: 30, dur: 0.34, vol: 0.46, cutoff: 260 });
-        this._noise({ dur: 0.22, vol: 0.24, f0: 680, f1: 120, type: 'lowpass', q: 0.9 });
+        this._tone({ type: 'sine', f0: 135, f1: 30, dur: 0.34, vol: 0.58, cutoff: 260 });
+        this._noise({ dur: 0.22, vol: 0.36, f0: 680, f1: 120, type: 'lowpass', q: 0.9 });
       }
 
       playAnchorDrop() {
         if (!this._canPlay('anchor', 65)) return;
-        this._noise({ dur: 0.14, vol: 0.14, f0: 3200, f1: 1800, type: 'bandpass', q: 2.8 });
-        this._tone({ type: 'sine', f0: 96, f1: 38, dur: 0.30, vol: 0.40, delay: 0.05, cutoff: 340 });
-        this._tone({ type: 'triangle', f0: 540, f1: 380, dur: 0.26, vol: 0.14, delay: 0.05, cutoff: 2400 });
-        this._tone({ type: 'sine', f0: 1120, f1: 980, dur: 0.18, vol: 0.07, delay: 0.05, cutoff: 3600 });
+        this._noise({ dur: 0.14, vol: 0.20, f0: 3200, f1: 1800, type: 'bandpass', q: 2.8 });
+        this._tone({ type: 'sine', f0: 96, f1: 38, dur: 0.30, vol: 0.54, delay: 0.05, cutoff: 340 });
+        this._tone({ type: 'triangle', f0: 540, f1: 380, dur: 0.26, vol: 0.24, delay: 0.05, cutoff: 2400 });
+        this._tone({ type: 'sine', f0: 1120, f1: 980, dur: 0.18, vol: 0.12, delay: 0.05, cutoff: 3600 });
       }
 
       playGrappleFire() {
         if (!this._canPlay('grapple', 65)) return;
         const j = this._jitter(0.03);
-        this._noise({ dur: 0.02, vol: 0.36, attack: 0.001, f0: 2800 * j, f1: 1400, type: 'bandpass', q: 3.0, color: 'white' });
-        this._tone({ type: 'triangle', f0: 1650 * j, f1: 1180, dur: 0.035, vol: 0.11, attack: 0.001, cutoff: 4200 });
+        this._noise({ dur: 0.02, vol: 0.26, attack: 0.001, f0: 2800 * j, f1: 1400, type: 'bandpass', q: 3.0, color: 'white' });
+        this._tone({ type: 'triangle', f0: 1650 * j, f1: 1180, dur: 0.035, vol: 0.09, attack: 0.001, cutoff: 4200 });
         for (let i = 0; i < 4; i++) {
           const d = 0.022 + i * 0.026;
-          this._noise({ dur: 0.012, vol: 0.18, delay: d, attack: 0.001, f0: 3200 + i * 240, type: 'bandpass', q: 4.0, color: 'white' });
+          this._noise({ dur: 0.012, vol: 0.14, delay: d, attack: 0.001, f0: 3200 + i * 240, type: 'bandpass', q: 4.0, color: 'white' });
         }
-        this._noise({ dur: 0.17, vol: 0.32, delay: 0.018, attack: 0.012, f0: 1200 * j, f1: 3900 * j, type: 'bandpass', q: 2.6, color: 'pink' });
-        this._noise({ dur: 0.045, vol: 0.34, delay: 0.145, attack: 0.002, f0: 1900 * j, f1: 680, type: 'bandpass', q: 2.2, color: 'white' });
-        this._tone({ type: 'triangle', f0: 620 * j, f1: 420, dur: 0.09, vol: 0.15, delay: 0.145, cutoff: 2600 });
-        this._tone({ type: 'sine', f0: 112 * j, f1: 58, dur: 0.09, vol: 0.24, delay: 0.145, cutoff: 260 });
-        this._noise({ dur: 0.16, vol: 0.22, delay: 0.16, attack: 0.018, f0: 540, f1: 1450, type: 'bandpass', q: 0.9, color: 'pink' });
+        this._noise({ dur: 0.17, vol: 0.24, delay: 0.018, attack: 0.012, f0: 1200 * j, f1: 3900 * j, type: 'bandpass', q: 2.6, color: 'pink' });
+        this._noise({ dur: 0.045, vol: 0.28, delay: 0.145, attack: 0.002, f0: 1900 * j, f1: 680, type: 'bandpass', q: 2.2, color: 'white' });
+        this._tone({ type: 'triangle', f0: 620 * j, f1: 420, dur: 0.09, vol: 0.14, delay: 0.145, cutoff: 2600 });
+        this._tone({ type: 'sine', f0: 112 * j, f1: 58, dur: 0.09, vol: 0.22, delay: 0.145, cutoff: 260 });
+        this._noise({ dur: 0.16, vol: 0.18, delay: 0.16, attack: 0.018, f0: 540, f1: 1450, type: 'bandpass', q: 0.9, color: 'pink' });
       }
 
       playAbsorbPrime() {
         if (!this._canPlay('absPrime', 65)) return;
-        this._tone({ type: 'sine', f0: 293.66, f1: 440, dur: 0.24, vol: 0.16, attack: 0.03, cutoff: 2800 });
-        this._tone({ type: 'triangle', f0: 587.33, f1: 659.25, dur: 0.22, vol: 0.08, attack: 0.04, cutoff: 3400 });
+        this._tone({ type: 'sine', f0: 293.66, f1: 440, dur: 0.24, vol: 0.18, attack: 0.03, cutoff: 2800 });
+        this._tone({ type: 'triangle', f0: 587.33, f1: 659.25, dur: 0.22, vol: 0.09, attack: 0.04, cutoff: 3400 });
       }
 
       playAbsorbSwallow() {
         if (!this._canPlay('absSwallow', 50)) return;
         this._tone({ type: 'sine', f0: 780, f1: 320, dur: 0.11, vol: 0.20, cutoff: 3200 });
-        this._tone({ type: 'sine', f0: 1046.5, f1: 1174.66, dur: 0.14, vol: 0.10, delay: 0.04, cutoff: 4500 });
+        this._tone({ type: 'sine', f0: 1046.5, f1: 1174.66, dur: 0.14, vol: 0.11, delay: 0.04, cutoff: 4500 });
       }
 
       playAbsorbDischarge() {
         if (!this._canPlay('absDisch', 65)) return;
         [392, 587.33, 783.99].forEach((f, i) => {
-          this._tone({ type: 'triangle', f0: f, f1: f * 0.96, dur: 0.24, vol: 0.15 - i * 0.02, cutoff: 3600 });
+          this._tone({ type: 'triangle', f0: f, f1: f * 0.96, dur: 0.24, vol: 0.28 - i * 0.04, cutoff: 3600 });
         });
-        this._noise({ dur: 0.14, vol: 0.15, f0: 2400, f1: 600, type: 'bandpass', q: 1.5 });
+        this._noise({ dur: 0.14, vol: 0.22, f0: 2400, f1: 600, type: 'bandpass', q: 1.5 });
       }
 
       playMeteorSurf() {
@@ -977,53 +981,53 @@ export function bootGame(hooks = {}) {
 
       playMeteorCrash() {
         if (!this._canPlay('meteorC', 65)) return;
-        this._tone({ type: 'sine', f0: 120, f1: 30, dur: 0.36, vol: 0.42, cutoff: 300 });
-        this._noise({ dur: 0.26, vol: 0.24, f0: 1100, f1: 160, type: 'lowpass', q: 0.9 });
+        this._tone({ type: 'sine', f0: 120, f1: 30, dur: 0.36, vol: 0.54, cutoff: 300 });
+        this._noise({ dur: 0.26, vol: 0.34, f0: 1100, f1: 160, type: 'lowpass', q: 0.9 });
       }
 
       playChronoAnchor() {
         if (!this._canPlay('chronoA', 65)) return;
-        this._tone({ type: 'sine', f0: 987.77, dur: 0.12, vol: 0.15, cutoff: 4800 });
-        this._tone({ type: 'sine', f0: 1318.5, dur: 0.18, vol: 0.12, delay: 0.07, cutoff: 5200 });
+        this._tone({ type: 'sine', f0: 987.77, dur: 0.12, vol: 0.16, cutoff: 4800 });
+        this._tone({ type: 'sine', f0: 1318.5, dur: 0.18, vol: 0.13, delay: 0.07, cutoff: 5200 });
       }
 
       playChronoBlink() {
         if (!this._canPlay('chronoB', 65)) return;
-        this._tone({ type: 'sine', f0: 1200, f1: 260, dur: 0.18, vol: 0.16, attack: 0.04, cutoff: 4000 });
-        this._tone({ type: 'triangle', f0: 240, f1: 920, dur: 0.14, vol: 0.13, delay: 0.04, cutoff: 3600 });
+        this._tone({ type: 'sine', f0: 1200, f1: 260, dur: 0.18, vol: 0.18, attack: 0.04, cutoff: 4000 });
+        this._tone({ type: 'triangle', f0: 240, f1: 920, dur: 0.14, vol: 0.15, delay: 0.04, cutoff: 3600 });
       }
 
       playWhipSlash() {
         if (!this._canPlay('whip', 60)) return;
-        this._noise({ dur: 0.10, vol: 0.26, f0: 3800, f1: 720, type: 'bandpass', q: 1.8 });
-        this._noise({ dur: 0.10, vol: 0.24, f0: 4200, f1: 680, type: 'bandpass', q: 1.8, delay: 0.065 });
-        this._tone({ type: 'triangle', f0: 660, f1: 190, dur: 0.08, vol: 0.14, cutoff: 2600 });
+        this._noise({ dur: 0.10, vol: 0.30, f0: 3800, f1: 720, type: 'bandpass', q: 1.8 });
+        this._noise({ dur: 0.10, vol: 0.28, f0: 4200, f1: 680, type: 'bandpass', q: 1.8, delay: 0.065 });
+        this._tone({ type: 'triangle', f0: 660, f1: 190, dur: 0.08, vol: 0.18, cutoff: 2600 });
       }
 
       playWallRaise() {
         if (!this._canPlay('wallRaise', 70)) return;
         const j = this._jitter(0.03);
-        this._noise({ dur: 0.56, vol: 0.52, attack: 0.035, f0: 150, f1: 92, type: 'lowpass', q: 0.8, color: 'brown' });
-        this._tone({ type: 'sine', f0: 66 * j, f1: 42, dur: 0.48, vol: 0.34, attack: 0.04, cutoff: 140 });
-        this._noise({ dur: 0.42, vol: 0.34, delay: 0.03, attack: 0.04, f0: 260 * j, f1: 680 * j, type: 'bandpass', q: 1.5, color: 'pink' });
+        this._noise({ dur: 0.56, vol: 0.36, attack: 0.035, f0: 150, f1: 92, type: 'lowpass', q: 0.8, color: 'brown' });
+        this._tone({ type: 'sine', f0: 66 * j, f1: 42, dur: 0.48, vol: 0.28, attack: 0.04, cutoff: 140 });
+        this._noise({ dur: 0.42, vol: 0.26, delay: 0.03, attack: 0.04, f0: 260 * j, f1: 680 * j, type: 'bandpass', q: 1.5, color: 'pink' });
         [0.01, 0.06, 0.11, 0.16, 0.22, 0.29, 0.35].forEach((d, i) => {
-          this._noise({ dur: 0.035 + (i % 2) * 0.025, vol: 0.14 + (i % 3) * 0.05, delay: d, attack: 0.002, f0: 780 + i * 210, f1: 320 + i * 70, type: 'bandpass', q: 2.2, color: 'white' });
+          this._noise({ dur: 0.035 + (i % 2) * 0.025, vol: 0.10 + (i % 3) * 0.04, delay: d, attack: 0.002, f0: 780 + i * 210, f1: 320 + i * 70, type: 'bandpass', q: 2.2, color: 'white' });
         });
-        this._tone({ type: 'sine', f0: 95 * j, f1: 34, dur: 0.22, vol: 0.38, delay: 0.34, attack: 0.003, cutoff: 200 });
-        this._noise({ dur: 0.18, vol: 0.26, delay: 0.34, attack: 0.003, f0: 420, f1: 115, type: 'lowpass', q: 0.9, color: 'brown' });
+        this._tone({ type: 'sine', f0: 95 * j, f1: 34, dur: 0.22, vol: 0.32, delay: 0.34, attack: 0.003, cutoff: 200 });
+        this._noise({ dur: 0.18, vol: 0.20, delay: 0.34, attack: 0.003, f0: 420, f1: 115, type: 'lowpass', q: 0.9, color: 'brown' });
       }
 
       playOverclockSurge() {
         if (!this._canPlay('overclock', 65)) return;
-        this._tone({ type: 'triangle', f0: 190, f1: 640, dur: 0.28, vol: 0.16, attack: 0.03, cutoff: 2200 });
-        this._tone({ type: 'sine', f0: 380, f1: 1280, dur: 0.24, vol: 0.10, delay: 0.03, cutoff: 3800 });
+        this._tone({ type: 'triangle', f0: 190, f1: 640, dur: 0.28, vol: 0.18, attack: 0.03, cutoff: 2200 });
+        this._tone({ type: 'sine', f0: 380, f1: 1280, dur: 0.24, vol: 0.12, delay: 0.03, cutoff: 3800 });
       }
 
       playPhantomDecoy() {
         if (!this._canPlay('decoy', 65)) return;
-        this._noise({ dur: 0.18, vol: 0.18, f0: 1400, f1: 320, type: 'bandpass', q: 1.0 });
-        this._tone({ type: 'sine', f0: 480, f1: 260, dur: 0.16, vol: 0.14, delay: 0.02, cutoff: 1800 });
-        this._tone({ type: 'sine', f0: 360, f1: 210, dur: 0.14, vol: 0.08, delay: 0.10, cutoff: 1400 });
+        this._noise({ dur: 0.18, vol: 0.19, f0: 1400, f1: 320, type: 'bandpass', q: 1.0 });
+        this._tone({ type: 'sine', f0: 480, f1: 260, dur: 0.16, vol: 0.15, delay: 0.02, cutoff: 1800 });
+        this._tone({ type: 'sine', f0: 360, f1: 210, dur: 0.14, vol: 0.09, delay: 0.10, cutoff: 1400 });
       }
 
       playVictory() {
@@ -6229,6 +6233,12 @@ export function bootGame(hooks = {}) {
       if (viaDash) hazardObj.dashGrazed = true;
       hazardObj.nearMiss = false;
 
+      if (tutorialSession && tutorialSession.step === 1) {
+        sound.playReady();
+        spawnFloatPopup(player.x, player.z, 'CLEAN GRAZE!', 'graze');
+        advanceTutorialStep(2);
+        return;
+      }
       player.grazes++;
       player.combo = player.comboTimer > 0 ? player.combo + 1 : 1;
       player.comboTimer = 5.5;
@@ -6294,6 +6304,12 @@ export function bootGame(hooks = {}) {
       projectiles.forEach((pr) => { pr.nearMiss = false; });
       zones.forEach((zn) => { zn.nearMiss = false; });
 
+      if (tutorialSession) {
+        player.invulnTimer = 0.85;
+        sound.playBodyBump(false);
+        spawnFloatPopup(player.x, player.z, 'TRY AGAIN!', 'bump');
+        return false;
+      }
       player.shields--;
       player.combo = 0;
       player.comboTimer = 0;
@@ -7016,6 +7032,7 @@ export function bootGame(hooks = {}) {
     }
 
     function startRun() {
+      cleanupTutorialSession();
       syncLocalCrownVisual();
       runId++;
       disposeCoopRunners();
@@ -7146,6 +7163,7 @@ export function bootGame(hooks = {}) {
     }
 
     function goToMenu() {
+      cleanupTutorialSession();
       releasePovPointerLock();
       emitBrawlSpectateHud();
       runId++;
@@ -7626,6 +7644,7 @@ export function bootGame(hooks = {}) {
     }
 
     function startCoopMatch({ room, matchSeed, localUsername, brawlMeta = null }) {
+      cleanupTutorialSession();
       runId++;
       const savedSoloConfig = coopSession?.savedSoloConfig || {
         theme: currentThemeKey,
@@ -10024,12 +10043,305 @@ export function bootGame(hooks = {}) {
     }
 
     let tutorialManualView = false;
+    let tutorialSession = null;
+
+    const TUTORIAL_STEPS_META = [
+      { title: 'Dodge an incoming attack', sub: 'Step out of the red slam ring before it lands.', key: 'WASD / ARROWS' },
+      { title: 'Graze a projectile', sub: 'Stay grounded and slip close past the slow glowing orb.', key: 'STAY GROUNDED' },
+      { title: 'Dash into a rival', sub: 'Dash straight into the TARGET bot to knock it back.', key: 'Q / SHIFT' },
+      { title: 'Escape the collapsing ring', sub: 'Move inward inside the green safe ring before the edge drops.', key: 'MOVE INWARD' }
+    ];
+
+    function updateTutorialHud() {
+      const hud = document.getElementById('tutorial-hud');
+      if (!hud) return;
+      if (!tutorialSession || tutorialSession.completed) {
+        hud.classList.remove('show');
+        hud.inert = true;
+        return;
+      }
+      const step = Math.min(3, Math.max(0, tutorialSession.step));
+      const meta = TUTORIAL_STEPS_META[step];
+      const kicker = document.getElementById('tut-hud-kicker');
+      const title = document.getElementById('tut-hud-title');
+      const sub = document.getElementById('tut-hud-sub');
+      const key = document.getElementById('tut-hud-key');
+      const dots = document.getElementById('tut-hud-dots');
+      if (kicker) kicker.textContent = `STEP ${step + 1} / 4`;
+      if (title) title.textContent = meta.title;
+      if (sub) sub.textContent = meta.sub;
+      if (key) key.textContent = meta.key;
+      if (dots) {
+        dots.innerHTML = TUTORIAL_STEPS_META.map((_, idx) =>
+          `<span class="tut-hud-dot${idx < step ? ' done' : idx === step ? ' active' : ''}"></span>`
+        ).join('');
+      }
+      hud.classList.add('show');
+      hud.inert = false;
+    }
+
+    function disposeTutorialSafeRing() {
+      if (tutorialSession && tutorialSession.safeRingMesh) {
+        scene.remove(tutorialSession.safeRingMesh);
+        if (tutorialSession.safeRingMesh.geometry) tutorialSession.safeRingMesh.geometry.dispose();
+        if (tutorialSession.safeRingMesh.material) tutorialSession.safeRingMesh.material.dispose();
+        tutorialSession.safeRingMesh = null;
+      }
+    }
+
+    function cleanupTutorialSession() {
+      disposeTutorialSafeRing();
+      tutorialSession = null;
+      const hud = document.getElementById('tutorial-hud');
+      if (hud) { hud.classList.remove('show'); hud.inert = true; }
+      const done = document.getElementById('tutorial-complete-modal');
+      if (done) { done.classList.remove('show'); done.inert = true; }
+    }
+
+    function spawnTutorialDummyBot() {
+      disposeObjectTree(botGroup, SHARED_RUNNER_MATS);
+      while (botGroup.children.length) botGroup.remove(botGroup.children[0]);
+      bots.forEach((b) => b.tagEl && b.tagEl.remove());
+      bots = [];
+      if (labelsLayer) labelsLayer.querySelectorAll('.bot-tag:not(.coop-human-tag):not(.solo-you-tag)').forEach((el) => el.remove());
+
+      const mat = new THREE.MeshStandardMaterial({
+        color: 0xF59E0B,
+        emissive: 0xB45309,
+        emissiveIntensity: 0.25,
+        roughness: 0.25,
+        metalness: 0.25,
+        flatShading: true
+      });
+      const mesh = buildRunner(mat, 0x2B1B10, 0xFACC15, false);
+      mesh.scale.setScalar(0.58);
+      const grp = new THREE.Group();
+      grp.add(mesh);
+      botGroup.add(grp);
+
+      const tagEl = document.createElement('div');
+      tagEl.className = 'bot-tag';
+      tagEl.innerHTML = `<div class="bot-name" style="border-color:#facc15;background:rgba(120,53,15,0.94);color:#fef08a;font-weight:800;">TARGET</div><div class="bot-pips"><div class="bot-pip"></div><div class="bot-pip"></div><div class="bot-pip"></div></div>`;
+      if (labelsLayer) labelsLayer.appendChild(tagEl);
+
+      const bx = 0;
+      const bz = 3.8;
+      grp.position.set(bx, 0, bz);
+      const dummy = {
+        name: 'TARGET', color: 0xF59E0B, teamId: 999, grp, mesh, mat, tagEl,
+        x: bx, y: 0, z: bz, prevX: bx, prevZ: bz, vx: 0, vy: 0, vz: 0,
+        shields: 3, alive: true, falling: false,
+        stunTimer: 0, invulnTimer: 0, hitFlash: 0, bumpCooldown: 0, lastBumpedByPlayer: -99,
+        orbitDir: 1, aiState: 'TUTORIAL_DUMMY', stateTimer: 999, dashCooldown: 999, dashTimer: 0, windupTimer: 0,
+        dashDirX: 0, dashDirZ: 1, goalX: bx, goalZ: bz, goalTimer: 999, jukeSeed: 0, aggression: 0,
+        interpBuf: [], bonusScore: 0, score: 0
+      };
+      bots.push(dummy);
+      return dummy;
+    }
+
+    function advanceTutorialStep(nextStep) {
+      if (!tutorialSession || tutorialSession.completed) return;
+      tutorialSession.step = nextStep;
+      tutorialSession.stepTimer = 0;
+      tutorialSession.grazeOrbTimer = 0.2;
+      tutorialSession.ringTriggered = false;
+      clearHazards();
+      disposeTutorialSafeRing();
+
+      if (nextStep === 2) {
+        tutorialSession.dummyBot = spawnTutorialDummyBot();
+        player.dashCooldown = 0;
+        updateDashSliderUI();
+        if (Math.hypot(player.x, player.z - 3.8) < 1.8) {
+          player.x = 0; player.z = 7.4; player.vx = 0; player.vz = 0;
+        }
+      } else if (nextStep === 3) {
+        disposeObjectTree(botGroup, SHARED_RUNNER_MATS);
+        while (botGroup.children.length) botGroup.remove(botGroup.children[0]);
+        bots.forEach((b) => b.tagEl && b.tagEl.remove());
+        bots = [];
+        tutorialSession.dummyBot = null;
+        if (Math.hypot(player.x, player.z) < 10.45) {
+          player.x = 0; player.z = 11.4; player.y = 0; player.vx = 0; player.vy = 0; player.vz = 0;
+        }
+        const srGeo = new THREE.RingGeometry(9.2, 9.75, 48);
+        const srMat = new THREE.MeshBasicMaterial({ color: 0x22C55E, transparent: true, opacity: 0.78, side: THREE.DoubleSide, depthWrite: false });
+        const sr = new THREE.Mesh(srGeo, srMat);
+        sr.rotation.x = -Math.PI / 2;
+        sr.position.y = 0.1;
+        sr.renderOrder = 3;
+        scene.add(sr);
+        tutorialSession.safeRingMesh = sr;
+
+        const outerR = ringObjs[3];
+        if (outerR) {
+          outerR.state = 'WARNING';
+          outerR.warnBeepTimer = 0;
+          outerR.dropAt = elapsed + 2.8;
+          outerR.loaderGrp.visible = true;
+          sound.playRingLock();
+        }
+      } else if (nextStep >= 4) {
+        tutorialSession.completed = true;
+        hasSeenTutorial = true;
+        try { localStorage.setItem(TUTORIAL_SEEN_KEY, '1'); } catch (e) {}
+        sound.playVictory();
+        updateTutorialHud();
+        const done = document.getElementById('tutorial-complete-modal');
+        if (done) { done.classList.add('show'); done.inert = false; }
+        return;
+      }
+      updateTutorialHud();
+    }
+
+    function startTutorialRun(autoPlayAfter = false) {
+      cleanupTutorialSession();
+      runId++;
+      disposeCoopRunners();
+      brawlSession = null;
+      coopSession = null;
+      activeRunSession = null;
+      disposeBrawlVisuals();
+      clearEquippedWeaponVisual();
+      syncLocalCrownVisual();
+      clearHazards();
+      resetRings();
+      seedBaseHeatmap();
+      renderFloorHeatmap(false);
+
+      disposeObjectTree(botGroup, SHARED_RUNNER_MATS);
+      while (botGroup.children.length) botGroup.remove(botGroup.children[0]);
+      bots.forEach((b) => b.tagEl && b.tagEl.remove());
+      bots = [];
+      if (labelsLayer) labelsLayer.querySelectorAll('.bot-tag:not(.coop-human-tag):not(.solo-you-tag)').forEach((el) => el.remove());
+
+      sound.init();
+      const startEl = document.getElementById('start-overlay');
+      const endEl = document.getElementById('end-modal');
+      const tutModal = document.getElementById('tutorial-modal');
+      startEl.classList.add('hidden'); startEl.inert = true;
+      endEl.classList.remove('show'); endEl.inert = true;
+      if (tutModal) { tutModal.classList.remove('show'); tutModal.inert = true; }
+      document.getElementById('inspect-bar').classList.remove('show');
+      document.getElementById('pause-overlay').classList.remove('show');
+      document.getElementById('intro-banner').classList.remove('show');
+      if (document.activeElement && typeof document.activeElement.blur === 'function') document.activeElement.blur();
+      clearStreakBanner();
+
+      tutorialOpen = false;
+      inspectMode = false;
+      paused = false;
+      introTimer = 0;
+      elapsed = 0;
+      gameState = 'PLAYING';
+      updateHomeStageUI();
+      resizeCamera();
+      if (!sound.muted) sound.startMusic();
+      else sound.stopMusic();
+
+      player.x = 0; player.y = 0; player.z = 7.4;
+      player.vx = 0; player.vy = 0; player.vz = 0;
+      player.targetX = 0; player.targetZ = 7.4;
+      player.shields = 3;
+      player.falling = false; player.fallTimer = 0;
+      player.dashTimer = 0; player.dashCooldown = 0;
+      player.stunTimer = 0; player.invulnTimer = 0;
+      player.grazes = 0; player.ringOuts = 0; player.combo = 0; player.comboTimer = 0; player.score = 0;
+      player.coyoteTimer = 0.12; player.jumpAirGrace = 0;
+      player.ledgeGraceTimer = LEDGE_GRACE_SEC; player.ledgeSaveUsed = false;
+      playerGroup.visible = true; playerMesh.visible = true; cooldownRingMesh.visible = true;
+      playerGroup.position.set(player.x, 0, player.z);
+      playerMesh.rotation.set(0, 0, 0);
+      povYaw = Math.atan2(-player.x, -player.z);
+      povPitch = -0.14;
+      updateShieldUI();
+      updateDashSliderUI();
+      updateAliveHUD();
+
+      tutorialSession = {
+        step: 0,
+        stepTimer: 0,
+        completed: false,
+        autoPlayAfter: Boolean(autoPlayAfter),
+        grazeOrbTimer: 0,
+        dummyBot: null,
+        ringTriggered: false,
+        safeRingMesh: null
+      };
+      spawnSlam(player.x, player.z, 2.2, 1.55);
+      updateTutorialHud();
+    }
+
+    function stepTutorialSession(dt) {
+      if (!tutorialSession || tutorialSession.completed) return;
+      tutorialSession.stepTimer += dt;
+      document.getElementById('timer-val').textContent = 'TRAIN';
+      document.getElementById('phase-tag').textContent = `STEP ${tutorialSession.step + 1} / 4`;
+      document.getElementById('pace-pill').textContent = '1.0x';
+
+      if (tutorialSession.step === 0) {
+        if (slams.length === 0 && tutorialSession.stepTimer > 0.35) {
+          spawnSlam(player.x, player.z, 2.2, 1.55);
+        }
+        for (let i = 0; i < slams.length; i++) {
+          if (slams[i].impacted && !slams[i].hitPlayer) {
+            sound.playReady();
+            spawnFloatPopup(player.x, player.z, 'CLEAN DODGE!', 'graze');
+            advanceTutorialStep(1);
+            return;
+          }
+        }
+      } else if (tutorialSession.step === 1) {
+        tutorialSession.grazeOrbTimer -= dt;
+        if (tutorialSession.grazeOrbTimer <= 0 && projectiles.length < 3) {
+          tutorialSession.grazeOrbTimer = 1.35;
+          const baseAng = Math.atan2(player.z, player.x);
+          const dist = Math.max(2.5, Math.hypot(player.x, player.z));
+          const sideOffset = (Math.random() > 0.5 ? 1 : -1) * Math.atan2(0.78, dist);
+          const ang = baseAng + sideOffset;
+          const spd = 4.6;
+          const m = makeBurstMesh();
+          m.position.set(Math.cos(ang) * 1.1, 0.6, Math.sin(ang) * 1.1);
+          hazardGroup.add(m);
+          projectiles.push({
+            id: nextHazardId++,
+            x: m.position.x, z: m.position.z,
+            vx: Math.cos(ang) * spd, vz: Math.sin(ang) * spd,
+            hitR: 0.44, kind: 'orb', isDown: false, mesh: m, spin: true, grazed: false, hitPlayer: false, nearMiss: false
+          });
+        }
+      } else if (tutorialSession.step === 2) {
+        const db = tutorialSession.dummyBot;
+        if (db && db.alive && db.tagEl) {
+          const pt = projectWorldToScreen(db.x, 1.8, db.z);
+          if (pt) {
+            db.tagEl.style.opacity = '1';
+            db.tagEl.style.transform = `translate3d(${pt.x.toFixed(1)}px, ${pt.y.toFixed(1)}px, 0) translate(-50%, -100%)`;
+          } else {
+            db.tagEl.style.opacity = '0';
+          }
+        }
+      } else if (tutorialSession.step === 3) {
+        if (tutorialSession.safeRingMesh) {
+          const sc = 1 + 0.025 * Math.sin(elapsed * 7);
+          tutorialSession.safeRingMesh.scale.set(sc, sc, 1);
+          tutorialSession.safeRingMesh.material.opacity = 0.62 + 0.24 * Math.sin(elapsed * 7);
+        }
+        const outerR = ringObjs[3];
+        if (outerR && (outerR.state === 'FALLING' || outerR.state === 'GONE') && Math.hypot(player.x, player.z) < 10.2) {
+          advanceTutorialStep(4);
+        }
+      }
+    }
 
     function openTutorial(force = false) {
       if (hasSeenTutorial && !force) {
         startRun();
         return;
       }
+      startTutorialRun(!force);
+      return;
       tutorialManualView = Boolean(force);
       sound.init();
       if (!sound.muted && (!sound.musicPlaying || sound.musicMode !== 'menu')) sound.startMenuMusic();
@@ -10103,7 +10415,30 @@ export function bootGame(hooks = {}) {
     document.getElementById('btn-play').addEventListener('click', enterSetupStage);
     document.getElementById('btn-start-run').addEventListener('click', () => openTutorial(false));
     document.getElementById('btn-setup-back').addEventListener('click', enterHeroStage);
-    document.getElementById('btn-tutorial').addEventListener('click', () => openTutorial(true));
+    document.getElementById('btn-tutorial').addEventListener('click', () => startTutorialRun(false));
+    document.getElementById('btn-end-tutorial')?.addEventListener('click', () => startTutorialRun(false));
+    document.getElementById('btn-pause-tutorial')?.addEventListener('click', () => startTutorialRun(false));
+    document.getElementById('btn-tut-hud-skip')?.addEventListener('click', () => {
+      hasSeenTutorial = true;
+      try { localStorage.setItem(TUTORIAL_SEEN_KEY, '1'); } catch (e) {}
+      cleanupTutorialSession();
+      startRun();
+    });
+    document.getElementById('btn-tut-hud-exit')?.addEventListener('click', () => {
+      cleanupTutorialSession();
+      goToMenu();
+    });
+    document.getElementById('btn-tut-play-daily')?.addEventListener('click', () => {
+      hasSeenTutorial = true;
+      try { localStorage.setItem(TUTORIAL_SEEN_KEY, '1'); } catch (e) {}
+      cleanupTutorialSession();
+      startRun();
+    });
+    document.getElementById('btn-tut-replay')?.addEventListener('click', () => startTutorialRun(false));
+    document.getElementById('btn-tut-done-menu')?.addEventListener('click', () => {
+      cleanupTutorialSession();
+      goToMenu();
+    });
     document.getElementById('btn-retry').addEventListener('click', startRun);
     document.getElementById('btn-next-level').addEventListener('click', () => {
       if (currentArenaLevel < 5) {
@@ -10183,6 +10518,7 @@ export function bootGame(hooks = {}) {
       let isChargingOnly = false;
       ringObjs.forEach((r) => {
         if (r.id === 0) return;
+        if (tutorialSession && (tutorialSession.step !== 3 || r.id !== 3)) return;
         if (typeof coopSession !== 'undefined' && coopSession && !coopSession.isBrawl && r.id !== 3) return;
 
         if (r.state === 'SOLID' && elapsed >= r.loadAt) {
@@ -10436,7 +10772,10 @@ export function bootGame(hooks = {}) {
         const rx = b.x / distCenter;
         const rz = b.z / distCenter;
 
-        if (b.stunTimer > 0) {
+        if (b.aiState === 'TUTORIAL_DUMMY') {
+          b.vx *= Math.pow(0.06, dt);
+          b.vz *= Math.pow(0.06, dt);
+        } else if (b.stunTimer > 0) {
           b.aiState = 'ROAM';
           b.dashTimer = 0;
           b.windupTimer = 0;
@@ -10937,6 +11276,11 @@ export function bootGame(hooks = {}) {
               vfx.spawnSparks((player.x + b.x) * 0.5, 0.72, (player.z + b.z) * 0.5, 0x38BDF8, 12, 4.0, 6.8, { themed: false });
               spawnParticles((player.x + b.x) * 0.5, 0.65, (player.z + b.z) * 0.5, 0x38BDF8, 12);
               spawnFloatPopup(b.x, b.z, 'SMASH!', 'bump');
+              if (tutorialSession && tutorialSession.step === 2) {
+                sound.playReady();
+                spawnFloatPopup(b.x, b.z, 'RIVAL SMASHED!', 'ringout');
+                advanceTutorialStep(3);
+              }
             } else if (b.dashTimer > 0) {
               // Bot Dash-Shoves the Player (scaled cleanly by BOT LEVEL)!
               b.bumpCooldown = 0.36;
@@ -11132,7 +11476,7 @@ export function bootGame(hooks = {}) {
           }
           coopSession.brawlShrinkElapsed = Math.max(0, elapsed - shrinkStartA);
         }
-      } else if (elapsed >= activeRunDur) {
+      } else if (!tutorialSession && elapsed >= activeRunDur) {
         if (!coopSession) {
           elapsed = activeRunDur;
           endRun(true, false, false);
@@ -11359,6 +11703,18 @@ export function bootGame(hooks = {}) {
         }
       }
 
+      // Ring-Out: in Tutorial, safely bounce player back instead of killing them
+      if (tutorialSession && localAlive && !overSafeFloor && player.y <= 0.02 && (player.ledgeGraceTimer || 0) <= 0) {
+        player.x = 0;
+        player.z = tutorialSession.step === 3 ? 6.2 : 7.0;
+        player.y = 0; player.vx = 0; player.vy = 0; player.vz = 0;
+        player.shields = 3;
+        player.ledgeGraceTimer = LEDGE_GRACE_SEC;
+        spawnFloatPopup(player.x, player.z, 'TRY AGAIN!', 'bump');
+        sound.playBodyBump(false);
+        return;
+      }
+
       // Ring-Out: continue seamlessly into void fall preserving current parabolic velocity & y
       if (localAlive && !leapOwnsY && !overSafeFloor && player.y <= 0.02 && (player.ledgeGraceTimer || 0) <= 0) {
         player.falling = true;
@@ -11417,6 +11773,10 @@ export function bootGame(hooks = {}) {
       }
       trailLineGeo.attributes.position.needsUpdate = true;
 
+      if (tutorialSession) {
+        stepTutorialSession(dt);
+        if (!tutorialSession || tutorialSession.completed) return;
+      }
       stepBossAndHazards(dt, pace, activeR, prevPlayerX, prevPlayerZ);
       if (coopSession && coopSession.isBrawl && brawlSession) {
         updateBrawlExtras(dt, activeR);
@@ -11447,7 +11807,7 @@ export function bootGame(hooks = {}) {
       const arenaTelMult = (lvlSpec.telMult || 1.0) * (isBrawlBoss ? 1.30 : 1.0);
       const brawlCadenceMult = isBrawlBoss ? 1.65 : 1.0;
 
-      if (beamCountSpawned < effectiveMaxBeams && elapsed >= beamSched[beamCountSpawned]) {
+      if (!tutorialSession && beamCountSpawned < effectiveMaxBeams && elapsed >= beamSched[beamCountSpawned]) {
         const idx = beamCountSpawned;
         beamCountSpawned++;
         let startAng = rng() * Math.PI * 2;
@@ -11457,7 +11817,7 @@ export function bootGame(hooks = {}) {
         spawnBeam(startAng, (0.46 + idx * 0.035) * gProf.beamSpeedMult * (isBrawlBoss ? 0.62 : 1.0) * (lvlSpec.speedMult || 1.0));
       }
 
-      if (elapsed >= nextSlamTime) {
+      if (!tutorialSession && elapsed >= nextSlamTime) {
         slamShotIndex++;
         const maxSpawnR = Math.max(2.0, activeR * Math.cos(Math.PI / 8) - 1.4);
         const isDinoStomp = currentThemeKey === 'forest' && slamShotIndex % 2 === 0;
@@ -11493,7 +11853,7 @@ export function bootGame(hooks = {}) {
         }
       }
 
-      if (elapsed >= nextSniperTime) {
+      if (!tutorialSession && elapsed >= nextSniperTime) {
         const tel = (phase === 1 ? 1.25 : 1.05) * gProf.telMult * arenaTelMult;
         sniperShotIndex++;
         let sniperTarget = player;
@@ -11515,7 +11875,7 @@ export function bootGame(hooks = {}) {
         }
       }
 
-      if (elapsed >= nextBurstTime) {
+      if (!tutorialSession && elapsed >= nextBurstTime) {
         const offset = rng() * Math.PI;
         const slateExtra = currentThemeKey === 'slate' ? 1 : 0;
         if (phase === 1) {
@@ -11758,6 +12118,7 @@ export function bootGame(hooks = {}) {
       const projDespawnR = (ringObjs[3] ? ringObjs[3].outer : 13.4) + 1.6;
       for (let i = projectiles.length - 1; i >= 0; i--) {
         const pr = projectiles[i];
+        if (!pr) continue;
         if (pr.absorbed) {
           pr.absorbT += dt * 7.5;
           if (pr.absorbT >= 1.0) {
@@ -14938,6 +15299,7 @@ export function bootGame(hooks = {}) {
     }
 
     function startBrawlMatch({ matchId, mode, botLevel, theme, matchSeed, host, players, localPlayerId, enabledWeapons = null, arenaLevel = 1, tier = 'medium', customBotCount = null, isCustomRoom = false }) {
+      cleanupTutorialSession();
       disposeBrawlVisuals();
       const modeSpec = BRAWL_MODE_SPECS[mode] || BRAWL_MODE_SPECS.solos;
       const humanPlayers = Array.isArray(players) && players.length > 0

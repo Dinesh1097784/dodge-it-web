@@ -15,6 +15,7 @@
     <div class="pause-card">
       <div class="pause-title">PAUSED</div>
       <div class="pause-sub">PRESS P TO RESUME</div>
+      <button class="btn-secondary tut-pause-btn" id="btn-pause-tutorial" type="button">Replay Tutorial</button>
     </div>
   </div>
   <canvas id="fx-canvas"></canvas>
@@ -116,7 +117,7 @@
         <button class="top-nav-btn btn-skills-accent" id="btn-skills" type="button">Skills</button>
         <button class="top-nav-btn" id="btn-leaderboard">Leaderboard</button>
         <button class="top-nav-btn" id="btn-inspect">Inspect arenas</button>
-        <button class="top-nav-btn" id="btn-tutorial">How to play</button>
+        <button class="top-nav-btn" id="btn-tutorial">Tutorial</button>
       </div>
     </div>
 
@@ -234,6 +235,7 @@
         <button class="btn-next-level" id="btn-next-level" style="display:none">Next Level</button>
         <button class="btn-share" id="btn-share">Share score card</button>
         <button class="btn-secondary btn-leaderboard-end" id="btn-end-leaderboard">Leaderboard</button>
+        <button class="btn-secondary" id="btn-end-tutorial" type="button">Tutorial</button>
         <button class="btn-secondary" id="btn-menu"><span>Menu</span><kbd class="end-kbd">ESC</kbd></button>
         <button class="btn-primary" id="btn-retry"><span>Retry</span><kbd class="end-kbd">SPACE</kbd></button>
       </div>
@@ -265,6 +267,50 @@
 
       <div class="lb-list" id="lb-list"></div>
       <div class="lb-pinned-you" id="lb-pinned-you"></div>
+    </div>
+  </div>
+
+  <!-- Interactive Playable Tutorial Objective HUD -->
+  <div id="tutorial-hud" aria-live="polite" inert>
+    <div class="tut-hud-card">
+      <div class="tut-hud-top">
+        <span class="tut-hud-kicker" id="tut-hud-kicker">STEP 1 / 4</span>
+        <div class="tut-hud-dots" id="tut-hud-dots">
+          <span class="tut-hud-dot active"></span>
+          <span class="tut-hud-dot"></span>
+          <span class="tut-hud-dot"></span>
+          <span class="tut-hud-dot"></span>
+        </div>
+        <div class="tut-hud-actions">
+          <button class="tut-hud-btn" id="btn-tut-hud-skip" type="button">Skip</button>
+          <button class="tut-hud-btn tut-hud-btn-exit" id="btn-tut-hud-exit" type="button">Exit</button>
+        </div>
+      </div>
+      <div class="tut-hud-body">
+        <div class="tut-hud-title" id="tut-hud-title">Dodge an incoming attack</div>
+        <div class="tut-hud-sub" id="tut-hud-sub">Move clear of the red slam ring before it lands.</div>
+      </div>
+      <div class="tut-hud-key" id="tut-hud-key">WASD / ARROWS</div>
+    </div>
+  </div>
+
+  <!-- Training Complete Modal -->
+  <div id="tutorial-complete-modal" inert>
+    <div class="tut-done-card">
+      <div class="tut-done-kicker">TRAINING ARENA</div>
+      <div class="tut-done-title">Training Complete</div>
+      <div class="tut-done-sub">You're ready for the Daily Boss Gauntlet and Multiplayer Brawl.</div>
+      <div class="tut-done-checks">
+        <div class="tut-done-pill">Dodge Attack</div>
+        <div class="tut-done-pill">Graze Projectile</div>
+        <div class="tut-done-pill">Dash Rival</div>
+        <div class="tut-done-pill">Escape Ring</div>
+      </div>
+      <div class="tut-done-actions">
+        <button class="btn-primary" id="btn-tut-play-daily" type="button">PLAY DAILY</button>
+        <button class="btn-secondary" id="btn-tut-replay" type="button">REPLAY TRAINING</button>
+        <button class="btn-secondary" id="btn-tut-done-menu" type="button">MENU</button>
+      </div>
     </div>
   </div>
 
