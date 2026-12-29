@@ -2878,10 +2878,10 @@ body.brawl-personal-open #pov-crosshair {
   box-shadow: 1px 1px 0 #0f172a;
 }
 
-/* 3-Hit Isometric Voxel Supply Crate Smash Ceremony */
+/* Exact 3D Three.js Isometric Voxel Supply Crate Smash Ceremony */
 .crate-ceremony {
-  --cc-trim: #94a3b8;
   --cc-accent: #cbd5e1;
+  --cc-pip: #facc15;
   position: fixed;
   inset: 0;
   z-index: 1500;
@@ -2892,35 +2892,33 @@ body.brawl-personal-open #pov-crosshair {
 }
 
 .crate-ceremony.tier-rare {
-  --cc-trim: #38bdf8;
   --cc-accent: #7dd3fc;
 }
 
 .crate-ceremony.tier-epic {
-  --cc-trim: #8b5cf6;
-  --cc-accent: #c4b5fd;
+  --cc-accent: #a7f3d0;
 }
 
 .crate-ceremony.tier-secret {
-  --cc-trim: #facc15;
-  --cc-accent: #fef08a;
+  --cc-accent: #fde047;
 }
 
 .cc-backdrop {
   position: absolute;
   inset: 0;
-  background: rgba(6, 10, 20, 0.86);
-  backdrop-filter: blur(4px);
+  background: rgba(8, 12, 14, 0.86);
+  backdrop-filter: blur(5px);
 }
 
 .cc-stage {
   position: relative;
-  width: min(460px, 100%);
-  padding: 22px 22px 20px;
-  border: 3px solid var(--cc-trim);
-  background: #0f172a;
+  width: min(500px, 100%);
+  padding: 22px 24px 20px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 12px;
+  background: radial-gradient(circle at 50% 48%, #182624 0%, #0d1314 78%);
   color: #f8fafc;
-  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.72), 6px 6px 0 #070b14;
+  box-shadow: 0 28px 68px rgba(0, 0, 0, 0.72);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -2929,30 +2927,57 @@ body.brawl-personal-open #pov-crosshair {
   text-align: center;
 }
 
+.cc-collect-top {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  z-index: 8;
+  display: none;
+  padding: 7px 14px;
+  border: 1.5px solid #141a2b;
+  border-radius: 4px;
+  background: #f7f3e8;
+  color: #141a2b;
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 11px;
+  font-weight: 800;
+  cursor: pointer;
+  box-shadow: 2px 2px 0 rgba(0, 0, 0, 0.45);
+}
+
+.cc-collect-top:hover {
+  background: #fde047;
+}
+
+.crate-ceremony.phase-revealed .cc-collect-top {
+  display: inline-flex;
+  align-items: center;
+}
+
 .cc-kicker {
   position: relative;
   z-index: 5;
   font-family: 'IBM Plex Mono', monospace;
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 800;
-  letter-spacing: 0.14em;
-  color: var(--cc-accent);
+  letter-spacing: 0.16em;
+  color: rgba(226, 232, 240, 0.78);
 }
 
 .cc-headline {
   position: relative;
   z-index: 5;
   font-family: 'Bricolage Grotesque', sans-serif;
-  font-size: 26px;
+  font-size: 28px;
   font-weight: 800;
-  line-height: 1.08;
-  color: #ffffff;
-  min-height: 29px;
+  line-height: 1.06;
+  color: #f8fafc;
+  min-height: 31px;
 }
 
 .crate-ceremony.hit-1 .cc-headline,
 .crate-ceremony.hit-2 .cc-headline {
-  animation: ccHeadlinePop 0.24s cubic-bezier(0.2, 1.5, 0.4, 1);
+  animation: ccHeadlinePop 0.22s cubic-bezier(0.2, 1.5, 0.4, 1);
 }
 
 .crate-ceremony.phase-revealed .cc-headline {
@@ -2960,10 +2985,38 @@ body.brawl-personal-open #pov-crosshair {
   animation: ccHeadlinePop 0.3s cubic-bezier(0.2, 1.5, 0.4, 1);
 }
 
+.cc-pips {
+  position: relative;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.cc-pip {
+  width: 26px;
+  height: 4px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.18);
+  transition: background 0.16s ease, transform 0.16s ease;
+}
+
+.cc-pip.lit {
+  background: var(--cc-pip);
+  transform: scaleY(1.25);
+}
+
+.crate-ceremony.phase-revealed .cc-pips,
+.crate-ceremony.hit-3 .cc-pips {
+  opacity: 0;
+  pointer-events: none;
+}
+
 .cc-canvas-wrap {
   position: relative;
   width: 100%;
-  max-width: 400px;
+  max-width: 440px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -2976,31 +3029,29 @@ body.brawl-personal-open #pov-crosshair {
   cursor: default;
 }
 
-.cc-canvas {
+.cc-oct-bg {
+  position: absolute;
+  inset: 0;
   width: 100%;
-  height: auto;
-  aspect-ratio: 400 / 270;
-  display: block;
+  height: 100%;
+  pointer-events: none;
 }
 
-.cc-hit-hint {
-  font-family: 'IBM Plex Mono', monospace;
-  font-size: 11px;
-  font-weight: 800;
-  letter-spacing: 0.08em;
-  color: #cbd5e1;
-  padding: 6px 14px;
-  border: 2px solid #334155;
-  background: #1e293b;
+.cc-canvas {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 440 / 310;
+  display: block;
 }
 
 .cc-loot-panel {
   width: 100%;
   display: none;
-  flex-direction: column;
-  gap: 12px;
+  justify-content: center;
   position: relative;
-  z-index: 4;
+  z-index: 5;
   margin-top: 2px;
 }
 
@@ -3009,30 +3060,27 @@ body.brawl-personal-open #pov-crosshair {
 }
 
 .cc-loot-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(74px, 1fr));
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
   gap: 8px;
 }
 
 .cc-loot-tile {
-  background: #f4edd6;
+  min-width: 68px;
+  background: #f7f3e8;
   color: #141a2b;
-  border: 2.5px solid #0f172a;
-  box-shadow: 3px 3px 0 #070b14;
-  padding: 9px 6px;
+  border: 1.5px solid #0f172a;
+  border-radius: 5px;
+  box-shadow: 2px 2px 0 rgba(0, 0, 0, 0.45);
+  padding: 7px 10px;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 4px;
+  gap: 1px;
   opacity: 0;
-  transform: translateY(16px) scale(0.76);
-  animation: ccLootPop 0.34s calc(var(--stagger, 0) * 0.09s) cubic-bezier(0.2, 1.5, 0.38, 1) forwards;
-}
-
-.cc-loot-ico svg {
-  width: 26px;
-  height: 26px;
-  display: block;
+  transform: translateY(14px) scale(0.8);
+  animation: ccLootPop 0.32s calc(var(--stagger, 0) * 0.08s) cubic-bezier(0.2, 1.5, 0.38, 1) forwards;
 }
 
 .cc-loot-val {
@@ -3042,45 +3090,129 @@ body.brawl-personal-open #pov-crosshair {
   line-height: 1.05;
 }
 
-.cc-loot-val.cc-loot-sm {
-  font-size: 12px;
-}
-
 .cc-loot-lbl {
   font-family: 'IBM Plex Mono', monospace;
   font-size: 9px;
-  font-weight: 800;
-  letter-spacing: 0.04em;
+  font-weight: 700;
   color: #475569;
-}
-
-.cc-action-btn {
-  width: 100%;
-  padding: 12px 16px;
-  border: 2.5px solid #0f172a;
-  background: #f4edd6;
-  color: #0f172a;
-  font-family: 'IBM Plex Mono', monospace;
-  font-size: 13px;
-  font-weight: 800;
-  letter-spacing: 0.06em;
-  box-shadow: 3px 3px 0 #070b14;
-  cursor: pointer;
-}
-
-.cc-action-btn:hover {
-  background: #fde047;
+  white-space: nowrap;
 }
 
 @keyframes ccHeadlinePop {
-  0% { transform: scale(0.84); }
-  60% { transform: scale(1.1); }
+  0% { transform: scale(0.86); }
+  60% { transform: scale(1.09); }
   100% { transform: scale(1); }
 }
 
 @keyframes ccLootPop {
-  from { opacity: 0; transform: translateY(16px) scale(0.76); }
+  from { opacity: 0; transform: translateY(14px) scale(0.8); }
   to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+/* Solo Daily Dash Cooldown HUD Gauge + YOU Tag + Graze Trim Pulse */
+#solo-dash-hud {
+  position: fixed;
+  bottom: 18px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 38;
+  display: none;
+  align-items: center;
+  gap: 9px;
+  padding: 7px 14px 7px 9px;
+  border: 2px solid #38bdf8;
+  border-radius: 999px;
+  background: rgba(11, 18, 30, 0.88);
+  color: #f8fafc;
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+  cursor: pointer;
+  transition: border-color 0.14s ease, transform 0.12s ease;
+}
+
+html[data-state="PLAYING"] body:not(.brawl-active) #solo-dash-hud {
+  display: inline-flex;
+}
+
+#solo-dash-hud.is-cooling {
+  border-color: #f59e0b;
+}
+
+#solo-dash-hud.is-trimmed {
+  transform: translateX(-50%) scale(1.09);
+  border-color: #fde047;
+  box-shadow: 0 0 18px rgba(250, 204, 21, 0.55);
+}
+
+.sdh-ring {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 2.5px solid rgba(56, 189, 248, 0.3);
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  background: rgba(56, 189, 248, 0.12);
+}
+
+.sdh-ring-fill {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: 100%;
+  background: rgba(56, 189, 248, 0.82);
+  transition: height 0.08s linear, background 0.12s ease;
+}
+
+#solo-dash-hud.is-cooling .sdh-ring-fill {
+  background: rgba(245, 158, 11, 0.82);
+}
+
+.sdh-state {
+  min-width: 42px;
+  text-align: right;
+  color: #7dd3fc;
+}
+
+#solo-dash-hud.is-cooling .sdh-state {
+  color: #fcd34d;
+}
+
+.sdh-key {
+  padding: 2px 5px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.12);
+  font-size: 9.5px;
+  color: #e2e8f0;
+}
+
+#hud-graze-pill.graze-pulse {
+  box-shadow: 0 0 0 2px #38bdf8, 0 0 18px rgba(56, 189, 248, 0.6);
+  transform: scale(1.08);
+  transition: transform 0.14s ease, box-shadow 0.14s ease;
+}
+
+.bot-tag.solo-you-tag {
+  pointer-events: none;
+  z-index: 12;
+}
+
+.bot-tag.solo-you-tag .bot-name {
+  background: #0284c7;
+  color: #ffffff;
+  border: 1.5px solid #bae6fd;
+  padding: 1px 6px;
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  border-radius: 3px;
+  box-shadow: 0 2px 8px rgba(2, 132, 199, 0.45);
 }
 
 /* Bounties Tab: Bottom Streak & Freeze Cards + Wide Claim Button */

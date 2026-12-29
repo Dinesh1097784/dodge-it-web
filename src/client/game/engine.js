@@ -623,13 +623,26 @@ export function bootGame(hooks = {}) {
         filter.Q.value = 1.4;
 
         const gain = this.ctx.createGain();
-        gain.gain.setValueAtTime(0.2, now);
+        gain.gain.setValueAtTime(0.22, now);
         gain.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
 
         src.connect(filter);
         filter.connect(gain);
         gain.connect(this.ctx.destination);
         src.start(now);
+
+        // Punchy low-mid launch thump
+        const thump = this.ctx.createOscillator();
+        const tGain = this.ctx.createGain();
+        thump.type = 'triangle';
+        thump.frequency.setValueAtTime(190, now);
+        thump.frequency.exponentialRampToValueAtTime(58, now + 0.09);
+        tGain.gain.setValueAtTime(0.18, now);
+        tGain.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
+        thump.connect(tGain);
+        tGain.connect(this.ctx.destination);
+        thump.start(now);
+        thump.stop(now + 0.11);
       }
 
       playGraze(combo) {
@@ -654,12 +667,23 @@ export function bootGame(hooks = {}) {
         const bGain = this.ctx.createGain();
         bell.type = 'triangle';
         bell.frequency.setValueAtTime(freq * 2, now);
-        bGain.gain.setValueAtTime(0.07, now);
+        bGain.gain.setValueAtTime(0.08, now);
         bGain.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
         bell.connect(bGain);
         bGain.connect(this.ctx.destination);
         bell.start(now);
         bell.stop(now + 0.12);
+
+        const shim = this.ctx.createOscillator();
+        const sGain = this.ctx.createGain();
+        shim.type = 'sine';
+        shim.frequency.setValueAtTime(freq * 2.5, now + 0.025);
+        sGain.gain.setValueAtTime(0.06, now + 0.025);
+        sGain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+        shim.connect(sGain);
+        sGain.connect(this.ctx.destination);
+        shim.start(now + 0.025);
+        shim.stop(now + 0.19);
       }
 
       playBump(heavy) {
@@ -676,6 +700,33 @@ export function bootGame(hooks = {}) {
         gain.connect(this.ctx.destination);
         osc.start(now);
         osc.stop(now + 0.11);
+
+        if (heavy) {
+          const sub = this.ctx.createOscillator();
+          const subG = this.ctx.createGain();
+          sub.type = 'sine';
+          sub.frequency.setValueAtTime(125, now);
+          sub.frequency.exponentialRampToValueAtTime(42, now + 0.13);
+          subG.gain.setValueAtTime(0.24, now);
+          subG.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+          sub.connect(subG);
+          subG.connect(this.ctx.destination);
+          sub.start(now);
+          sub.stop(now + 0.15);
+
+          const nLen = Math.floor(this.ctx.sampleRate * 0.06);
+          const nBuf = this.ctx.createBuffer(1, nLen, this.ctx.sampleRate);
+          const nData = nBuf.getChannelData(0);
+          for (let i = 0; i < nLen; i++) nData[i] = (Math.random() * 2 - 1) * (1 - i / nLen);
+          const nSrc = this.ctx.createBufferSource();
+          nSrc.buffer = nBuf;
+          const nGain = this.ctx.createGain();
+          nGain.gain.setValueAtTime(0.14, now);
+          nGain.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
+          nSrc.connect(nGain);
+          nGain.connect(this.ctx.destination);
+          nSrc.start(now);
+        }
       }
 
       playRingWarning() {
@@ -1512,6 +1563,11 @@ export function bootGame(hooks = {}) {
     // =========================================================================
     const container = document.getElementById('canvas-container');
     const labelsLayer = document.getElementById('world-labels');
+    const soloYouTagEl = document.createElement('div');
+    soloYouTagEl.className = 'bot-tag solo-you-tag';
+    soloYouTagEl.innerHTML = '<div class="bot-name">▼ YOU</div>';
+    soloYouTagEl.style.opacity = '0';
+    if (labelsLayer) labelsLayer.appendChild(soloYouTagEl);
 
     const scene = new THREE.Scene();
     const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, stencil: true, powerPreference: 'high-performance' });
@@ -4814,6 +4870,23 @@ export function bootGame(hooks = {}) {
     cooldownRingMesh.renderOrder = 4;
     playerGroup.add(cooldownRingMesh);
 
+    const playerHaloGeo = new THREE.RingGeometry(0.76, 0.90, 32);
+    const playerHaloMat = new THREE.MeshBasicMaterial({
+      color: 0x38BDF8,
+      transparent: true,
+      opacity: 0.72,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -3,
+      polygonOffsetUnits: -3
+    });
+    const playerHaloMesh = new THREE.Mesh(playerHaloGeo, playerHaloMat);
+    playerHaloMesh.rotation.x = -Math.PI / 2;
+    playerHaloMesh.position.y = 0.088;
+    playerHaloMesh.renderOrder = 3;
+    playerGroup.add(playerHaloMesh);
+
     function updateCooldownRing(ratio) {
       const r = Math.max(0.03, Math.min(1, ratio));
       const segs = Math.max(1, Math.round(r * COOLDOWN_RING_SEGS));
@@ -5396,7 +5469,7 @@ export function bootGame(hooks = {}) {
       while (botGroup.children.length) botGroup.remove(botGroup.children[0]);
       bots.forEach((b) => b.tagEl && b.tagEl.remove());
       bots = [];
-      if (labelsLayer) labelsLayer.querySelectorAll('.bot-tag:not(.coop-human-tag)').forEach((el) => el.remove());
+      if (labelsLayer) labelsLayer.querySelectorAll('.bot-tag:not(.coop-human-tag):not(.solo-you-tag)').forEach((el) => el.remove());
 
       const prof = BOT_LEVEL_PROFILES[currentBotLevel] || BOT_LEVEL_PROFILES.medium;
       const activeDefs = getActiveBotDefs(countOverride);
@@ -5554,10 +5627,24 @@ export function bootGame(hooks = {}) {
     let introTimer = 0;
     let lastCountdownStep = -1;
 
+    const soloDashHudEl = document.getElementById('solo-dash-hud');
+    const soloDashFillEl = document.getElementById('sdh-ring-fill');
+    const soloDashStateEl = document.getElementById('sdh-state');
+    if (soloDashHudEl) {
+      soloDashHudEl.addEventListener('click', () => triggerDash());
+    }
+
     function updateDashSliderUI() {
       const cdMax = getDashCooldownMax();
-      const ratio = 1 - Math.max(0, Math.min(1, player.dashCooldown / cdMax));
+      const rem = Math.max(0, player.dashCooldown);
+      const ratio = 1 - Math.max(0, Math.min(1, rem / cdMax));
       updateCooldownRing(ratio);
+      if (soloDashHudEl && soloDashFillEl && soloDashStateEl) {
+        const cooling = rem > 0.04;
+        soloDashHudEl.classList.toggle('is-cooling', cooling);
+        soloDashFillEl.style.height = `${Math.round(ratio * 100)}%`;
+        soloDashStateEl.textContent = cooling ? `${rem.toFixed(1)}s` : 'READY';
+      }
     }
 
     // Controls
@@ -5784,14 +5871,20 @@ export function bootGame(hooks = {}) {
 
     let runId = 0;
     let dashTimers = [];
-    const AFTERIMAGE_GEO = new THREE.BoxGeometry(0.45, 1.2, 0.3);
+    const AFTERIMAGE_TORSO_GEO = new THREE.BoxGeometry(0.46, 0.72, 0.28);
+    const AFTERIMAGE_HEAD_GEO = new THREE.BoxGeometry(0.40, 0.40, 0.36);
     function spawnAfterimage() {
-      const mat = new THREE.MeshBasicMaterial({ color: THEMES[currentThemeKey].playerColor, transparent: true, opacity: 0.45 });
-      const m = new THREE.Mesh(AFTERIMAGE_GEO, mat);
-      m.position.set(player.x, 0.65, player.z);
-      m.rotation.y = playerMesh.rotation.y;
-      fxGroup.add(m);
-      afterimages.push({ mesh: m, mat, life: 0.24 });
+      const mat = new THREE.MeshBasicMaterial({ color: 0x38BDF8, transparent: true, opacity: 0.56, depthWrite: false });
+      const grp = new THREE.Group();
+      const torso = new THREE.Mesh(AFTERIMAGE_TORSO_GEO, mat);
+      torso.position.y = 0.56;
+      const head = new THREE.Mesh(AFTERIMAGE_HEAD_GEO, mat);
+      head.position.y = 1.12;
+      grp.add(torso, head);
+      grp.position.set(player.x, Math.max(0, player.y), player.z);
+      grp.rotation.y = playerMesh.rotation.y;
+      fxGroup.add(grp);
+      afterimages.push({ mesh: grp, mat, life: 0.26 });
     }
 
     function triggerDash() {
@@ -5848,21 +5941,27 @@ export function bootGame(hooks = {}) {
       }
       player.dashTimer = DASH_DURATION;
       player.dashCooldown = getDashCooldownMax();
+      playerSquash.x = 0.76; playerSquash.y = 1.24; playerSquash.z = 1.32;
+      shakeIntensity = Math.max(shakeIntensity, 0.14);
       sound.playDash();
       spawnAfterimage();
+      spawnShockwave(player.x, player.z, 0x38BDF8, 2.3);
+      vfx.spawnSparks(player.x, 0.55 + Math.max(0, player.y), player.z, 0x38BDF8, 8, 2.2, 5.2, { themed: false });
       if (coopSession) {
         coopSession.pendingDash = true;
-        spawnShockwave(player.x, player.z, playerMat.color.getHex(), 2.6);
         sendLocalCoopStateNow(true);
       }
       const myRun = runId;
       dashTimers.push(
         setTimeout(() => {
           if (myRun === runId && gameState === 'PLAYING' && !paused && introTimer <= 0) spawnAfterimage();
-        }, 55),
+        }, 40),
         setTimeout(() => {
           if (myRun === runId && gameState === 'PLAYING' && !paused && introTimer <= 0) spawnAfterimage();
-        }, 110)
+        }, 80),
+        setTimeout(() => {
+          if (myRun === runId && gameState === 'PLAYING' && !paused && introTimer <= 0) spawnAfterimage();
+        }, 120)
       );
     }
 
@@ -5921,28 +6020,30 @@ export function bootGame(hooks = {}) {
       const pts = 35 + Math.min(6, player.combo - 1) * 10;
       const displayPts = Math.round(pts * getScoreMultiplier());
       player.score += pts;
-      document.getElementById('hud-graze').textContent = player.grazes;
-
-      hitstopTimer = 0.035;
-      shakeIntensity = Math.max(shakeIntensity, 0.16);
-      sound.playGraze(player.combo);
-      spawnShockwave(player.x, player.z, 0xFACC15, 3.6);
-      spawnCounterBolt(player.x, player.z);
-      spawnFloatPopup(player.x, player.z, `${viaDash ? 'DASH ' : ''}GRAZE x${player.combo} +${displayPts}`, 'graze');
-      checkRollMilestone(player.combo);
-      updateLiveScoresUI();
-
-      boss.hp = Math.max(0, boss.hp - 5.0);
-      boss.flash = 1.0;
-      document.getElementById('boss-hp-fill').style.width = `${(boss.hp / boss.maxHp) * 100}%`;
-      if (boss.hp <= 0) {
-        if (coopSession) {
-          if (coopSession.role === 'host') endCoopMatch(true, true);
-          else sendLocalCoopStateNow(true);
-        } else {
-          endRun(true, true);
+      const trimmedDash = player.dashCooldown > 0.05;
+      if (trimmedDash) {
+        player.dashCooldown = Math.max(0, player.dashCooldown - 0.45);
+        if (soloDashHudEl) {
+          soloDashHudEl.classList.add('is-trimmed');
+          setTimeout(() => soloDashHudEl.classList.remove('is-trimmed'), 260);
         }
       }
+      document.getElementById('hud-graze').textContent = player.grazes;
+      const gPill = document.getElementById('hud-graze-pill');
+      if (gPill) {
+        gPill.classList.add('graze-pulse');
+        setTimeout(() => gPill.classList.remove('graze-pulse'), 240);
+      }
+
+      hitstopTimer = 0.032;
+      shakeIntensity = Math.max(shakeIntensity, 0.14);
+      sound.playGraze(player.combo);
+      spawnShockwave(player.x, player.z, 0x38BDF8, 2.9);
+      vfx.spawnSparks(player.x, 0.72 + Math.max(0, player.y), player.z, 0x38BDF8, 10, 4.5, 5.2, { themed: false });
+      spawnFloatPopup(player.x, player.z, `${viaDash ? 'DASH ' : ''}GRAZE x${player.combo} +${displayPts}${trimmedDash ? ' · DASH+' : ''}`, 'graze');
+      checkRollMilestone(player.combo);
+      updateLiveScoresUI();
+      updateDashSliderUI();
     }
 
     function damagePlayer(hazardObj = null, ignoreDash = false) {
@@ -6392,8 +6493,15 @@ export function bootGame(hooks = {}) {
       fill.scale.set(0.01, 0.01, 1);
       grp.add(fill);
 
+      const lockMat = new THREE.MeshBasicMaterial({ color: 0xFFFFFF, transparent: true, opacity: 0.72, side: THREE.DoubleSide });
+      const lockRing = new THREE.Mesh(SLAM_UNIT_OUTER_GEO, lockMat);
+      lockRing.rotation.x = -Math.PI / 2;
+      lockRing.scale.set(radius * 1.42, radius * 1.42, 1);
+      lockRing.position.y = 0.02;
+      grp.add(lockRing);
+
       hazardGroup.add(grp);
-      slams.push({ id: nextHazardId++, x, z, radius, age: 0, telegraphDur, activeDur: 0.2, impacted: false, grp, fill, fillMat, outerMat, backMat, grazed: false, hitPlayer: false, nearMiss: false });
+      slams.push({ id: nextHazardId++, x, z, radius, age: 0, telegraphDur, activeDur: 0.2, impacted: false, grp, fill, fillMat, outerMat, backMat, lockRing, lockMat, grazed: false, hitPlayer: false, nearMiss: false });
     }
 
     // Primary beam stream (sweeping beams: forest grass, sunset flowing fire, office paper, city dollar bills, slate Snoos)
@@ -6537,6 +6645,8 @@ export function bootGame(hooks = {}) {
     function spawnBurst(count, speed, offset) {
       bossSpew = 1;
       burstShotIndex++;
+      spawnShockwave(0, 0, THEMES[currentThemeKey]?.accentColor || 0xF97316, 2.8);
+      vfx.spawnSparks(0, 1.0, 0, 0xFDE047, 8, 3.2, 5.2, { themed: false });
       const symCount = count % 2 === 1 ? count + 1 : count;
       for (let i = 0; i < symCount; i++) {
         const a = offset + (i / symCount) * Math.PI * 2;
@@ -6697,7 +6807,7 @@ export function bootGame(hooks = {}) {
       coopSession = null;
       disposeBrawlVisuals();
       clearEquippedWeaponVisual();
-      if (labelsLayer) labelsLayer.querySelectorAll('.bot-tag').forEach((el) => el.remove());
+      if (labelsLayer) labelsLayer.querySelectorAll('.bot-tag:not(.solo-you-tag)').forEach((el) => el.remove());
       const thisRunId = runId;
       const runTheme = currentThemeKey;
       const runTier = currentGameLevel;
@@ -6813,7 +6923,7 @@ export function bootGame(hooks = {}) {
       document.getElementById('timer-val').textContent = `${RUN_DURATION.toFixed(1)}s`;
       document.getElementById('pace-pill').textContent = '1.0x';
       document.getElementById('phase-tag').textContent = 'PHASE 1 · FLOW';
-      document.getElementById('boss-hp-fill').style.width = '100%';
+      const bhf1 = document.getElementById('boss-hp-fill'); if (bhf1) bhf1.style.width = '100%';
       updateShieldUI();
       updateDashSliderUI();
       spawnBots();
@@ -6830,7 +6940,7 @@ export function bootGame(hooks = {}) {
       while (botGroup.children.length) botGroup.remove(botGroup.children[0]);
       bots.forEach((b) => b.tagEl && b.tagEl.remove());
       bots = [];
-      if (labelsLayer) labelsLayer.querySelectorAll('.bot-tag:not(.coop-human-tag)').forEach((el) => el.remove());
+      if (labelsLayer) labelsLayer.querySelectorAll('.bot-tag:not(.coop-human-tag):not(.solo-you-tag)').forEach((el) => el.remove());
 
       inspectMode = false;
       homeStage = 'setup';
@@ -6902,7 +7012,7 @@ export function bootGame(hooks = {}) {
       document.getElementById('timer-val').textContent = `${RUN_DURATION.toFixed(1)}s`;
       document.getElementById('pace-pill').textContent = '1.0x';
       document.getElementById('phase-tag').textContent = 'PHASE 1 · FLOW';
-      document.getElementById('boss-hp-fill').style.width = '100%';
+      const bhf1 = document.getElementById('boss-hp-fill'); if (bhf1) bhf1.style.width = '100%';
       document.getElementById('hud-score').textContent = '0';
       document.getElementById('hud-graze').textContent = '0';
       document.getElementById('hud-ko').textContent = '0';
@@ -6958,7 +7068,7 @@ export function bootGame(hooks = {}) {
           if (h.tagEl) h.tagEl.remove();
         });
       }
-      if (labelsLayer) labelsLayer.querySelectorAll('.bot-tag:not(.coop-human-tag)').forEach((el) => el.remove());
+      if (labelsLayer) labelsLayer.querySelectorAll('.bot-tag:not(.coop-human-tag):not(.solo-you-tag)').forEach((el) => el.remove());
       disposeObjectTree(coopGroup, SHARED_RUNNER_MATS);
       while (coopGroup.children.length) coopGroup.remove(coopGroup.children[0]);
     }
@@ -7420,7 +7530,7 @@ export function bootGame(hooks = {}) {
       document.getElementById('timer-val').textContent = `${getActiveRunDuration().toFixed(1)}s`;
       document.getElementById('pace-pill').textContent = '1.0x';
       document.getElementById('phase-tag').textContent = 'PHASE 1 · FLOW';
-      document.getElementById('boss-hp-fill').style.width = '100%';
+      const bhf1 = document.getElementById('boss-hp-fill'); if (bhf1) bhf1.style.width = '100%';
       updateShieldUI();
       updateDashSliderUI();
 
@@ -7900,12 +8010,8 @@ export function bootGame(hooks = {}) {
       h.comboTimer = 5.5;
       const pts = 35 + Math.min(6, h.combo - 1) * 10;
       h.score += pts;
-      spawnShockwave(h.x, h.z, 0xFACC15, 3.2);
-      spawnCounterBolt(h.x, h.z);
-      boss.hp = Math.max(0, boss.hp - 5.0);
-      boss.flash = 1.0;
-      document.getElementById('boss-hp-fill').style.width = `${(boss.hp / boss.maxHp) * 100}%`;
-      if (boss.hp <= 0) endCoopMatch(true, true);
+      spawnShockwave(h.x, h.z, 0x38BDF8, 2.8);
+      vfx.spawnSparks(h.x, 0.72, h.z, 0x38BDF8, 8, 3.8, 4.8, { themed: false });
     }
 
     function flushRemoteNearMiss(hazardObj) {
@@ -8672,7 +8778,8 @@ export function bootGame(hooks = {}) {
         introTimer = snap.introTimer;
         boss.hp = snap.bossHp;
         boss.flash = Math.max(boss.flash, snap.bossFlash || 0);
-        document.getElementById('boss-hp-fill').style.width = `${(boss.hp / boss.maxHp) * 100}%`;
+        const bhfS = document.getElementById('boss-hp-fill');
+        if (bhfS) bhfS.style.width = `${(boss.hp / boss.maxHp) * 100}%`;
 
         const introEl = document.getElementById('intro-banner');
         if (introTimer > 0) {
@@ -10606,9 +10713,10 @@ export function bootGame(hooks = {}) {
               b.vx = nx * kb;
               b.vz = nz * kb;
               b.stunTimer = 0.55;
-              hitstopTimer = 0.04;
-              shakeIntensity = Math.max(shakeIntensity, 0.26);
+              hitstopTimer = 0.038;
+              shakeIntensity = Math.max(shakeIntensity, 0.34);
               sound.playBump(true);
+              vfx.spawnSparks((player.x + b.x) * 0.5, 0.72, (player.z + b.z) * 0.5, 0x38BDF8, 12, 4.0, 6.8, { themed: false });
               spawnParticles((player.x + b.x) * 0.5, 0.65, (player.z + b.z) * 0.5, 0x38BDF8, 12);
               spawnFloatPopup(b.x, b.z, 'SMASH!', 'bump');
             } else if (b.dashTimer > 0) {
@@ -11207,10 +11315,16 @@ export function bootGame(hooks = {}) {
           const p = s.age / s.telegraphDur;
           s.fill.scale.set(p, p, 1);
           s.fillMat.opacity = 0.22 + p * 0.32;
+          if (s.lockRing) {
+            const lrScale = s.radius * (1.42 - p * 0.42);
+            s.lockRing.scale.set(lrScale, lrScale, 1);
+            s.lockMat.opacity = 0.25 + p * 0.65;
+          }
           if (s.age > s.telegraphDur * 0.72) {
             s.outerMat.color.setHex(Math.floor(s.age * 24) % 2 === 0 ? 0xFFFFFF : (SLAM_THEME_COLORS[currentThemeKey]?.outer || 0xE11D48));
           }
         } else if (s.age < s.telegraphDur + s.activeDur) {
+          if (s.lockRing) s.lockRing.visible = false;
           if (!s.impacted) {
             s.impacted = true;
             const sc = SLAM_THEME_COLORS[currentThemeKey] || { outer: 0xE11D48, fill: 0xF43F5E };
@@ -11265,6 +11379,7 @@ export function bootGame(hooks = {}) {
           s.outerMat.dispose();
           s.fillMat.dispose();
           if (s.backMat) s.backMat.dispose();
+          if (s.lockMat) s.lockMat.dispose();
           slams.splice(i, 1);
         }
       }
@@ -11280,8 +11395,16 @@ export function bootGame(hooks = {}) {
         }
 
         const active = bm.age >= bm.warmup;
-        bm.mat.opacity = active ? 0.96 : 0.3 + Math.sin(bm.age * 18) * 0.15;
+        bm.mat.opacity = active ? 0.96 : 0.42 + Math.sin(bm.age * 28) * 0.38;
         bm.coreMesh.visible = active; bm.outer.visible = !active;
+        if (!active) {
+          bm.mat.color.setHex(Math.floor(bm.age * 18) % 2 === 0 ? 0xFFFFFF : 0xE11D48);
+          if (Math.random() < 0.32) {
+            vfx.spawnSparks(Math.cos(bm.angle) * 1.35, 0.68, Math.sin(bm.angle) * 1.35, 0xFDA4AF, 1, 2.0, 4.0, { themed: false });
+          }
+        } else {
+          bm.mat.color.setHex(0xE11D48);
+        }
         const beamWallHit = active
           ? getTectonicWallBlock(0, 0, Math.cos(bm.angle) * bm.len, Math.sin(bm.angle) * bm.len)
           : null;
@@ -11340,7 +11463,16 @@ export function bootGame(hooks = {}) {
         const sn = snipers[i];
         sn.age += dt;
         if (sn.age < sn.telegraph) {
-          sn.mat.opacity = 0.35 + (sn.age / sn.telegraph) * 0.5;
+          const sp = sn.age / sn.telegraph;
+          sn.mat.opacity = 0.35 + sp * 0.6;
+          if (sn.age > sn.telegraph - 0.28) {
+            const flash = Math.floor(sn.age * 36) % 2 === 0;
+            sn.mat.color.setHex(flash ? 0xFFFFFF : 0xFDE047);
+            sn.mesh.scale.x = flash ? 1.55 : 0.9;
+          } else {
+            sn.mesh.scale.x = 1.35 - sp * 0.55;
+            sn.mat.color.setHex(0xFACC15);
+          }
         } else if (sn.age < sn.telegraph + sn.activeDur) {
           if (!sn.fired) {
             sn.fired = true;
@@ -11483,8 +11615,15 @@ export function bootGame(hooks = {}) {
         const armTime = zn.kind === 'tax' ? 0.65 : 0.55;
         const armed = zn.age > armTime && zn.age < zn.dur - 0.15;
         const fade = Math.max(0, 1 - zn.age / zn.dur);
-        zn.fillMat.opacity = (zn.age < armTime ? 0.25 : (zn.kind === 'tax' ? 0.50 : 0.56)) * fade;
+        const warmP = Math.min(1, zn.age / armTime);
+        zn.fillMat.opacity = (zn.age < armTime ? 0.14 + warmP * 0.22 : (zn.kind === 'tax' ? 0.50 : 0.56)) * fade;
         zn.rimMat.opacity = 0.98 * fade;
+        if (zn.age < armTime) {
+          const pulseScale = 1.0 + (1 - warmP) * 0.08 * Math.sin(zn.age * 24);
+          zn.grp.scale.set(pulseScale, 1, pulseScale);
+        } else {
+          zn.grp.scale.set(1, 1, 1);
+        }
 
         if (zn.kind === 'tax') {
           if (zn.age < armTime) {
@@ -12017,18 +12156,43 @@ export function bootGame(hooks = {}) {
           playerMesh.visible = false;
           playerRim.visible = false;
           cooldownRingMesh.visible = false;
+          playerHaloMesh.visible = false;
           trailLine.visible = false;
           shieldMeshes.forEach((m) => { m.visible = false; });
+          soloYouTagEl.style.opacity = '0';
         } else {
           playerRim.visible = false;
           cooldownRingMesh.visible = selfAlive;
+          playerHaloMesh.visible = selfAlive;
+          if (selfAlive) {
+            const hp = 0.58 + 0.18 * Math.sin(t * 5.2);
+            playerHaloMat.opacity = hp;
+            const hs = 1.0 + 0.05 * Math.sin(t * 5.2);
+            playerHaloMesh.scale.set(hs, hs, 1);
+          }
           trailLine.visible = true;
           shieldMeshes.forEach((m, i) => { m.visible = selfAlive && i < player.shields; });
           playerMesh.visible = selfAlive ? (player.invulnTimer > 0 ? (Math.floor(elapsed * 22) % 2 === 0) : true) : false;
+          if (!coopSession && selfAlive) {
+            if (labelsLayer && !soloYouTagEl.parentNode) labelsLayer.appendChild(soloYouTagEl);
+            const ptYou = projectWorldToScreen(player.x, 1.85 + Math.max(0, player.y), player.z);
+            if (ptYou) {
+              soloYouTagEl.style.transform = `translate3d(${ptYou.x.toFixed(1)}px, ${ptYou.y.toFixed(1)}px, 0) translate(-50%, -100%)`;
+              soloYouTagEl.style.opacity = '1';
+            } else {
+              soloYouTagEl.style.opacity = '0';
+            }
+          } else {
+            soloYouTagEl.style.opacity = '0';
+          }
         }
       } else if (gameState === 'FALLING') {
+        playerHaloMesh.visible = false;
+        soloYouTagEl.style.opacity = '0';
         stepFallingState(rawDt);
       } else if (gameState === 'START') {
+        playerHaloMesh.visible = false;
+        soloYouTagEl.style.opacity = '0';
         const pose = getMenuCamPose(t);
         const kCam = Math.min(1, rawDt * 3.0);
         camAnim.azim += (pose.azim - camAnim.azim) * kCam;
@@ -12079,7 +12243,7 @@ export function bootGame(hooks = {}) {
       for (let i = afterimages.length - 1; i >= 0; i--) {
         const a = afterimages[i];
         a.life -= rawDt;
-        a.mat.opacity = Math.max(0, (a.life / 0.24) * 0.45);
+        a.mat.opacity = Math.max(0, (a.life / 0.26) * 0.56);
         if (a.life <= 0) { fxGroup.remove(a.mesh); a.mat.dispose(); afterimages.splice(i, 1); }
       }
 

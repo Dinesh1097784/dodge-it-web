@@ -1,3 +1,4 @@
+import * as THREE from 'three';
 import { BRAWL_SKILLS, BRAWL_WEAPONS } from '@shared/brawlConstants';
 import {
   ARENA_MATERIALS,
@@ -1060,43 +1061,19 @@ export class ProgressionController {
 
     const tierPalettes: Record<
       CrateRewardResult['tier'],
-      { bandTop: string; bandLeft: string; bandRight: string; accent: string; glow: string }
+      { band: number; bandCss: string; accent: string; glowHex: number }
     > = {
-      common: {
-        bandTop: '#cbd5e1',
-        bandLeft: '#94a3b8',
-        bandRight: '#64748b',
-        accent: '#cbd5e1',
-        glow: 'rgba(203, 213, 225, 0.55)',
-      },
-      rare: {
-        bandTop: '#7dd3fc',
-        bandLeft: '#38bdf8',
-        bandRight: '#0284c7',
-        accent: '#38bdf8',
-        glow: 'rgba(56, 189, 248, 0.6)',
-      },
-      epic: {
-        bandTop: '#c4b5fd',
-        bandLeft: '#8b5cf6',
-        bandRight: '#6d28d9',
-        accent: '#a78bfa',
-        glow: 'rgba(139, 92, 246, 0.62)',
-      },
-      secret: {
-        bandTop: '#fef08a',
-        bandLeft: '#facc15',
-        bandRight: '#ca8a04',
-        accent: '#facc15',
-        glow: 'rgba(250, 204, 21, 0.72)',
-      },
+      common: { band: 0x94a3b8, bandCss: '#94a3b8', accent: '#cbd5e1', glowHex: 0xcbd5e1 },
+      rare: { band: 0x38bdf8, bandCss: '#38bdf8', accent: '#7dd3fc', glowHex: 0x38bdf8 },
+      epic: { band: 0x7c4dff, bandCss: '#7c4dff', accent: '#c4b5fd', glowHex: 0x8b5cf6 },
+      secret: { band: 0xfacc15, bandCss: '#facc15', accent: '#fef08a', glowHex: 0xfacc15 },
     };
-    const matPalettes: Record<ThemeKey, { top: string; left: string; right: string }> = {
-      slate: { top: '#7dd3fc', left: '#38bdf8', right: '#0369a1' },
-      forest: { top: '#d97706', left: '#b45309', right: '#78350f' },
-      sunset: { top: '#fb923c', left: '#ea580c', right: '#9a3412' },
-      office: { top: '#fde047', left: '#ca8a04', right: '#854d0e' },
-      city: { top: '#e879f9', left: '#a855f7', right: '#6b21a8' },
+    const matColors: Record<ThemeKey, number> = {
+      slate: 0x38bdf8,
+      forest: 0xb45309,
+      sunset: 0xea580c,
+      office: 0xeab308,
+      city: 0xa855f7,
     };
     const tierPal = tierPalettes[crate.tier];
     const rarityTitle = crate.tier.charAt(0).toUpperCase() + crate.tier.slice(1);
@@ -1111,238 +1088,313 @@ export class ProgressionController {
 
     const lootTiles: string[] = [];
     lootTiles.push(
-      `<div class="cc-loot-tile is-coin" style="--stagger:${lootTiles.length}"><div class="cc-loot-ico">${MH_COIN_ICON}</div><div class="cc-loot-val">+${totalCoins}</div><div class="cc-loot-lbl">COINS</div></div>`,
+      `<div class="cc-loot-tile" style="--stagger:${lootTiles.length}"><div class="cc-loot-val">+${totalCoins}</div><div class="cc-loot-lbl">Coins</div></div>`,
     );
     if (totalSp > 0) {
       lootTiles.push(
-        `<div class="cc-loot-tile is-sp" style="--stagger:${lootTiles.length}"><div class="cc-loot-ico">${MH_SP_ICON}</div><div class="cc-loot-val">+${totalSp}</div><div class="cc-loot-lbl">SP</div></div>`,
+        `<div class="cc-loot-tile" style="--stagger:${lootTiles.length}"><div class="cc-loot-val">+${totalSp}</div><div class="cc-loot-lbl">SP</div></div>`,
       );
     }
     if (primaryMat) {
       const matLabel =
         primaryMat.grade && primaryMat.grade !== 'scrap'
-          ? `${primaryMat.grade.toUpperCase()} ${primaryMat.name.toUpperCase()}`
-          : primaryMat.name.toUpperCase();
+          ? `${primaryMat.grade.charAt(0).toUpperCase() + primaryMat.grade.slice(1)} ${primaryMat.name}`
+          : primaryMat.name;
       lootTiles.push(
-        `<div class="cc-loot-tile is-mat" style="--stagger:${lootTiles.length}"><div class="cc-loot-ico">${MH_MATERIAL_ICONS[primaryMat.theme] ?? MH_MATERIAL_ICONS.forest}</div><div class="cc-loot-val">+${primaryMat.amount}</div><div class="cc-loot-lbl">${matLabel}</div></div>`,
+        `<div class="cc-loot-tile" style="--stagger:${lootTiles.length}"><div class="cc-loot-val">+${primaryMat.amount}</div><div class="cc-loot-lbl">${matLabel}</div></div>`,
       );
     }
     lootTiles.push(
-      `<div class="cc-loot-tile is-tier" style="--stagger:${lootTiles.length}"><div class="cc-loot-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 4v10l-7 4-7-4V7l7-4z" fill="${tierPal.bandLeft}" stroke="#0f172a" stroke-width="2" stroke-linejoin="round"/></svg></div><div class="cc-loot-val">${rarityTitle}</div><div class="cc-loot-lbl">TIER</div></div>`,
+      `<div class="cc-loot-tile" style="--stagger:${lootTiles.length}"><div class="cc-loot-val">${rarityTitle}</div><div class="cc-loot-lbl">Crate</div></div>`,
     );
     if (crate.streakFreezeGranted) {
       lootTiles.push(
-        `<div class="cc-loot-tile is-freeze" style="--stagger:${lootTiles.length}"><div class="cc-loot-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v20M2 12h20M4.9 4.9l14.2 14.2M19.1 4.9L4.9 19.1" stroke="#38bdf8" stroke-width="2.2" stroke-linecap="square"/></svg></div><div class="cc-loot-val">+1</div><div class="cc-loot-lbl">FREEZE</div></div>`,
+        `<div class="cc-loot-tile" style="--stagger:${lootTiles.length}"><div class="cc-loot-val">+1</div><div class="cc-loot-lbl">Freeze</div></div>`,
       );
     }
 
     overlay.innerHTML = `
       <div class="cc-backdrop" data-cc-close></div>
       <div class="cc-stage" role="dialog" aria-modal="true" aria-label="${crate.tier.toUpperCase()} CRATE">
+        <button type="button" class="cc-collect-top" data-cc-close>Collect</button>
         <div class="cc-kicker">${tierKicker}</div>
         <div class="cc-headline" data-cc-headline>Smash it open</div>
-
-        <div class="cc-canvas-wrap" data-cc-smash title="Click to smash open">
-          <canvas class="cc-canvas" width="400" height="270"></canvas>
+        <div class="cc-pips" data-cc-pips aria-label="Hits remaining">
+          <span class="cc-pip"></span>
+          <span class="cc-pip"></span>
+          <span class="cc-pip"></span>
         </div>
 
-        <div class="cc-hit-hint" data-cc-hint>TAP CRATE TO SMASH (0/3)</div>
+        <div class="cc-canvas-wrap" data-cc-smash title="Click crate to smash open">
+          <svg class="cc-oct-bg" viewBox="0 0 320 220" aria-hidden="true">
+            <polygon points="104,18 216,18 292,74 292,146 216,202 104,202 28,146 28,74" fill="none" stroke="rgba(160, 210, 175, 0.14)" stroke-width="2" stroke-dasharray="10 8"/>
+          </svg>
+          <canvas class="cc-canvas" width="440" height="310"></canvas>
+        </div>
 
         <div class="cc-loot-panel">
           <div class="cc-loot-grid">${lootTiles.join('')}</div>
-          <button type="button" class="cc-action-btn cc-done-btn" data-cc-close>COLLECT LOOT</button>
         </div>
       </div>
     `;
     document.body.appendChild(overlay);
 
     const headlineEl = overlay.querySelector<HTMLElement>('[data-cc-headline]');
-    const hintEl = overlay.querySelector<HTMLElement>('[data-cc-hint]');
+    const pipEls = Array.from(overlay.querySelectorAll<HTMLElement>('.cc-pip'));
     const canvas = overlay.querySelector<HTMLCanvasElement>('.cc-canvas');
     const smashWrap = overlay.querySelector<HTMLElement>('[data-cc-smash]');
     if (!canvas) return;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
 
-    const LOG_W = 400;
-    const LOG_H = 270;
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
-    canvas.width = Math.round(LOG_W * dpr);
-    canvas.height = Math.round(LOG_H * dpr);
-    ctx.scale(dpr, dpr);
+    const LOG_W = 440;
+    const LOG_H = 310;
+    const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true });
+    renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+    renderer.setSize(LOG_W, LOG_H, false);
+    renderer.toneMapping = THREE.NoToneMapping;
+    renderer.toneMappingExposure = 1.0;
 
-    const TX = 24;
-    const TY = 12;
-    const TZ = 22;
-    const OX = LOG_W / 2;
-    const OY = 186;
+    const scene = new THREE.Scene();
+    const aspect = LOG_W / LOG_H;
+    const frustum = 5.4;
+    const cam = new THREE.OrthographicCamera(
+      (-frustum * aspect) / 2,
+      (frustum * aspect) / 2,
+      frustum / 2,
+      -frustum / 2,
+      0.1,
+      60,
+    );
+    cam.position.set(11.5, 9.8, 11.5);
+    cam.lookAt(0, 0.85, 0);
 
-    const iso = (gx: number, gy: number, gz: number) => ({
-      x: OX + (gx - gy) * TX,
-      y: OY + (gx + gy) * TY - gz * TZ,
+    scene.add(new THREE.HemisphereLight(0xfef9ee, 0x1a2625, 0.88));
+    const keyLight = new THREE.DirectionalLight(0xfff7e6, 0.92);
+    keyLight.position.set(9, 17, 7);
+    scene.add(keyLight);
+    const rimLight = new THREE.DirectionalLight(0x93c5fd, 0.34);
+    rimLight.position.set(-10, 7, -9);
+    scene.add(rimLight);
+
+    const coreLight = new THREE.PointLight(0xfde047, 0, 5.5);
+    coreLight.position.set(0.35, 0.88, 0.15);
+    scene.add(coreLight);
+
+    const islandGroup = new THREE.Group();
+    scene.add(islandGroup);
+
+    // 6x6 checkerboard isometric grass island with soil underside
+    const tileGeo = new THREE.BoxGeometry(0.68, 0.24, 0.68);
+    const soilGeo = new THREE.BoxGeometry(0.68, 0.34, 0.68);
+    const grassMatA = new THREE.MeshLambertMaterial({ color: 0x6abf4b });
+    const grassMatB = new THREE.MeshLambertMaterial({ color: 0x52a63a });
+    const soilMat = new THREE.MeshLambertMaterial({ color: 0x3a2a1e });
+    for (let ix = 0; ix < 6; ix++) {
+      for (let iz = 0; iz < 6; iz++) {
+        const tx = (ix - 2.5) * 0.69;
+        const tz = (iz - 2.5) * 0.69;
+        const gTile = new THREE.Mesh(tileGeo, (ix + iz) % 2 === 0 ? grassMatA : grassMatB);
+        gTile.position.set(tx, -0.12, tz);
+        islandGroup.add(gTile);
+        const sTile = new THREE.Mesh(soilGeo, soilMat);
+        sTile.position.set(tx, -0.41, tz);
+        islandGroup.add(sTile);
+      }
+    }
+
+    const shadowMat = new THREE.MeshBasicMaterial({
+      color: 0x0b1612,
+      transparent: true,
+      opacity: 0.3,
+      depthWrite: false,
     });
+    const shadowDisc = new THREE.Mesh(new THREE.CircleGeometry(1.32, 24), shadowMat);
+    shadowDisc.rotation.x = -Math.PI / 2;
+    shadowDisc.position.y = 0.015;
+    islandGroup.add(shadowDisc);
 
-    const drawIsoBox = (
-      x: number,
-      y: number,
-      z: number,
-      dx: number,
-      dy: number,
-      dz: number,
-      top: string,
-      left: string,
-      right: string,
-      stroke = '#1e1b18',
-      strokeW = 0.9,
-      ox = 0,
-      oy = 0,
-    ) => {
-      const p001 = iso(x, y, z + dz);
-      const p101 = iso(x + dx, y, z + dz);
-      const p111 = iso(x + dx, y + dy, z + dz);
-      const p011 = iso(x, y + dy, z + dz);
-      const p100 = iso(x + dx, y, z);
-      const p110 = iso(x + dx, y + dy, z);
-      const p010 = iso(x, y + dy, z);
+    // Wide rectangular overhanging-lid wooden chest built from fine voxel bricks
+    const crateGroup = new THREE.Group();
+    islandGroup.add(crateGroup);
 
-      // Left face (y + dy)
-      ctx.beginPath();
-      ctx.moveTo(p011.x + ox, p011.y + oy);
-      ctx.lineTo(p111.x + ox, p111.y + oy);
-      ctx.lineTo(p110.x + ox, p110.y + oy);
-      ctx.lineTo(p010.x + ox, p010.y + oy);
-      ctx.closePath();
-      ctx.fillStyle = left;
-      ctx.fill();
-      if (strokeW > 0) {
-        ctx.strokeStyle = stroke;
-        ctx.lineWidth = strokeW;
-        ctx.stroke();
-      }
+    const V = 0.255;
+    const brickGeo = new THREE.BoxGeometry(V * 0.99, V * 0.99, V * 0.99);
+    const woodLidA = new THREE.MeshLambertMaterial({ color: 0xd9954d });
+    const woodLidB = new THREE.MeshLambertMaterial({ color: 0xc8823c });
+    const woodSideA = new THREE.MeshLambertMaterial({ color: 0x8f5b2e });
+    const woodSideB = new THREE.MeshLambertMaterial({ color: 0x7b4c25 });
+    const ironMat = new THREE.MeshLambertMaterial({ color: 0x2f231d });
+    const bandMat = new THREE.MeshLambertMaterial({ color: tierPal.band });
+    const goldMat = new THREE.MeshLambertMaterial({ color: 0xfacc15, emissive: 0xca8a04, emissiveIntensity: 0.35 });
 
-      // Right face (x + dx)
-      ctx.beginPath();
-      ctx.moveTo(p101.x + ox, p101.y + oy);
-      ctx.lineTo(p111.x + ox, p111.y + oy);
-      ctx.lineTo(p110.x + ox, p110.y + oy);
-      ctx.lineTo(p100.x + ox, p100.y + oy);
-      ctx.closePath();
-      ctx.fillStyle = right;
-      ctx.fill();
-      if (strokeW > 0) {
-        ctx.strokeStyle = stroke;
-        ctx.lineWidth = strokeW;
-        ctx.stroke();
-      }
+    // Glowing core box inside the broken chest
+    const glowCoreMat = new THREE.MeshBasicMaterial({ color: 0xfef08a, transparent: true, opacity: 0 });
+    const glowCore = new THREE.Mesh(new THREE.BoxGeometry(1.38, 0.92, 1.12), glowCoreMat);
+    glowCore.position.set(0, 0.62, 0);
+    crateGroup.add(glowCore);
 
-      // Top face (z + dz)
-      ctx.beginPath();
-      ctx.moveTo(p001.x + ox, p001.y + oy);
-      ctx.lineTo(p101.x + ox, p101.y + oy);
-      ctx.lineTo(p111.x + ox, p111.y + oy);
-      ctx.lineTo(p011.x + ox, p011.y + oy);
-      ctx.closePath();
-      ctx.fillStyle = top;
-      ctx.fill();
-      if (strokeW > 0) {
-        ctx.strokeStyle = stroke;
-        ctx.lineWidth = strokeW;
-        ctx.stroke();
-      }
-    };
-
-    interface CrateBlock {
-      bx: number;
-      by: number;
-      bz: number;
-      top: string;
-      left: string;
-      right: string;
+    interface VoxelBrick {
+      mesh: THREE.Mesh;
       breakHit: 1 | 2 | 3;
       broken: boolean;
-      depth: number;
+      colorHex: number;
     }
+    const crateBricks: VoxelBrick[] = [];
 
-    interface DebrisChunk {
-      x: number;
-      y: number;
-      z: number;
-      vx: number;
-      vy: number;
-      vz: number;
-      size: number;
-      top: string;
-      left: string;
-      right: string;
-      age: number;
-      life: number;
-    }
+    const nx = 8; // width along X (facing bottom-right)
+    const ny = 6; // height
+    const nz = 7; // depth along Z (facing bottom-left)
+    for (let ix = 0; ix < nx; ix++) {
+      for (let iy = 0; iy < ny; iy++) {
+        for (let iz = 0; iz < nz; iz++) {
+          const isLid = iy >= 4;
+          const isOuterShell =
+            ix === 0 || ix === nx - 1 || iy === 0 || iy === ny - 1 || iz === 0 || iz === nz - 1;
+          if (!isOuterShell) continue;
+          const isCornerX = ix === 0 || ix === nx - 1;
+          const isCornerZ = iz === 0 || iz === nz - 1;
+          const isCornerPillar = isCornerX && isCornerZ;
+          const isBaseRail = iy === 0;
+          const isMidBand = iy === 2 || iy === 3;
+          const isClasp = ix === nx - 1 && (iz === 3) && (iy === 2 || iy === 3);
 
-    // Build 3x3x3 voxel crate
-    const BLOCK = 0.72;
-    const BASE_OFF = -(3 * BLOCK) / 2;
-    const crateBlocks: CrateBlock[] = [];
-    for (let ix = 0; ix < 3; ix++) {
-      for (let iy = 0; iy < 3; iy++) {
-        for (let iz = 0; iz < 3; iz++) {
-          const isCorner = (ix === 0 || ix === 2) && (iy === 0 || iy === 2);
-          const isTop = iz === 2;
-          const isMidBand = iz === 1;
-          const isClasp =
-            isMidBand && ((ix === 1 && iy === 2) || (ix === 2 && iy === 1));
-          let top = (ix + iy) % 2 === 0 ? '#d97706' : '#c2690a';
-          let left = '#b45309';
-          let right = '#78350f';
-          if (isCorner && iz === 0) {
-            top = '#78350f';
-            left = '#5c2408';
-            right = '#451a03';
-          } else if (isClasp) {
-            top = '#fef08a';
-            left = '#facc15';
-            right = '#ca8a04';
+          let mat: THREE.MeshLambertMaterial = (ix + iz) % 2 === 0 ? woodSideA : woodSideB;
+          let colorHex = 0x8f5b2e;
+          if (isClasp) {
+            mat = goldMat;
+            colorHex = 0xfacc15;
+          } else if (isCornerPillar || isBaseRail) {
+            mat = ironMat;
+            colorHex = 0x2f231d;
+          } else if (isLid) {
+            mat = (iy === 5 && iz % 2 === 0) ? woodLidA : woodLidB;
+            colorHex = 0xd9954d;
           } else if (isMidBand) {
-            top = tierPal.bandTop;
-            left = tierPal.bandLeft;
-            right = tierPal.bandRight;
-          } else if (isTop) {
-            top = (ix + iy) % 2 === 0 ? '#f59e0b' : '#d97706';
-            left = '#b45309';
-            right = '#92400e';
+            mat = bandMat;
+            colorHex = tierPal.band;
           }
+
+          const mesh = new THREE.Mesh(brickGeo, mat);
+          const scaleXZ = isLid ? 1.07 : 1.0;
+          mesh.position.set(
+            (ix - (nx - 1) / 2) * V * scaleXZ + (isClasp ? 0.08 : 0),
+            iy * V + V * 0.52,
+            (iz - (nz - 1) / 2) * V * scaleXZ,
+          );
+          crateGroup.add(mesh);
+
+          // Jagged deterministic crack clusters matching the reference recording
           let breakHit: 1 | 2 | 3 = 3;
           if (
-            (isTop && (ix === 2 && iy === 0)) ||
-            (isTop && (ix === 0 && iy === 2)) ||
-            (isTop && (ix === 2 && iy === 2)) ||
-            (isTop && (ix === 1 && iy === 1))
+            iy === 5 &&
+            ix >= 3 && ix <= 6 &&
+            iz >= 1 && iz <= 4 &&
+            !((ix === 3 && iz === 1) || (ix === 6 && iz === 4))
           ) {
             breakHit = 1;
-          } else if (isTop || isClasp || (isMidBand && ix + iy >= 3)) {
+          } else if (
+            (isLid && ix >= 2 && iz >= 1) ||
+            isClasp ||
+            (isMidBand && ix >= 5 && iz >= 2 && iz <= 5) ||
+            (iy === 3 && iz >= 5 && ix >= 3)
+          ) {
             breakHit = 2;
           }
-          crateBlocks.push({
-            bx: BASE_OFF + ix * BLOCK,
-            by: BASE_OFF + iy * BLOCK,
-            bz: iz * BLOCK,
-            top,
-            left,
-            right,
-            breakHit,
-            broken: false,
-            depth: ix + iy + iz * 0.4,
-          });
+
+          crateBricks.push({ mesh, breakHit, broken: false, colorHex });
         }
       }
     }
-    crateBlocks.sort((a, b) => a.depth - b.depth);
 
-    const debris: DebrisChunk[] = [];
+    // 3D Voxel Runner (hidden until Hit 3 burst clears)
+    const runnerGroup = new THREE.Group();
+    runnerGroup.visible = false;
+    islandGroup.add(runnerGroup);
+
+    const addPart = (w: number, h: number, d: number, col: number, px: number, py: number, pz: number, parent: THREE.Group = runnerGroup) => {
+      const m = new THREE.Mesh(
+        new THREE.BoxGeometry(w, h, d),
+        new THREE.MeshLambertMaterial({ color: col }),
+      );
+      m.position.set(px, py, pz);
+      parent.add(m);
+      return m;
+    };
+    // Facing +X (toward camera bottom-right)
+    addPart(0.32, 0.22, 0.26, 0x1e293b, 0.04, 0.11, -0.18);
+    addPart(0.32, 0.22, 0.26, 0x1e293b, 0.04, 0.11, 0.18);
+    addPart(0.28, 0.56, 0.24, 0x334155, 0, 0.50, -0.18);
+    addPart(0.28, 0.56, 0.24, 0x334155, 0, 0.50, 0.18);
+    addPart(0.42, 0.86, 0.72, 0xf8fafc, 0, 1.21, 0);
+    // Sky-blue tie on +X front chest
+    addPart(0.06, 0.62, 0.14, 0x38bdf8, 0.22, 1.24, 0);
+    // Arms (white sleeve + peach hand)
+    addPart(0.28, 0.62, 0.22, 0xf1f5f9, 0, 1.32, -0.47);
+    addPart(0.28, 0.22, 0.22, 0xfdba74, 0, 0.90, -0.47);
+    addPart(0.28, 0.62, 0.22, 0xf1f5f9, 0, 1.32, 0.47);
+    addPart(0.28, 0.22, 0.22, 0xfdba74, 0, 0.90, 0.47);
+    // Head + eyes + mouth + hair
+    addPart(0.72, 0.80, 0.86, 0xfed7aa, 0, 2.04, 0);
+    addPart(0.05, 0.11, 0.11, 0x0f172a, 0.37, 2.08, -0.20);
+    addPart(0.05, 0.11, 0.11, 0x0f172a, 0.37, 2.08, 0.20);
+    addPart(0.05, 0.06, 0.22, 0x78350f, 0.37, 1.84, 0);
+    addPart(0.78, 0.24, 0.92, 0x451a03, -0.02, 2.50, 0);
+
+    // Floating REAL server-rolled top reward cube (NO cosmetic, NO hardcoded Jade Crown)
+    const rewardGroup = new THREE.Group();
+    rewardGroup.visible = false;
+    islandGroup.add(rewardGroup);
+    const rwHex = primaryMat ? (matColors[primaryMat.theme] ?? 0xd97706) : tierPal.band;
+    const rwCube = new THREE.Mesh(
+      new THREE.BoxGeometry(0.68, 0.64, 0.68),
+      new THREE.MeshLambertMaterial({ color: rwHex, emissive: rwHex, emissiveIntensity: 0.22 }),
+    );
+    const rwTrim = new THREE.Mesh(
+      new THREE.BoxGeometry(0.74, 0.16, 0.74),
+      new THREE.MeshLambertMaterial({ color: 0xfef08a, emissive: 0xfacc15, emissiveIntensity: 0.35 }),
+    );
+    rewardGroup.add(rwCube, rwTrim);
+
+    // 3D tumbling voxel debris list
+    interface Debris3D {
+      mesh: THREE.Mesh;
+      vx: number;
+      vy: number;
+      vz: number;
+      rx: number;
+      ry: number;
+      rz: number;
+      age: number;
+      life: number;
+    }
+    const debrisList: Debris3D[] = [];
+    const debrisGeo = new THREE.BoxGeometry(V * 0.88, V * 0.88, V * 0.88);
+    const spawnDebris = (pos: THREE.Vector3, colorHex: number, power: number, small = false) => {
+      const m = new THREE.Mesh(
+        debrisGeo,
+        new THREE.MeshLambertMaterial({ color: colorHex, transparent: true, opacity: 1 }),
+      );
+      m.position.copy(pos);
+      if (small) m.scale.setScalar(0.7);
+      const len = Math.hypot(pos.x, pos.z) || 0.25;
+      const spd = (1.6 + Math.random() * 2.5) * power;
+      islandGroup.add(m);
+      debrisList.push({
+        mesh: m,
+        vx: (pos.x / len) * spd + (Math.random() - 0.5) * 1.4,
+        vy: (2.8 + Math.random() * 3.0) * power,
+        vz: (pos.z / len) * spd + (Math.random() - 0.5) * 1.4,
+        rx: (Math.random() - 0.5) * 11,
+        ry: (Math.random() - 0.5) * 11,
+        rz: (Math.random() - 0.5) * 11,
+        age: 0,
+        life: 0.75 + Math.random() * 0.45,
+      });
+    };
+
     let hits = 0;
     let revealed = false;
     let shakeTimer = 0;
     let shakeAmp = 0;
-    let flashAlpha = 0;
     let revealTime = 0;
     let elapsed = 0;
     let rafId = 0;
@@ -1350,289 +1402,133 @@ export class ProgressionController {
     let tReveal: ReturnType<typeof setTimeout> | null = null;
     let closed = false;
 
-    const spawnBlockDebris = (b: CrateBlock, power: number) => {
-      const cx = b.bx + BLOCK * 0.5;
-      const cy = b.by + BLOCK * 0.5;
-      const len = Math.hypot(cx, cy) || 0.25;
-      debris.push({
-        x: cx,
-        y: cy,
-        z: b.bz + BLOCK * 0.5,
-        vx: (cx / len) * (1.8 + Math.random() * 2.2) * power + (Math.random() - 0.5) * 1.4,
-        vy: (cy / len) * (1.8 + Math.random() * 2.2) * power + (Math.random() - 0.5) * 1.4,
-        vz: (2.6 + Math.random() * 2.8) * power,
-        size: BLOCK * (0.48 + Math.random() * 0.25),
-        top: b.top,
-        left: b.left,
-        right: b.right,
-        age: 0,
-        life: 0.72 + Math.random() * 0.35,
-      });
-    };
-
-    const spawnExplosionSparks = () => {
-      const sparkCols = [
-        { top: '#fef08a', left: '#facc15', right: '#ca8a04' },
-        { top: '#86efac', left: '#4ade80', right: '#15803d' },
-        { top: tierPal.bandTop, left: tierPal.bandLeft, right: tierPal.bandRight },
-        { top: '#f59e0b', left: '#b45309', right: '#78350f' },
-        { top: '#ffffff', left: '#f4edd6', right: '#cbd5e1' },
-      ];
-      for (let i = 0; i < 28; i++) {
-        const ang = (i / 28) * Math.PI * 2 + (Math.random() - 0.5) * 0.35;
-        const spd = 2.6 + Math.random() * 3.8;
-        const col = sparkCols[i % sparkCols.length];
-        debris.push({
-          x: (Math.random() - 0.5) * 0.7,
-          y: (Math.random() - 0.5) * 0.7,
-          z: 0.5 + Math.random() * 1.1,
-          vx: Math.cos(ang) * spd,
-          vy: Math.sin(ang) * spd,
-          vz: 3.0 + Math.random() * 4.2,
-          size: 0.24 + Math.random() * 0.22,
-          top: col.top,
-          left: col.left,
-          right: col.right,
-          age: 0,
-          life: 0.75 + Math.random() * 0.45,
-        });
-      }
-    };
-
-    const drawRunnerWithReward = (bobY: number, scale: number) => {
-      const s = scale;
-      const g = (v: number) => v * s;
-      // Feet / shoes
-      drawIsoBox(-g(0.32), -g(0.18), 0, g(0.28), g(0.36), g(0.24), '#334155', '#1e293b', '#0f172a', '#020617', 0.8);
-      drawIsoBox(g(0.04), -g(0.18), 0, g(0.28), g(0.36), g(0.24), '#334155', '#1e293b', '#0f172a', '#020617', 0.8);
-      // Dark pants / legs
-      drawIsoBox(-g(0.30), -g(0.16), g(0.24), g(0.26), g(0.32), g(0.60), '#334155', '#1e293b', '#0f172a', '#020617', 0.8);
-      drawIsoBox(g(0.04), -g(0.16), g(0.24), g(0.26), g(0.32), g(0.60), '#334155', '#1e293b', '#0f172a', '#020617', 0.8);
-      // White shirt torso
-      drawIsoBox(-g(0.38), -g(0.20), g(0.84), g(0.76), g(0.40), g(0.95), '#ffffff', '#e2e8f0', '#cbd5e1', '#1e293b', 0.85);
-      // Sky-blue tie on front (+y face)
-      drawIsoBox(-g(0.07), g(0.18), g(1.06), g(0.14), g(0.06), g(0.68), '#7dd3fc', '#38bdf8', '#0284c7', '#0f172a', 0.5);
-      // Arms (shirt sleeve + peach hand)
-      drawIsoBox(-g(0.60), -g(0.14), g(1.06), g(0.22), g(0.28), g(0.70), '#ffffff', '#e2e8f0', '#cbd5e1', '#1e293b', 0.8);
-      drawIsoBox(-g(0.60), -g(0.14), g(0.84), g(0.22), g(0.28), g(0.22), '#fed7aa', '#fdba74', '#ea9d55', '#451a03', 0.7);
-      drawIsoBox(g(0.38), -g(0.14), g(1.06), g(0.22), g(0.28), g(0.70), '#ffffff', '#e2e8f0', '#cbd5e1', '#1e293b', 0.8);
-      drawIsoBox(g(0.38), -g(0.14), g(0.84), g(0.22), g(0.28), g(0.22), '#fed7aa', '#fdba74', '#ea9d55', '#451a03', 0.7);
-      // Head
-      drawIsoBox(-g(0.46), -g(0.34), g(1.79), g(0.92), g(0.68), g(0.92), '#ffedd5', '#fed7aa', '#fdba74', '#451a03', 0.9);
-      // Pixel eyes & mouth on front (+y) face
-      const eyeL = iso(-g(0.22), g(0.34), g(2.36));
-      const eyeR = iso(g(0.14), g(0.34), g(2.36));
-      const mouth = iso(-g(0.10), g(0.34), g(2.04));
-      ctx.fillStyle = '#0f172a';
-      ctx.fillRect(eyeL.x - 2, eyeL.y - 2, 4, 4);
-      ctx.fillRect(eyeR.x - 2, eyeR.y - 2, 4, 4);
-      ctx.fillStyle = '#78350f';
-      ctx.fillRect(mouth.x - 2, mouth.y - 1, 8, 3);
-      // Hair cap
-      drawIsoBox(-g(0.50), -g(0.38), g(2.58), g(1.00), g(0.76), g(0.30), '#451a03', '#2d1103', '#1c0b02', '#0f0602', 0.8);
-
-      // Floating REAL top reward above the runner's head (no hardcoded Jade Crown!)
-      const rwZ = g(3.38) + bobY * 0.04;
-      const rwGlow = iso(0, 0, rwZ + 0.25);
-      const rg = ctx.createRadialGradient(rwGlow.x, rwGlow.y, 4, rwGlow.x, rwGlow.y, 40);
-      rg.addColorStop(0, tierPal.glow);
-      rg.addColorStop(1, 'rgba(0,0,0,0)');
-      ctx.fillStyle = rg;
-      ctx.beginPath();
-      ctx.arc(rwGlow.x, rwGlow.y, 40, 0, Math.PI * 2);
-      ctx.fill();
-
-      if (primaryMat) {
-        const mp = matPalettes[primaryMat.theme] || matPalettes.forest;
-        drawIsoBox(-g(0.34), -g(0.34), rwZ, g(0.68), g(0.68), g(0.64), mp.top, mp.left, mp.right, '#0f172a', 0.9);
-      } else {
-        // Floating tier-colored voxel reward cube with bright gold core
-        drawIsoBox(-g(0.34), -g(0.34), rwZ, g(0.68), g(0.68), g(0.64), tierPal.bandTop, tierPal.bandLeft, tierPal.bandRight, '#0f172a', 0.9);
-        drawIsoBox(-g(0.16), g(0.30), rwZ + g(0.18), g(0.32), g(0.12), g(0.28), '#ffffff', '#fef08a', '#facc15', '#0f172a', 0.6);
-      }
-    };
-
-    const drawFrame = (now: number) => {
+    const animate = (now: number) => {
       if (closed) return;
       const dt = Math.min(0.05, Math.max(0.001, (now - lastTs) / 1000));
       lastTs = now;
       elapsed += dt;
       if (shakeTimer > 0) shakeTimer = Math.max(0, shakeTimer - dt);
-      if (flashAlpha > 0) flashAlpha = Math.max(0, flashAlpha - dt * 2.8);
-      if (revealed) revealTime += dt;
 
-      ctx.clearRect(0, 0, LOG_W, LOG_H);
-
-      const shakeX = shakeTimer > 0 ? Math.sin(elapsed * 64) * shakeAmp * (shakeTimer / 0.24) : 0;
-      const shakeY = shakeTimer > 0 ? Math.cos(elapsed * 52) * (shakeAmp * 0.5) * (shakeTimer / 0.24) : 0;
-      const islandBob = Math.sin(elapsed * 2.4) * 2.6;
-
-      ctx.save();
-      ctx.translate(shakeX, shakeY + islandBob);
-
-      // Ambient radial glow behind the island
-      const bgCenter = iso(0, 0, 1.0);
-      const bgGrad = ctx.createRadialGradient(bgCenter.x, bgCenter.y, 12, bgCenter.x, bgCenter.y, 155);
-      bgGrad.addColorStop(0, hits >= 2 ? 'rgba(250, 204, 21, 0.28)' : tierPal.glow.replace(/0\.\d+\)/, '0.18)'));
-      bgGrad.addColorStop(1, 'rgba(15, 23, 42, 0)');
-      ctx.fillStyle = bgGrad;
-      ctx.beginPath();
-      ctx.arc(bgCenter.x, bgCenter.y, 155, 0, Math.PI * 2);
-      ctx.fill();
-
-      // 5x5 Isometric checkerboard voxel grass island
-      for (let gx = 0; gx < 5; gx++) {
-        for (let gy = 0; gy < 5; gy++) {
-          const checker = (gx + gy) % 2 === 0;
-          const x = gx - 2.5;
-          const y = gy - 2.5;
-          // Soil base block
-          drawIsoBox(x, y, -0.56, 1, 1, 0.36, '#713f12', '#5c2d0c', '#3b1d08', '#1f1005', 0.6);
-          // Grass cap
-          drawIsoBox(
-            x,
-            y,
-            -0.20,
-            1,
-            1,
-            0.20,
-            checker ? '#4ade80' : '#22c55e',
-            checker ? '#16a34a' : '#15803d',
-            checker ? '#15803d' : '#166534',
-            '#14532d',
-            0.65,
-          );
-        }
+      islandGroup.position.y = Math.sin(elapsed * 2.3) * 0.08;
+      if (shakeTimer > 0) {
+        const sK = shakeTimer / 0.24;
+        islandGroup.position.x = Math.sin(elapsed * 72) * shakeAmp * sK;
+        islandGroup.position.z = Math.cos(elapsed * 64) * shakeAmp * 0.7 * sK;
+        const sq = 1 + 0.14 * sK;
+        crateGroup.scale.set(sq, 1 / sq, sq);
+      } else {
+        islandGroup.position.x = 0;
+        islandGroup.position.z = 0;
+        crateGroup.scale.set(1, 1, 1);
       }
 
-      // Soft contact shadow under crate / runner
-      const shPt = iso(0, 0, 0.01);
-      ctx.fillStyle = 'rgba(15, 23, 42, 0.32)';
-      ctx.beginPath();
-      ctx.ellipse(shPt.x, shPt.y + 1, hits >= 3 ? 28 : 42, hits >= 3 ? 13 : 20, 0, 0, Math.PI * 2);
-      ctx.fill();
-
-      const crateBob = hits < 3 ? Math.sin(elapsed * 3.1) * 2.4 : 0;
       if (hits < 3) {
-        const backBlocks = crateBlocks.filter((b) => !b.broken && b.bx + b.by < 0.01);
-        const frontBlocks = crateBlocks.filter((b) => !b.broken && b.bx + b.by >= 0.01);
-        backBlocks.forEach((b) =>
-          drawIsoBox(b.bx, b.by, b.bz, BLOCK, BLOCK, BLOCK, b.top, b.left, b.right, '#1c0e06', 0.9, 0, crateBob),
-        );
-
-        // Glowing golden interior revealed on Hit 1 (thin peek) and Hit 2 (bright core)
+        crateGroup.position.y = Math.sin(elapsed * 3.0) * 0.04;
         if (hits >= 1) {
-          const corePt = iso(0, 0, 1.05);
-          const pulse = 0.78 + 0.22 * Math.sin(elapsed * 12);
-          const rad = hits === 1 ? 30 * pulse : 54 * pulse;
-          const cg = ctx.createRadialGradient(corePt.x, corePt.y + crateBob, 4, corePt.x, corePt.y + crateBob, rad);
-          cg.addColorStop(0, '#ffffff');
-          cg.addColorStop(0.45, '#fde047');
-          cg.addColorStop(1, 'rgba(250, 204, 21, 0)');
-          ctx.fillStyle = cg;
-          ctx.beginPath();
-          ctx.arc(corePt.x, corePt.y + crateBob, rad, 0, Math.PI * 2);
-          ctx.fill();
+          const pulse = 0.78 + 0.22 * Math.sin(elapsed * 13);
+          glowCoreMat.opacity = hits === 1 ? 0.58 * pulse : 0.96 * pulse;
+          coreLight.intensity = hits === 1 ? 1.5 * pulse : 3.1 * pulse;
         }
-
-        frontBlocks.forEach((b) =>
-          drawIsoBox(b.bx, b.by, b.bz, BLOCK, BLOCK, BLOCK, b.top, b.left, b.right, '#1c0e06', 0.9, 0, crateBob),
-        );
-      } else if (revealed) {
-        const popU = Math.min(1, revealTime / 0.34);
-        const easeOutBack = 1 + 2.1 * Math.pow(popU - 1, 3) + 1.1 * Math.pow(popU - 1, 2);
-        const rScale = Math.max(0.15, easeOutBack);
-        const rBob = Math.sin(elapsed * 3.8) * 3.5;
-        drawRunnerWithReward(rBob, rScale);
+      } else {
+        coreLight.intensity = Math.max(0, coreLight.intensity - dt * 5.0);
+        if (revealed) {
+          revealTime += dt;
+          const u = Math.min(1, revealTime / 0.36);
+          const pop = 1 + 2.0 * Math.pow(u - 1, 3) + 1.0 * Math.pow(u - 1, 2);
+          runnerGroup.visible = true;
+          runnerGroup.scale.setScalar(Math.max(0.05, pop));
+          const dropU = Math.min(1, Math.max(0, (revealTime - 0.1) / 0.42));
+          const bounce = 1 - Math.pow(1 - dropU, 3);
+          rewardGroup.visible = revealTime >= 0.08;
+          rewardGroup.position.set(0, 5.2 - bounce * 1.9 + Math.sin(elapsed * 3.6) * 0.09, 0);
+          rewardGroup.rotation.y += dt * 1.8;
+        }
       }
 
-      // Update & draw flying voxel debris chunks with gravity
-      for (let i = debris.length - 1; i >= 0; i--) {
-        const d = debris[i];
+      for (let i = debrisList.length - 1; i >= 0; i--) {
+        const d = debrisList[i];
         d.age += dt;
         if (d.age >= d.life) {
-          debris.splice(i, 1);
+          islandGroup.remove(d.mesh);
+          (d.mesh.material as THREE.Material).dispose();
+          debrisList.splice(i, 1);
           continue;
         }
-        d.vz -= 12.5 * dt;
-        d.x += d.vx * dt;
-        d.y += d.vy * dt;
-        d.z += d.vz * dt;
-        if (d.z < 0 && d.vz < 0) {
-          d.z = 0;
-          d.vz *= -0.35;
-          d.vx *= 0.72;
-          d.vy *= 0.72;
+        d.vy -= 14.0 * dt;
+        d.mesh.position.x += d.vx * dt;
+        d.mesh.position.y += d.vy * dt;
+        d.mesh.position.z += d.vz * dt;
+        d.mesh.rotation.x += d.rx * dt;
+        d.mesh.rotation.y += d.ry * dt;
+        d.mesh.rotation.z += d.rz * dt;
+        if (d.mesh.position.y < 0.12 && d.vy < 0 && Math.abs(d.mesh.position.x) < 2.1 && Math.abs(d.mesh.position.z) < 2.1) {
+          d.mesh.position.y = 0.12;
+          d.vy *= -0.34;
+          d.vx *= 0.7;
+          d.vz *= 0.7;
         }
-        ctx.globalAlpha = Math.max(0, 1 - Math.pow(d.age / d.life, 2));
-        drawIsoBox(d.x - d.size * 0.5, d.y - d.size * 0.5, d.z, d.size, d.size, d.size, d.top, d.left, d.right, '#0f172a', 0.65);
-        ctx.globalAlpha = 1;
+        const mat = d.mesh.material as THREE.MeshLambertMaterial;
+        mat.opacity = Math.max(0, 1 - Math.pow(d.age / d.life, 2.2));
       }
 
-      ctx.restore();
-
-      if (flashAlpha > 0.01) {
-        const fc = iso(0, 0, 1.1);
-        const fg = ctx.createRadialGradient(fc.x, fc.y, 10, fc.x, fc.y, 190);
-        fg.addColorStop(0, `rgba(255, 255, 255, ${flashAlpha})`);
-        fg.addColorStop(0.5, `rgba(254, 240, 138, ${flashAlpha * 0.75})`);
-        fg.addColorStop(1, 'rgba(254, 240, 138, 0)');
-        ctx.fillStyle = fg;
-        ctx.fillRect(0, 0, LOG_W, LOG_H);
-      }
-
-      rafId = requestAnimationFrame(drawFrame);
+      renderer.render(scene, cam);
+      rafId = requestAnimationFrame(animate);
     };
 
     const triggerHit = () => {
       if (closed || hits >= 3) return;
       hits += 1;
+      if (pipEls[hits - 1]) pipEls[hits - 1].classList.add('lit');
       if (hits === 1) {
         overlay.classList.add('hit-1');
         if (headlineEl) headlineEl.textContent = 'Again!';
-        if (hintEl) hintEl.textContent = 'TAP CRATE TO SMASH (1/3)';
         shakeTimer = 0.22;
-        shakeAmp = 6;
-        flashAlpha = 0.28;
-        crateBlocks.forEach((b) => {
+        shakeAmp = 0.14;
+        crateBricks.forEach((b) => {
           if (!b.broken && b.breakHit === 1) {
             b.broken = true;
-            spawnBlockDebris(b, 0.85);
+            b.mesh.visible = false;
+            spawnDebris(b.mesh.position.clone(), b.colorHex, 0.85);
           }
         });
       } else if (hits === 2) {
         overlay.classList.add('hit-2');
         if (headlineEl) headlineEl.textContent = 'One more!';
-        if (hintEl) hintEl.textContent = 'TAP CRATE TO SMASH (2/3)';
         shakeTimer = 0.24;
-        shakeAmp = 10;
-        flashAlpha = 0.52;
-        crateBlocks.forEach((b) => {
+        shakeAmp = 0.22;
+        crateBricks.forEach((b) => {
           if (!b.broken && b.breakHit === 2) {
             b.broken = true;
-            spawnBlockDebris(b, 1.05);
+            b.mesh.visible = false;
+            spawnDebris(b.mesh.position.clone(), b.colorHex, 1.05);
           }
         });
       } else if (hits === 3) {
         overlay.classList.add('hit-3', 'phase-burst');
-        if (hintEl) hintEl.style.display = 'none';
         shakeTimer = 0.26;
-        shakeAmp = 13;
-        flashAlpha = 0.92;
-        crateBlocks.forEach((b) => {
+        shakeAmp = 0.28;
+        crateBricks.forEach((b) => {
           if (!b.broken) {
             b.broken = true;
-            spawnBlockDebris(b, 1.35);
+            b.mesh.visible = false;
+            spawnDebris(b.mesh.position.clone(), b.colorHex, 1.25);
           }
         });
-        spawnExplosionSparks();
+        glowCore.visible = false;
+        const sparkHexes = [0xfacc15, 0x6abf4b, tierPal.band, 0xffffff, 0xd9954d];
+        for (let i = 0; i < 24; i++) {
+          const ang = (i / 24) * Math.PI * 2;
+          const p = new THREE.Vector3(Math.cos(ang) * 0.4, 0.55 + Math.random() * 0.7, Math.sin(ang) * 0.4);
+          spawnDebris(p, sparkHexes[i % sparkHexes.length], 1.4, true);
+        }
         tReveal = setTimeout(() => {
           if (closed) return;
           revealed = true;
           revealTime = 0;
           overlay.classList.add('phase-revealed');
           if (headlineEl) headlineEl.textContent = revealHeadline;
-        }, 320);
+          shadowDisc.scale.setScalar(0.68);
+        }, 340);
       }
     };
 
@@ -1641,6 +1537,16 @@ export class ProgressionController {
       closed = true;
       cancelAnimationFrame(rafId);
       if (tReveal) clearTimeout(tReveal);
+      scene.traverse((obj) => {
+        if ((obj as THREE.Mesh).isMesh) {
+          const mesh = obj as THREE.Mesh;
+          if (mesh.geometry) mesh.geometry.dispose();
+          const m = mesh.material;
+          if (Array.isArray(m)) m.forEach((mm) => mm.dispose());
+          else if (m) m.dispose();
+        }
+      });
+      renderer.dispose();
       overlay.remove();
     };
 
@@ -1655,7 +1561,7 @@ export class ProgressionController {
       });
     });
 
-    rafId = requestAnimationFrame(drawFrame);
+    rafId = requestAnimationFrame(animate);
   }
 
   private async buyItem(itemId: string): Promise<void> {
