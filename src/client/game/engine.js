@@ -4939,12 +4939,20 @@ export function bootGame(hooks = {}) {
       bx(foreL, 0.42, 0.38, 0.36, Dark, 0, -0.04, 0.70);
       [-0.12, 0, 0.12].forEach((kx) => bx(foreL, 0.10, 0.24, 0.16, SlateHi, kx, -0.02, 0.88));
 
-      // Forward-Extended Firing Cannon Arm (r.armR, +X): glowing cyan forearm bar + firing muzzle
+      // Forward-Extended Firing Cannon Arm (r.armR, +X): glowing cyan forearm bar + firing muzzle + telescoping hydraulic strut
       r.armR = grp(r.torso, 0.94, 0.20, 0.06);
       addPauldron(r.armR, 1);
       bx(r.armR, 0.38, 0.42, 0.38, Joint, 0.12, -0.16, 0.08);
+      // Telescoping dark-steel hydraulic piston + cyan conduit linking shoulder down to lowering forearm
+      const pistonR = grp(r.armR, 0.15, -0.16, 0.22);
+      bx(pistonR, 0.18, 1.0, 0.18, Dark, 0, -0.5, 0);
+      bx(pistonR, 0.07, 0.94, 0.07, CynGlow, 0.08, -0.48, 0.08);
+      pistonR.scale.y = 0.01;
+      pistonR.visible = false;
+      r.pistonR = pistonR;
       const foreR = grp(r.armR, 0.18, -0.36, 0.54);
       foreR.rotation.x = 0.05;
+      r.foreR = foreR;
       bx(foreR, 0.56, 0.48, 0.96, Slate, 0, 0, 0.12);
       bx(foreR, 0.20, 0.10, 0.74, CynGlow, 0, 0.26, 0.12);     // glowing cyan top energy bar
       bx(foreR, 0.10, 0.22, 0.64, CynGlow, 0.29, 0.02, 0.12);  // glowing cyan outer strip
@@ -5099,16 +5107,33 @@ export function bootGame(hooks = {}) {
         c.rotation.z = Math.sin(k2 * 1.3) * 0.09;
         c.rotation.x = Math.cos(k2 * 1.1) * 0.06;
       } else if (currentThemeKey === 'slate') {
+        // Smooth 2.8s mechanical intro lowering of the right firing cannon arm down to beam height
+        const inActiveMatch = (typeof gameState !== 'undefined' && gameState !== 'START');
+        const rawExt = inActiveMatch ? Math.max(0, Math.min(1, elapsed / 2.8)) : 0;
+        const armExtend = rawExt * rawExt * (3 - 2 * rawExt); // smoothstep ease-in-out
         const pulse = 1 + Math.sin(k2 * 4.5) * 0.06 + k * 0.16;
         if (r.core) r.core.scale.set(pulse, 1, pulse);
-        if (r.torso) r.torso.position.y = 0.80 + Math.sin(k2 * 2.1) * 0.045;
+        if (r.torso) r.torso.position.y = 0.80 - armExtend * 0.16 + Math.sin(k2 * 2.1) * (0.045 * (1 - armExtend * 0.45));
         if (r.armL) {
           r.armL.rotation.x = Math.sin(k2 * 1.8) * 0.08 - k * 0.28;
           r.armL.rotation.z = -0.05 - Math.sin(k2 * 1.6) * 0.04;
         }
         if (r.armR) {
-          r.armR.rotation.x = -0.06 + Math.sin(k2 * 2.6) * 0.06 - k * 0.20;
-          r.armR.position.z = 0.06 - k * 0.10;
+          r.armR.rotation.x = -0.06 * (1 - armExtend) + Math.sin(k2 * 2.6) * (0.05 * (1 - armExtend * 0.5)) - k * 0.06;
+          r.armR.position.z = 0.06 - k * 0.08;
+        }
+        if (r.foreR) {
+          const dropY = armExtend * 1.62;
+          r.foreR.position.y = -0.36 - dropY;
+          r.foreR.position.z = 0.54 + armExtend * 0.34;
+          r.foreR.rotation.x = 0.05 * (1 - armExtend);
+          if (r.pistonR) {
+            const pLen = Math.max(0.01, dropY + 0.22);
+            r.pistonR.visible = armExtend > 0.02;
+            r.pistonR.scale.y = pLen;
+            r.pistonR.position.z = 0.20 + armExtend * 0.22;
+            r.pistonR.rotation.x = -0.18 * armExtend;
+          }
         }
         if (r.muzzle) {
           const mp = 1 + Math.sin(t * 20) * 0.14 + k * 0.35;
@@ -6994,7 +7019,8 @@ export function bootGame(hooks = {}) {
         }
         bossGroup.updateMatrixWorld(true);
         chars.slate.userData.r.muzzle.getWorldPosition(_slateMuzzlePos);
-        _slateBeamEnd.set(Math.cos(bm.angle) * effLen, 0.58, Math.sin(bm.angle) * effLen);
+        const beamY = Math.max(0.58, _slateMuzzlePos.y);
+        _slateBeamEnd.set(Math.cos(bm.angle) * effLen, beamY, Math.sin(bm.angle) * effLen);
         const mx = _slateMuzzlePos.x, my = _slateMuzzlePos.y, mz = _slateMuzzlePos.z;
         const ex = _slateBeamEnd.x, ey = _slateBeamEnd.y, ez = _slateBeamEnd.z;
         const segDist = Math.max(0.8, Math.hypot(ex - mx, ey - my, ez - mz));
