@@ -1,3 +1,4 @@
+import { setEscPointerHint } from './escPointerHint';
 import {
   BRAWL_QUEUE_MODES,
   BRAWL_SKILLS,
@@ -325,11 +326,13 @@ export class BrawlLobbyController {
     document.getElementById('brawl-end-lobby-btn')?.addEventListener('click', () => {
       this.endModal?.classList.remove('open');
       this.endModal?.setAttribute('inert', '');
+      setEscPointerHint(false);
       this.openLobby();
     });
     document.getElementById('brawl-end-menu-btn')?.addEventListener('click', () => {
       this.endModal?.classList.remove('open');
       this.endModal?.setAttribute('inert', '');
+      setEscPointerHint(false);
     });
   }
 
@@ -411,6 +414,7 @@ export class BrawlLobbyController {
       this.closePersonalModal();
       this.endModal?.classList.remove('open');
       this.endModal?.setAttribute('inert', '');
+      setEscPointerHint(false);
       if (document.activeElement instanceof HTMLElement) {
         document.activeElement.blur();
       }
@@ -535,12 +539,14 @@ export class BrawlLobbyController {
     else if (this.endModal?.classList.contains('open')) {
       this.endModal.classList.remove('open');
       this.endModal.setAttribute('inert', '');
+      setEscPointerHint(false);
     }
   }
 
   private closePersonalModal(): void {
     this.personalModal?.classList.remove('open');
     this.personalModal?.setAttribute('inert', '');
+    setEscPointerHint(false);
   }
 
   requireUsername(): boolean {
@@ -1049,6 +1055,7 @@ export class BrawlLobbyController {
     this.endModal?.setAttribute('inert', '');
     this.personalModal?.classList.add('open');
     this.personalModal?.removeAttribute('inert');
+    setEscPointerHint(true);
 
     const ordinal = (n: number): string => {
       const mod100 = n % 100;
@@ -1158,6 +1165,7 @@ export class BrawlLobbyController {
   ): void {
     this.endModal?.classList.add('open');
     this.endModal?.removeAttribute('inert');
+    setEscPointerHint(true);
     const kicker = document.getElementById('brawl-end-kicker');
     if (kicker) kicker.textContent = `${mode.toUpperCase()} · ${theme.toUpperCase()} · LAST STANDING`;
 

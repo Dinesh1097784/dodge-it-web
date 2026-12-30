@@ -1,3 +1,4 @@
+import { setEscPointerHint } from './escPointerHint';
 import { BRAWL_WEAPON_IDS } from '@shared/brawlConstants';
 import {
   ARENA_LEVEL_KEYS,
@@ -224,6 +225,7 @@ export class CoopController {
       this.endModalEl.classList.remove('show');
       this.endModalEl.inert = true;
     }
+    setEscPointerHint(false);
   }
 
   private stopPublicPolling(): void {
@@ -905,6 +907,7 @@ export class CoopController {
       this.endModalEl.classList.add('show');
       this.endModalEl.inert = false;
     }
+    setEscPointerHint(true);
   }
 
   private bindStaticEvents(): void {

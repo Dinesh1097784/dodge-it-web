@@ -448,7 +448,7 @@ export interface YggdrasilThemeSpec {
 export const YGGDRASIL_THEMES: Record<ThemeKey, YggdrasilThemeSpec> = {
   slate: {
     theme: 'slate',
-    title: 'SLATE · SNOO CITADEL',
+    title: 'SLATE · MECHA CITADEL',
     subtitle: 'Electric midnight roots & glowing runes',
     bgTop: '#070d1c',
     bgMid: '#111c36',

@@ -1886,6 +1886,22 @@ export function bootGame(hooks = {}) {
       } catch (e) {}
     }
 
+    function setEscPointerHint(visible) {
+      const el = document.getElementById('esc-pointer-hint');
+      if (!el) return;
+      if (visible) {
+        releasePovPointerLock();
+        try {
+          if (document.pointerLockElement && typeof document.exitPointerLock === 'function') {
+            document.exitPointerLock();
+          }
+        } catch (e) {}
+        el.classList.add('show');
+      } else {
+        el.classList.remove('show');
+      }
+    }
+
     function syncPovUI() {
       const label = povMode === 'third' ? 'POV: 3RD' : povMode === 'first' ? 'POV: 1ST' : 'POV: TOP';
       const btn = document.getElementById('btn-pov-toggle');
@@ -4790,22 +4806,109 @@ export function bootGame(hooks = {}) {
       g.userData = { r, base: 1.35 }; return g;
     })();
 
-    // SLATE: 3D Reddit Snoo on an orange logo disc
+    // SLATE: Matte slate-navy Mecha-Golem (exact match to approved design)
     chars.slate = (() => {
-      const g = new THREE.Group(), r = { eyes: [] };
-      const Wt = CM(0xF4F4F4), Or = CM(0xFF4500, 0xFF4500, 0.5), K = CM(0x222222), Wh = CM(0xFFFFFF);
-      const disc = new THREE.Mesh(new THREE.CylinderGeometry(1.95, 1.95, 0.18, 40), Or); disc.rotation.x = Math.PI / 2; disc.position.set(0, 0, -0.8); g.add(disc);
-      r.head = grp(g, 0, 0.1, 0);
-      sph(r.head, 1.15, Wt, 0, 0, 0, 1.2, 0.85, 0.9);
-      [-1, 1].forEach(s => {
-        sph(r.head, 0.28, Wt, s * 1.38, 0.4, 0);
-        const e = grp(r.head, s * 0.52, 0.2, 0.8); sph(e, 0.2, Or, 0, 0, 0); sph(e, 0.06, Wh, s * -0.06, 0.07, 0.15); r.eyes.push(e);
+      const g = new THREE.Group(), r = { vents: [], stacks: [] };
+      const Slate = new THREE.MeshStandardMaterial({ color: 0x454D6B, roughness: 0.58, metalness: 0.22, flatShading: true });
+      const SlateHi = new THREE.MeshStandardMaterial({ color: 0x5B6588, roughness: 0.48, metalness: 0.25, flatShading: true });
+      const Dark = new THREE.MeshStandardMaterial({ color: 0x1A1F2E, roughness: 0.52, metalness: 0.35, flatShading: true });
+      const Pod = new THREE.MeshStandardMaterial({ color: 0x262C3F, roughness: 0.46, metalness: 0.38, flatShading: true });
+      const Org = new THREE.MeshStandardMaterial({ color: 0xE86335, emissive: 0xEA580C, emissiveIntensity: 0.38, roughness: 0.4, metalness: 0.15, flatShading: true });
+      const OrgGlow = new THREE.MeshBasicMaterial({ color: 0xF97336, toneMapped: false });
+      const CynGlow = new THREE.MeshBasicMaterial({ color: 0x7CEEFF, toneMapped: false });
+      const BaseDais = new THREE.MeshStandardMaterial({ color: 0x3F2721, roughness: 0.9, metalness: 0.05 });
+
+      // Subtle dark circular base dais (no bright orange logo disc)
+      const dais = new THREE.Mesh(new THREE.CylinderGeometry(2.38, 2.48, 0.12, 36), BaseDais);
+      dais.position.set(0, -1.34, 0.18);
+      g.add(dais);
+
+      // Chunky squared legs/feet with burnt-orange knee joint blocks
+      [-0.48, 0.48].forEach((lx) => {
+        const leg = grp(g, lx, -0.78, 0.08);
+        bx(leg, 0.68, 0.30, 0.72, Org, 0, 0.16, 0.08);     // burnt-orange knee joint block
+        bx(leg, 0.64, 0.52, 0.86, Slate, 0, -0.24, 0.14);  // lower leg/boot block
+        bx(leg, 0.62, 0.12, 0.24, SlateHi, 0, -0.02, 0.48);// subtle beveled boot toe highlight
+        bx(leg, 0.68, 0.12, 0.90, Dark, 0, -0.46, 0.14);   // grounded sole trim
       });
-      const mo = new THREE.Mesh(new THREE.TorusGeometry(0.34, 0.05, 8, 20, Math.PI), K); mo.rotation.z = Math.PI; mo.position.set(0, -0.12, 0.84); r.head.add(mo);
-      r.ant = grp(r.head, 0.1, 0.8, 0);
-      const st = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.7, 8), Wt); st.position.set(0.18, 0.3, 0); st.rotation.z = -0.5; r.ant.add(st);
-      sph(r.ant, 0.17, Wt, 0.36, 0.64, 0);
-      sph(g, 0.7, Wt, 0, -1.05, 0, 1.2, 0.7, 0.8);
+
+      // Wide blocky torso
+      r.torso = grp(g, 0, 0.16, 0);
+      bx(r.torso, 1.56, 1.24, 1.06, Slate, 0, 0, 0);
+      bx(r.torso, 1.48, 0.16, 0.96, SlateHi, 0, 0.64, 0.04); // upper chest shoulder bevel
+      bx(r.torso, 1.44, 0.18, 0.94, Dark, 0, -0.60, 0.02);   // waist block
+
+      // Recessed upper visor block with bright cyan horizontal slit
+      const visorBox = grp(r.torso, 0, 0.54, 0.44);
+      bx(visorBox, 0.66, 0.28, 0.36, Dark, 0, 0, 0);
+      bx(visorBox, 0.58, 0.08, 0.28, SlateHi, 0, 0.15, 0.02);
+      r.visor = bx(visorBox, 0.42, 0.08, 0.05, CynGlow, 0, -0.03, 0.19);
+
+      // Small burnt-orange central crest fin on top
+      bx(r.torso, 0.12, 0.36, 0.42, Org, 0, 0.84, -0.04);
+
+      // Two tall vertical dark cylindrical exhaust smokestacks with glowing orange rim caps
+      [-0.46, 0.46].forEach((sx) => {
+        const st = grp(r.torso, sx, 0.88, -0.26);
+        const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.18, 0.72, 14), Dark);
+        pipe.position.y = 0.22;
+        st.add(pipe);
+        const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.17, 0.07, 14), OrgGlow);
+        rim.position.y = 0.60;
+        st.add(rim);
+        const inner = new THREE.Mesh(new THREE.CylinderGeometry(0.10, 0.10, 0.08, 12), Org);
+        inner.position.y = 0.605;
+        st.add(inner);
+        r.stacks.push(st);
+      });
+
+      // Large glowing circular cyan chest reactor core framed by dark bezel ring
+      const coreGrp = grp(r.torso, 0, 0.04, 0.55);
+      const bezel = new THREE.Mesh(new THREE.CylinderGeometry(0.39, 0.41, 0.18, 22), Dark);
+      bezel.rotation.x = Math.PI / 2;
+      coreGrp.add(bezel);
+      const bezelRim = new THREE.Mesh(new THREE.TorusGeometry(0.36, 0.045, 8, 24), SlateHi);
+      bezelRim.position.z = 0.06;
+      coreGrp.add(bezelRim);
+      r.core = new THREE.Mesh(new THREE.CylinderGeometry(0.27, 0.27, 0.12, 20), CynGlow);
+      r.core.rotation.x = Math.PI / 2;
+      r.core.position.z = 0.06;
+      coreGrp.add(r.core);
+
+      // Dual pairs of horizontal burnt-orange chest vent bars flanking the reactor core
+      [-0.56, 0.56].forEach((vx) => {
+        [0.19, 0.04].forEach((vy) => {
+          const vb = bx(r.torso, 0.30, 0.07, 0.06, OrgGlow, vx, vy, 0.54);
+          r.vents.push(vb);
+        });
+      });
+
+      // Massive oversized squared-off shoulder/forearm gauntlets
+      // Exact asymmetry matching reference: viewer's left (-X) = ORANGE bar, viewer's right (+X) = CYAN bar
+      const buildGauntlet = (side, isLeft) => {
+        const arm = grp(r.torso, side * 1.34, 0.02, 0.16);
+        // Upper shoulder housing & flat burnt-orange shoulder armor plate
+        bx(arm, 0.88, 0.62, 0.96, Slate, 0, 0.48, -0.14);
+        bx(arm, 0.80, 0.16, 0.84, Org, 0, 0.84, -0.10);
+        // Massive squared forearm/fist block extending forward & slightly outward
+        bx(arm, 1.18, 1.02, 1.38, Slate, side * 0.08, -0.12, 0.22);
+        bx(arm, 1.14, 0.16, 1.24, SlateHi, side * 0.08, 0.40, 0.24);
+        bx(arm, 1.22, 0.22, 1.34, Dark, side * 0.08, -0.58, 0.24);
+        // Asymmetric light strip bar right above the 3 knuckle pods
+        const stripMat = isLeft ? OrgGlow : CynGlow;
+        bx(arm, 0.92, 0.11, 0.12, stripMat, side * 0.08, -0.34, 0.92);
+        // Three chunky dark knuckle/finger-pod blocks along the bottom front
+        [-0.32, 0, 0.32].forEach((kx) => {
+          bx(arm, 0.26, 0.36, 0.32, Pod, side * 0.08 + kx, -0.56, 0.96);
+          bx(arm, 0.28, 0.08, 0.34, Dark, side * 0.08 + kx, -0.74, 0.96);
+        });
+        return arm;
+      };
+      r.armL = buildGauntlet(-1, true);   // Viewer's left gauntlet: burnt-orange strip
+      r.armR = buildGauntlet(1, false);   // Viewer's right gauntlet: cyan strip
+
+      // Subtle anchor aliases for compatibility
+      r.head = visorBox;
       g.userData = { r, base: 1.4 }; return g;
     })();
 
@@ -4945,10 +5048,20 @@ export function bootGame(hooks = {}) {
         c.rotation.z = Math.sin(k2 * 1.3) * 0.09;
         c.rotation.x = Math.cos(k2 * 1.1) * 0.06;
       } else if (currentThemeKey === 'slate') {
-        r.ant.rotation.z = Math.sin(k2 * 3.5) * 0.22;
-        const blink = ((t * 0.6) % 1) > 0.94 ? 0.1 : 1;
-        r.eyes.forEach(e => { e.scale.y = blink; });
-        r.head.scale.set(1 + k * 0.12, 1 - k * 0.1, 1);
+        const pulse = 1 + Math.sin(k2 * 4.5) * 0.06 + k * 0.14;
+        if (r.core) r.core.scale.set(pulse, 1, pulse);
+        if (r.torso) r.torso.position.y = 0.16 + Math.sin(k2 * 2.1) * 0.05;
+        if (r.armL) {
+          r.armL.position.y = 0.02 + Math.sin(k2 * 2.1 + 0.5) * 0.06 + k * 0.18;
+          r.armL.rotation.x = -k * 0.22 + Math.sin(k2 * 1.9) * 0.04;
+        }
+        if (r.armR) {
+          r.armR.position.y = 0.02 + Math.sin(k2 * 2.1 + Math.PI * 0.5) * 0.06 + k * 0.18;
+          r.armR.rotation.x = -k * 0.22 - Math.sin(k2 * 1.9) * 0.04;
+        }
+        if (r.stacks) {
+          r.stacks.forEach((st, i) => { st.scale.y = 1 + Math.sin(k2 * 8.0 + i) * 0.04 + k * 0.08; });
+        }
       } else if (currentThemeKey === 'office') {
         r.tongue.position.z = 1.0 + k * 0.6;
         r.paper.position.y = 0.7 + Math.sin(k2 * 6.5) * 0.04;
@@ -5940,6 +6053,7 @@ export function bootGame(hooks = {}) {
     }
 
     window.addEventListener('keydown', (e) => {
+      if (e.code === 'Escape') setEscPointerHint(false);
       if (typeof hooks.isCoopOpen === 'function' && hooks.isCoopOpen()) {
         if (e.code === 'Escape') {
           e.preventDefault();
@@ -6579,13 +6693,6 @@ export function bootGame(hooks = {}) {
         c.fillStyle = '#FACC15'; c.fillRect(2, 2, 12, 12);
         c.fillStyle = '#FEF08A'; c.fillRect(3, 3, 4, 4);
         c.fillStyle = '#B45309'; c.fillRect(7, 4, 2, 8);
-      }),
-      snoo: mkPixTex(16, (c) => {
-        c.fillStyle = '#FF4500'; c.fillRect(0, 0, 16, 16);
-        c.fillStyle = '#FFFFFF'; c.fillRect(4, 5, 8, 6); c.fillRect(3, 6, 10, 4);
-        c.fillRect(2, 5, 2, 2); c.fillRect(12, 5, 2, 2);
-        c.fillRect(8, 2, 2, 3); c.fillRect(10, 2, 2, 2);
-        c.fillStyle = '#FF4500'; c.fillRect(5, 7, 2, 2); c.fillRect(9, 7, 2, 2);
       })
     };
 
@@ -6598,10 +6705,15 @@ export function bootGame(hooks = {}) {
       fireW: PM(0xFFFBEB, 0xFDE047, 1.65),
       leaf:  PM(0xFFFFFF, 0x15803D, 0.35, PTEX.leaf),
       leaf2: PM(0xD9F99D, 0x4D7C0F, 0.4, PTEX.leaf),
-      up:    PM(0xFF4500, 0xFF4500, 0.88),
-      down:  PM(0x7193FF, 0x4F46E5, 0.88),
-      snoo:  PM(0xFFFFFF, 0xEA580C, 0.45, PTEX.snoo),
-      snooW: PM(0xFFFFFF, 0xE2E8F0, 0.45),
+      techHull: new THREE.MeshStandardMaterial({ color: 0x333C56, roughness: 0.34, metalness: 0.65, flatShading: true }),
+      techTrim: new THREE.MeshStandardMaterial({ color: 0x1A2033, roughness: 0.42, metalness: 0.72, flatShading: true }),
+      techNoseC: new THREE.MeshStandardMaterial({ color: 0x5EEAD4, emissive: 0x06B6D4, emissiveIntensity: 0.85, roughness: 0.25, metalness: 0.5, flatShading: true }),
+      techNoseO: new THREE.MeshStandardMaterial({ color: 0xFB923C, emissive: 0xEA580C, emissiveIntensity: 0.85, roughness: 0.25, metalness: 0.5, flatShading: true }),
+      techBandC: new THREE.MeshBasicMaterial({ color: 0x67E8F9, toneMapped: false }),
+      techBandO: new THREE.MeshBasicMaterial({ color: 0xFF7849, toneMapped: false }),
+      techPlumeC: new THREE.MeshBasicMaterial({ color: 0xA5F3FC, toneMapped: false, transparent: true, opacity: 0.92 }),
+      techPlumeO: new THREE.MeshBasicMaterial({ color: 0xFDBA74, toneMapped: false, transparent: true, opacity: 0.92 }),
+      techCoreW: new THREE.MeshBasicMaterial({ color: 0xFFFFFF, toneMapped: false }),
       paper: PM(0xF8FAFC, 0x0284C7, 0.42, PTEX.paper),
       err:   PM(0xFF2D55, 0xFF2D55, 0.85),
       ink:   new THREE.MeshStandardMaterial({ color: 0xFFFFFF, emissive: 0x38BDF8, emissiveIntensity: 0.45, roughness: 0.2, metalness: 0.3, flatShading: true, map: PTEX.ink }),
@@ -6629,12 +6741,15 @@ export function bootGame(hooks = {}) {
       coinDisc:  new THREE.CylinderGeometry(0.32, 0.32, 0.09, 12),
       coinRim:   new THREE.CylinderGeometry(0.22, 0.22, 0.11, 12),
       bill:      new THREE.BoxGeometry(0.72, 0.05, 0.38),
-      snooBox:   new THREE.BoxGeometry(0.54, 0.54, 0.14),
-      snooBadge: new THREE.CylinderGeometry(0.34, 0.34, 0.1, 12),
-      snooHead:  new THREE.BoxGeometry(0.32, 0.24, 0.14),
-      snooEar:   new THREE.BoxGeometry(0.1, 0.1, 0.12),
-      upCone:    new THREE.ConeGeometry(0.28, 0.36, 4),
-      upShaft:   new THREE.BoxGeometry(0.16, 0.3, 0.16)
+      mslBody:   new THREE.CylinderGeometry(0.13, 0.15, 0.62, 8),
+      mslCollar: new THREE.CylinderGeometry(0.155, 0.155, 0.08, 8),
+      mslBand:   new THREE.CylinderGeometry(0.148, 0.148, 0.055, 8),
+      mslNose:   new THREE.ConeGeometry(0.132, 0.34, 8),
+      mslFin:    new THREE.BoxGeometry(0.032, 0.20, 0.26),
+      mslNoz:    new THREE.CylinderGeometry(0.10, 0.13, 0.10, 8),
+      mslPlume:  new THREE.ConeGeometry(0.105, 0.38, 8),
+      mslPlume2: new THREE.ConeGeometry(0.055, 0.22, 6),
+      mslTrail:  new THREE.BoxGeometry(0.05, 0.05, 0.30)
     };
 
     const SLAM_THEME_COLORS = {
@@ -6642,7 +6757,7 @@ export function bootGame(hooks = {}) {
       sunset: { outer: 0xFEF08A, fill: 0xE11D48 },
       office: { outer: 0xE11D48, fill: 0x06B6D4 },
       city:   { outer: 0xEF4444, fill: 0xFACC15 },
-      slate:  { outer: 0xFF4500, fill: 0xFB923C }
+      slate:  { outer: 0x22D3EE, fill: 0xE86335 }
     };
 
     let burstN = 0;
@@ -6691,8 +6806,8 @@ export function bootGame(hooks = {}) {
         g.add(c, inner);
         g.rotation.z = n * 0.4;
       } else if (k === 'slate') {
-        // Slate Bomb Shells: Pixelated Reddit Snoo Icons
-        g.add(new THREE.Mesh(BG.snooBox, BM.snoo));
+        // Slate: High-tech Techno Missile (primary cyan/orange warhead)
+        return makeTechnoMissileMesh('primary');
       } else {
         return new THREE.Mesh(BURST_GEO, BURST_MAT);
       }
@@ -6700,19 +6815,78 @@ export function bootGame(hooks = {}) {
       return g;
     }
 
-    function makeSlateArrowMesh(isDown) {
+    function makeTechnoMissileMesh(variant) {
+      const isSec = variant === 'secondary';
       const g = new THREE.Group();
-      const mat = isDown ? BM.down : BM.up;
-      const cone = new THREE.Mesh(BG.upCone, mat);
-      cone.rotation.x = Math.PI / 2;
-      cone.position.z = 0.18;
-      const shaft = new THREE.Mesh(BG.upShaft, mat);
-      shaft.rotation.x = Math.PI / 2;
-      shaft.position.z = -0.14;
-      g.add(cone, shaft);
-      if (isDown) g.rotation.y = Math.PI;
-      g.scale.setScalar(1.28);
+      const bandMat = isSec ? BM.techBandO : BM.techBandC;
+      const noseMat = isSec ? BM.techNoseO : BM.techNoseC;
+      const plumeMat = isSec ? BM.techPlumeO : BM.techPlumeC;
+
+      // Armored slate fuselage (oriented nose-first along +Z)
+      const body = new THREE.Mesh(BG.mslBody, BM.techHull);
+      body.rotation.x = Math.PI / 2;
+      body.position.z = -0.02;
+      g.add(body);
+
+      // Sharp metallic/glowing warhead nosecone
+      const nose = new THREE.Mesh(BG.mslNose, noseMat);
+      nose.rotation.x = Math.PI / 2;
+      nose.position.z = 0.45;
+      g.add(nose);
+
+      // Front dark collar + twin glowing telemetry bands
+      const collar = new THREE.Mesh(BG.mslCollar, BM.techTrim);
+      collar.rotation.x = Math.PI / 2;
+      collar.position.z = 0.24;
+      g.add(collar);
+
+      const band1 = new THREE.Mesh(BG.mslBand, bandMat);
+      band1.rotation.x = Math.PI / 2;
+      band1.position.z = 0.14;
+      g.add(band1);
+
+      const band2 = new THREE.Mesh(BG.mslBand, isSec ? BM.techBandC : BM.techBandO);
+      band2.rotation.x = Math.PI / 2;
+      band2.position.z = -0.18;
+      g.add(band2);
+
+      // 4 swept angled stabilizer fins near the tail
+      for (let fi = 0; fi < 4; fi++) {
+        const ang = fi * (Math.PI / 2) + Math.PI / 4;
+        const fin = new THREE.Mesh(BG.mslFin, fi % 2 === 0 ? BM.techTrim : BM.techHull);
+        fin.position.set(Math.cos(ang) * 0.16, Math.sin(ang) * 0.16, -0.24);
+        fin.rotation.z = ang - Math.PI / 2;
+        fin.rotation.x = 0.26;
+        g.add(fin);
+      }
+
+      // Rear thruster nozzle + pulsing plasma exhaust cone + bright tail spark wake
+      const noz = new THREE.Mesh(BG.mslNoz, BM.techTrim);
+      noz.rotation.x = Math.PI / 2;
+      noz.position.z = -0.35;
+      g.add(noz);
+
+      const plume = new THREE.Mesh(BG.mslPlume, plumeMat);
+      plume.rotation.x = -Math.PI / 2;
+      plume.position.z = -0.58;
+      g.add(plume);
+
+      const plumeCore = new THREE.Mesh(BG.mslPlume2, BM.techCoreW);
+      plumeCore.rotation.x = -Math.PI / 2;
+      plumeCore.position.z = -0.49;
+      g.add(plumeCore);
+
+      const trail = new THREE.Mesh(BG.mslTrail, bandMat);
+      trail.position.z = -0.82;
+      g.add(trail);
+
+      g.scale.setScalar(isSec ? 1.18 : 1.38);
       return g;
+    }
+
+    function makeSlateArrowMesh(isDown) {
+      // High-velocity interceptor dart missile variant (nose always forward)
+      return makeTechnoMissileMesh(isDown ? 'secondary' : 'primary');
     }
 
     const PAPER_BACK_GEO = new THREE.BoxGeometry(0.66, 0.03, 0.82);
@@ -6801,8 +6975,8 @@ export function bootGame(hooks = {}) {
           b2.position.set(0.14, 0.05, 0);
           it.add(b1, b2);
         } else if (k === 'slate') {
-          // Reddit Snoo Primary: Pixelated Reddit Icons
-          it.add(new THREE.Mesh(BG.snooBox, BM.snoo));
+          // Slate Primary: High-tech Techno Missile Barrage
+          it.add(makeTechnoMissileMesh(i % 3 === 0 ? 'secondary' : 'primary'));
         } else if (k === 'office') {
           // Printer Primary: Pixelated Flying Paper Sheets
           it.add(new THREE.Mesh(BG.paper, BM.paper));
@@ -6830,6 +7004,9 @@ export function bootGame(hooks = {}) {
         it.scale.setScalar(0.85);
         if (k === 'forest' || k === 'office' || k === 'city') {
           it.rotation.z = time * 4.0 + i * 0.8;
+        } else if (k === 'slate') {
+          it.rotation.z = time * 6.5 + i * 0.7;
+          it.scale.setScalar(0.95 + Math.sin(time * 18 + i) * 0.06);
         }
       });
     }
@@ -6871,9 +7048,8 @@ export function bootGame(hooks = {}) {
             it.add(drop);
           });
         } else if (k === 'slate') {
-          // Secondary: Upvote & Downvote Arrows instead of Snoo badges
-          const isDown = i % 2 === 1;
-          it.add(makeSlateArrowMesh(isDown));
+          // Secondary: High-velocity interceptor dart techno missiles
+          it.add(makeTechnoMissileMesh(i % 2 === 1 ? 'secondary' : 'primary'));
         } else {
           it.add(new THREE.Mesh(BG.fireOuter, BM.fire));
         }
@@ -6894,6 +7070,8 @@ export function bootGame(hooks = {}) {
           it.rotation.y = time * 4.0 + i * 0.5;
         } else if (k === 'sunset') {
           it.rotation.z = time * 10 + i * 1.1;
+        } else if (k === 'slate') {
+          it.rotation.z = time * 9.0 + i * 0.9;
         }
       });
     }
@@ -6936,7 +7114,7 @@ export function bootGame(hooks = {}) {
         const orbSpd = speed;
         fxBurstPuff(a, orbSpd);
         const m = currentThemeKey === 'slate' ? makeSlateArrowMesh(isDown) : makeBurstMesh();
-        if (currentThemeKey === 'slate') m.rotation.y = Math.atan2(Math.cos(a), Math.sin(a)) + (isDown ? Math.PI : 0);
+        if (currentThemeKey === 'slate') m.rotation.y = Math.atan2(Math.cos(a), Math.sin(a));
         m.position.set(Math.cos(a) * 1.1, 0.6, Math.sin(a) * 1.1);
         if (currentThemeKey === 'sunset') m.rotation.y = Math.atan2(Math.cos(a), Math.sin(a));
         hazardGroup.add(m);
@@ -7082,6 +7260,7 @@ export function bootGame(hooks = {}) {
     }
 
     function startRun() {
+      setEscPointerHint(false);
       cleanupTutorialSession();
       syncLocalCrownVisual();
       runId++;
@@ -7213,6 +7392,7 @@ export function bootGame(hooks = {}) {
     }
 
     function goToMenu() {
+      setEscPointerHint(false);
       cleanupTutorialSession();
       releasePovPointerLock();
       emitBrawlSpectateHud();
@@ -8932,7 +9112,7 @@ export function bootGame(hooks = {}) {
           if (sp.kind === 'arrow') {
             const isDown = Boolean(sp.isDown);
             m = makeSlateArrowMesh(isDown);
-            m.rotation.y = Math.atan2(Math.cos(ang), Math.sin(ang)) + (isDown ? Math.PI : 0);
+            m.rotation.y = Math.atan2(Math.cos(ang), Math.sin(ang));
             spin = false;
           } else if (sp.kind === 'paper') {
             m = makePaperSheetMesh();
@@ -9027,7 +9207,9 @@ export function bootGame(hooks = {}) {
         pr.x += (pr.vx || 0) * rawDt;
         pr.z += (pr.vz || 0) * rawDt;
         pr.mesh.position.set(pr.x, pr.kind === 'paper' ? 0.62 : 0.6, pr.z);
-        if (currentThemeKey === 'sunset' && pr.kind !== 'paper' && pr.kind !== 'arrow') {
+        if (currentThemeKey === 'slate') {
+          pr.mesh.rotation.z += rawDt * 8.5;
+        } else if (currentThemeKey === 'sunset' && pr.kind !== 'paper' && pr.kind !== 'arrow') {
           pr.mesh.rotation.z += rawDt * 11;
         } else if (pr.spin !== false) {
           pr.mesh.rotation.y += rawDt * 7;
@@ -9551,6 +9733,7 @@ export function bootGame(hooks = {}) {
     function endRun(victory, bossSlain, wasRingOut = false) {
       if (gameState === 'ENDED') return;
       gameState = 'ENDED';
+      setEscPointerHint(true);
       updateHomeStageUI();
       paused = false;
       sound.stopMusic();
@@ -10516,12 +10699,13 @@ export function bootGame(hooks = {}) {
           const spd = 4.6;
           const m = makeBurstMesh();
           m.position.set(Math.cos(ang) * 1.1, 0.6, Math.sin(ang) * 1.1);
+          if (currentThemeKey === 'slate' || currentThemeKey === 'sunset') m.rotation.y = Math.atan2(Math.cos(ang), Math.sin(ang));
           hazardGroup.add(m);
           projectiles.push({
             id: nextHazardId++,
             x: m.position.x, z: m.position.z,
             vx: Math.cos(ang) * spd, vz: Math.sin(ang) * spd,
-            hitR: 0.44, kind: 'orb', isDown: false, mesh: m, spin: true, grazed: false, hitPlayer: false, nearMiss: false
+            hitR: 0.44, kind: 'orb', isDown: false, mesh: m, spin: currentThemeKey !== 'slate' && currentThemeKey !== 'sunset', grazed: false, hitPlayer: false, nearMiss: false
           });
         }
       } else if (tutorialSession.step === 2) {
