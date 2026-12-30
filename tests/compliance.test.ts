@@ -191,7 +191,7 @@ describe('Step A / R10 Asset & Zero-External-Request Compliance Audit', () => {
 
     expect(localStorageLines.length).toBeGreaterThan(0);
     for (const line of localStorageLines) {
-      expect(line).toMatch(/MUTE_KEY|TUTORIAL_SEEN_KEY/);
+      expect(line).toMatch(/MUTE_KEY|TUTORIAL_SEEN_KEY|GUEST_PROG_KEY/);
     }
   });
 

@@ -94,6 +94,15 @@ export interface GameEngineHooks {
   onTierChange?: (tier: Tier) => void;
   onRunStart?: (tier: Tier) => Promise<ClientRunStartResult>;
   onRunSubmit?: (body: RunSubmitBody) => Promise<RunSubmitResponse | null>;
+  onSoloEndLocal?: (info: {
+    score: number;
+    prevBest: number;
+    isNewBest: boolean;
+    survived: number;
+    grazes: number;
+    victory: boolean;
+    isGuest: boolean;
+  }) => void;
   onShareRun?: (body: ShareRunBody) => Promise<ShareRunResponse>;
   isLeaderboardOpen?: () => boolean;
   closeLeaderboard?: () => void;

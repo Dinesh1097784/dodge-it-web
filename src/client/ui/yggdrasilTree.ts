@@ -299,10 +299,24 @@ export class YggdrasilSkillTreeController {
     document.body.classList.remove('skills-screen-active');
     this.modal?.classList.remove('open');
     this.modal?.setAttribute('inert', '');
+    this.stopPreviewVideos();
     if (this.rafId !== null) {
       cancelAnimationFrame(this.rafId);
       this.rafId = null;
     }
+  }
+
+  private stopPreviewVideos(): void {
+    const scope = this.hudEl ?? this.uiEl;
+    scope?.querySelectorAll<HTMLVideoElement>('video.ygg-preview-video').forEach((v) => {
+      try {
+        v.pause();
+        v.removeAttribute('src');
+        v.load();
+      } catch {
+        // ignore media teardown error
+      }
+    });
   }
 
   private fitStage(): void {
@@ -1312,6 +1326,10 @@ export class YggdrasilSkillTreeController {
           <h2 class="ygg-detail-title">${selDef.name}</h2>
           <span class="ygg-pc-stamp">LV ${curLvl} · ${stampLabel}</span>
         </div>
+        <div class="ygg-preview-wrap">
+          <video class="ygg-preview-video" src="./skill-previews/${this.selectedSkill}.mp4" autoplay loop muted playsinline preload="metadata"></video>
+          <span class="ygg-preview-badge">LIVE GAMEPLAY</span>
+        </div>
         <p class="ygg-detail-desc">${selDef.description}</p>
         <div class="ygg-pc-stats">
           <div class="ygg-pc-stat">
@@ -1330,6 +1348,7 @@ export class YggdrasilSkillTreeController {
     `;
 
     const hudTarget = this.hudEl ?? this.uiEl;
+    this.stopPreviewVideos();
     if (this.hudEl) {
       this.hudEl.innerHTML = hudHtml;
     } else {

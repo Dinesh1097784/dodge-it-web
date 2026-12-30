@@ -63,6 +63,7 @@ import type {
   RuneId,
   SecretAchievementDef,
   SecretAchievementId,
+  StarterMilestoneReward,
   ThemeKey,
   WeaponGrade,
 } from '@shared/types.js';
@@ -102,6 +103,9 @@ export interface StoredProgressionState {
   weaponGrades: Record<BrawlWeaponId, WeaponGrade>;
   ownedRunes: RuneId[];
   equippedRunes: Array<RuneId | null>;
+  totalRunsCompleted: number;
+  starterMilestoneLevel: number;
+  guestClaimed: boolean;
 }
 
 function progKey(username: string): string {
@@ -149,6 +153,9 @@ export function createDefaultProgressionState(utcDayIndex = 0): StoredProgressio
     weaponGrades: createDefaultWeaponGrades(),
     ownedRunes: [],
     equippedRunes: [null, null, null],
+    totalRunsCompleted: 0,
+    starterMilestoneLevel: 0,
+    guestClaimed: false,
   };
 }
 
@@ -211,6 +218,9 @@ export async function loadProgressionState(
         const val = Array.isArray(p.equippedRunes) ? p.equippedRunes[idx] : null;
         return typeof val === 'string' && RUNE_IDS.includes(val as RuneId) ? (val as RuneId) : null;
       }),
+      totalRunsCompleted: Math.max(0, Math.floor(Number(p.totalRunsCompleted) || 0)),
+      starterMilestoneLevel: Math.max(0, Math.min(3, Math.floor(Number(p.starterMilestoneLevel) || 0))),
+      guestClaimed: Boolean(p.guestClaimed),
     };
   } catch {
     return def;
@@ -366,6 +376,8 @@ function hydrateSnapshot(
     equippedRunes: state.equippedRunes,
     unlockedRuneSockets,
     combatModifiers,
+    starterRunsCompleted: Math.min(3, state.totalRunsCompleted || 0),
+    starterMilestoneLevel: state.starterMilestoneLevel || 0,
   };
 }
 
@@ -591,6 +603,28 @@ async function settleCore(
     coinsDelta += def.coinReward;
   }
 
+  // Apply starter "First 3 Runs" milestone reward (fires exactly once per tier)
+  state.totalRunsCompleted = (state.totalRunsCompleted || 0) + 1;
+  let starterMilestone: StarterMilestoneReward | null = null;
+  let starterCrateForce = false;
+  if (state.totalRunsCompleted >= 1 && (state.starterMilestoneLevel || 0) < 1) {
+    state.starterMilestoneLevel = 1;
+    coinsDelta += 60;
+    spDelta += 1;
+    starterMilestone = { step: 1, total: 3, label: 'Starter Run 1/3', coins: 60, sp: 1, crateGranted: false };
+  } else if (state.totalRunsCompleted >= 2 && (state.starterMilestoneLevel || 0) < 2) {
+    state.starterMilestoneLevel = 2;
+    coinsDelta += 90;
+    spDelta += 1;
+    starterMilestone = { step: 2, total: 3, label: 'Starter Run 2/3', coins: 90, sp: 1, crateGranted: false };
+  } else if (state.totalRunsCompleted >= 3 && (state.starterMilestoneLevel || 0) < 3) {
+    state.starterMilestoneLevel = 3;
+    coinsDelta += 150;
+    spDelta += 2;
+    starterCrateForce = true;
+    starterMilestone = { step: 3, total: 3, label: 'Starter Run 3/3 Complete', coins: 150, sp: 2, crateGranted: true };
+  }
+
   // Apply coin rewards before crate
   state.coins += coinsDelta;
 
@@ -620,10 +654,10 @@ async function settleCore(
     });
   }
 
-  // Mystery Supply Crate roll (guaranteed for Brawl wins & Top 3; never grants cosmetics)
+  // Mystery Supply Crate roll (guaranteed for Brawl wins, Top 3, or Starter Run 3/3; never grants cosmetics)
   const isBrawlWin = isBrawl && (telemetry.isWinner || placement === 1);
   const isBrawlTop3 = isBrawl && placement <= 3;
-  const crateChance = levelCrateBoost || isBrawlWin || isBrawlTop3
+  const crateChance = levelCrateBoost || starterCrateForce || isBrawlWin || isBrawlTop3
     ? 1.0
     : isBrawl
       ? 0.35
@@ -676,6 +710,7 @@ async function settleCore(
     completedBounties,
     newlyUnlockedSecrets,
     crate,
+    starterMilestone,
     soClose: snapshot.soClose,
     materialDrops,
     snapshot,
@@ -818,6 +853,43 @@ export function createProgressionRoutes(deps: ServerDeps): Hono {
       coinsDelta: def.coinReward,
       snapshot,
     });
+  });
+
+  app.post('/claim-guest', async (c) => {
+    const username = (await deps.reddit.getCurrentUsername()) ?? null;
+    if (!username) {
+      return c.json({ ok: false, error: 'Sign in first to sync guest progress.' }, 401);
+    }
+    let body: { runs?: unknown; xp?: unknown; coins?: unknown; sp?: unknown } = {};
+    try {
+      body = (await c.req.json()) as { runs?: unknown; xp?: unknown; coins?: unknown; sp?: unknown };
+    } catch {
+      body = {};
+    }
+    const nowMs = deps.now();
+    const dayInfo = getServerDayInfo(nowMs);
+    const state = await loadProgressionState(deps.redis, username, dayInfo.utcDayIndex);
+    if (state.guestClaimed || (state.totalRunsCompleted || 0) >= 3) {
+      const snapshot = await getProgressionSnapshot(deps, username, nowMs);
+      return c.json({ ok: true, claimed: false, snapshot });
+    }
+    const safeRuns = Math.max(0, Math.min(3, Math.floor(Number(body.runs) || 0)));
+    const safeXp = Math.max(0, Math.min(400, Math.floor(Number(body.xp) || 0)));
+    const safeCoins = Math.max(0, Math.min(350, Math.floor(Number(body.coins) || 0)));
+    const safeSp = Math.max(0, Math.min(4, Math.floor(Number(body.sp) || 0)));
+    if (safeRuns === 0 && safeXp === 0 && safeCoins === 0 && safeSp === 0) {
+      const snapshot = await getProgressionSnapshot(deps, username, nowMs);
+      return c.json({ ok: true, claimed: false, snapshot });
+    }
+    state.guestClaimed = true;
+    state.totalRunsCompleted = (state.totalRunsCompleted || 0) + safeRuns;
+    state.starterMilestoneLevel = Math.max(state.starterMilestoneLevel || 0, Math.min(3, safeRuns));
+    state.xp += safeXp;
+    state.coins += safeCoins;
+    await saveProgressionState(deps.redis, username, state);
+    if (safeSp > 0) await awardSkillPoints(deps.redis, username, safeSp);
+    const snapshot = await getProgressionSnapshot(deps, username, nowMs);
+    return c.json({ ok: true, claimed: true, xpAdded: safeXp, coinsAdded: safeCoins, spAdded: safeSp, snapshot });
   });
 
   app.post('/claim-vault', async (c) => {

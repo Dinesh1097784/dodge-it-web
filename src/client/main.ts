@@ -223,6 +223,106 @@ function bootstrap(): void {
     },
   });
 
+  const GUEST_PROG_KEY = 'dodge_it_guest_prog_v1';
+  interface GuestProgress {
+    runsCompleted: number;
+    bestScore: number;
+    careerScore: number;
+    xp: number;
+    coins: number;
+    sp: number;
+    starterMilestoneLevel: number;
+  }
+  const loadGuestProgress = (): GuestProgress => {
+    try {
+      const raw = localStorage.getItem(GUEST_PROG_KEY);
+      if (raw) {
+        const p = JSON.parse(raw) as Partial<GuestProgress>;
+        return {
+          runsCompleted: Math.max(0, Math.floor(Number(p.runsCompleted) || 0)),
+          bestScore: Math.max(0, Math.floor(Number(p.bestScore) || 0)),
+          careerScore: Math.max(0, Math.floor(Number(p.careerScore) || 0)),
+          xp: Math.max(0, Math.floor(Number(p.xp) || 0)),
+          coins: Math.max(0, Math.floor(Number(p.coins) || 0)),
+          sp: Math.max(0, Math.floor(Number(p.sp) || 0)),
+          starterMilestoneLevel: Math.max(0, Math.min(3, Math.floor(Number(p.starterMilestoneLevel) || 0))),
+        };
+      }
+    } catch {
+      // ignore storage errors
+    }
+    return { runsCompleted: 0, bestScore: 0, careerScore: 0, xp: 0, coins: 0, sp: 0, starterMilestoneLevel: 0 };
+  };
+  const saveGuestProgress = (gp: GuestProgress): void => {
+    try {
+      localStorage.setItem(GUEST_PROG_KEY, JSON.stringify(gp));
+    } catch {
+      // ignore storage errors
+    }
+  };
+  const clearGuestProgress = (): void => {
+    try {
+      localStorage.removeItem(GUEST_PROG_KEY);
+    } catch {
+      // ignore storage errors
+    }
+  };
+
+  let lastSoloEndInfo: {
+    score: number;
+    prevBest: number;
+    isNewBest: boolean;
+    survived: number;
+    grazes: number;
+    victory: boolean;
+    isGuest: boolean;
+  } | null = null;
+
+  const renderEndProgressStrip = (opts: {
+    score: number;
+    prevBest: number;
+    xpDelta: number;
+    level: number;
+    levelProgressPct: number;
+    starterRunsCompleted: number;
+    starterLabel?: string | null;
+    nextObjective: string;
+    isGuest: boolean;
+    guestSp?: number;
+    guestCoins?: number;
+  }): void => {
+    const el = document.getElementById('end-progress-strip');
+    if (!el) return;
+    el.classList.remove('is-hidden');
+    const pbHtml =
+      opts.prevBest <= 0
+        ? `<span class="eps-pb">FIRST SCORE: ${opts.score.toLocaleString()}</span>`
+        : opts.score > opts.prevBest
+          ? `<span class="eps-pb">NEW BEST! +${(opts.score - opts.prevBest).toLocaleString()}</span>`
+          : `<span class="eps-pb short">BEST ${opts.prevBest.toLocaleString()} · ${(opts.prevBest - opts.score).toLocaleString()} SHORT</span>`;
+    const starterHtml = opts.starterLabel
+      ? `<div class="eps-starter">${opts.starterLabel}</div>`
+      : opts.starterRunsCompleted < 3
+        ? `<div class="eps-starter">STARTER RUNS ${opts.starterRunsCompleted}/3 · Next run awards bonus Coins &amp; SP</div>`
+        : '';
+    const guestHtml = opts.isGuest
+      ? `<div class="eps-guest"><span>Saved locally · ${opts.guestSp ?? 0} SP · ${opts.guestCoins ?? 0} C</span><button type="button" class="eps-guest-btn" id="btn-eps-signin">Sign in to sync</button></div>`
+      : '';
+    el.innerHTML = `
+      <div class="eps-top">
+        <span>+${opts.xpDelta} XP · LV ${opts.level} (${Math.round(opts.levelProgressPct)}%)</span>
+        ${pbHtml}
+      </div>
+      <div class="eps-xp-bar"><div class="eps-xp-fill" style="width:${Math.max(4, Math.min(100, Math.round(opts.levelProgressPct)))}%"></div></div>
+      ${starterHtml}
+      <div class="eps-next">NEXT: ${opts.nextObjective}</div>
+      ${guestHtml}
+    `;
+    el.querySelector<HTMLButtonElement>('#btn-eps-signin')?.addEventListener('click', () => {
+      void brawlLobby.openAuth();
+    });
+  };
+
   const applyUsernameEverywhere = async (username: string | null) => {
     coop.setUsername(username);
     brawlLobby.setUsername(username);
@@ -232,6 +332,36 @@ function bootstrap(): void {
       userPill.classList.toggle('guest-pill', !username);
     }
     if (username) {
+      const gp = loadGuestProgress();
+      if (gp.runsCompleted > 0) {
+        try {
+          const claimRes = await fetch('/api/progression/claim-guest', {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              runs: Math.min(3, gp.runsCompleted),
+              xp: Math.min(400, gp.xp),
+              coins: Math.min(350, gp.coins),
+              sp: Math.min(4, gp.sp),
+            }),
+          });
+          if (claimRes.ok) {
+            const cj = (await claimRes.json()) as {
+              ok?: boolean;
+              claimed?: boolean;
+              snapshot?: import('@shared/types.js').ProgressionSnapshot;
+            };
+            if (cj.snapshot) progression.applySnapshot(cj.snapshot);
+            if (cj.claimed) {
+              showToastMessage('Guest progress synced to your account!');
+            }
+            clearGuestProgress();
+          }
+        } catch {
+          // keep guest progress locally until next sign-in attempt
+        }
+      }
       await Promise.all([skillTree.refreshFromServer(), progression.refreshFromServer()]);
       await syncRolloverFromServer();
     }
@@ -384,6 +514,53 @@ function bootstrap(): void {
       }
       return res;
     },
+    onSoloEndLocal: (info) => {
+      lastSoloEndInfo = info;
+      const gp = loadGuestProgress();
+      if (info.isGuest) {
+        const xpGain = Math.max(10, Math.round(info.survived * 2 + info.grazes * 8 + (info.victory ? 80 : 20)));
+        let coinGain = (info.victory ? 50 : 20) + info.grazes * 3;
+        let spGain = info.victory ? 2 : info.survived >= 25 ? 1 : 0;
+        const prevBest = Math.max(gp.bestScore, info.prevBest);
+        gp.runsCompleted += 1;
+        gp.careerScore += info.score;
+        gp.bestScore = Math.max(gp.bestScore, info.score);
+        gp.xp += xpGain;
+        let starterLabel: string | null = null;
+        if (gp.runsCompleted >= 1 && gp.starterMilestoneLevel < 1) {
+          gp.starterMilestoneLevel = 1; coinGain += 60; spGain += 1;
+          starterLabel = 'STARTER RUN 1/3 UNLOCKED · +60 C · +1 SP';
+        } else if (gp.runsCompleted >= 2 && gp.starterMilestoneLevel < 2) {
+          gp.starterMilestoneLevel = 2; coinGain += 90; spGain += 1;
+          starterLabel = 'STARTER RUN 2/3 UNLOCKED · +90 C · +1 SP';
+        } else if (gp.runsCompleted >= 3 && gp.starterMilestoneLevel < 3) {
+          gp.starterMilestoneLevel = 3; coinGain += 150; spGain += 2;
+          starterLabel = 'STARTER RUN 3/3 COMPLETE · +150 C · +2 SP';
+        }
+        gp.coins += coinGain;
+        gp.sp += spGain;
+        saveGuestProgress(gp);
+        const lvl = Math.max(1, Math.floor(gp.xp / 200) + 1);
+        const pct = ((gp.xp % 200) / 200) * 100;
+        const nextObj =
+          gp.runsCompleted < 3
+            ? `Finish Starter Run ${gp.runsCompleted + 1}/3 for bonus Coins & SP`
+            : 'Sign in to claim Daily Bounties & unlock Skills';
+        renderEndProgressStrip({
+          score: info.score,
+          prevBest,
+          xpDelta: xpGain,
+          level: lvl,
+          levelProgressPct: pct,
+          starterRunsCompleted: Math.min(3, gp.runsCompleted),
+          starterLabel,
+          nextObjective: nextObj,
+          isGuest: true,
+          guestSp: gp.sp,
+          guestCoins: gp.coins,
+        });
+      }
+    },
     onRunSubmit: async (body) => {
       const submitPromise = submitRunOnServer(body);
       pendingSubmitPromise = submitPromise;
@@ -398,6 +575,28 @@ function bootstrap(): void {
       if (res?.ok) {
         if (res.progressionReward?.snapshot) {
           progression.applySnapshot(res.progressionReward.snapshot);
+          const rw = res.progressionReward;
+          const snap = rw.snapshot;
+          const nextObj =
+            snap.starterRunsCompleted < 3
+              ? `Finish Starter Run ${snap.starterRunsCompleted + 1}/3 for bonus Coins & SP`
+              : rw.soClose?.label
+                ? `${rw.soClose.label} (${rw.soClose.current}/${rw.soClose.target})`
+                : 'Complete a Daily Bounty in Vault';
+          const starterLabel = rw.starterMilestone
+            ? `${rw.starterMilestone.label.toUpperCase()} · +${rw.starterMilestone.coins} C · +${rw.starterMilestone.sp} SP${rw.starterMilestone.crateGranted ? ' · +CRATE' : ''}`
+            : null;
+          renderEndProgressStrip({
+            score: body.score,
+            prevBest: lastSoloEndInfo?.prevBest ?? 0,
+            xpDelta: rw.xpDelta,
+            level: snap.level,
+            levelProgressPct: snap.levelProgressPct,
+            starterRunsCompleted: snap.starterRunsCompleted,
+            starterLabel,
+            nextObjective: nextObj,
+            isGuest: false,
+          });
         }
         if (typeof res.currentDay === 'number' && res.currentDay !== currentDay) {
           await syncRolloverFromServer();

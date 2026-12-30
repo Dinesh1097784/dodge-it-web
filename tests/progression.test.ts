@@ -21,6 +21,7 @@ import {
   loadProgressionState,
   saveProgressionState,
   settleBrawlMatchProgression,
+  settleSoloRunProgression,
 } from '../src/server/routes/progression.js';
 import { getServerDayInfo } from '../src/server/lib/time.js';
 
@@ -575,5 +576,81 @@ describe('Unified Economy & 12 Retention / Progression Hooks', () => {
       body: JSON.stringify({ itemId: 'stamp_violet' }),
     });
     expect(buyVoid.status).toBe(200);
+  });
+
+  it('awards Starter Runs 1/2/3 milestone rewards exactly once and clamps idempotent guest claim', async () => {
+    const env = createTestEnv('StarterUser');
+    const deps = { redis: env.redis, now: env.getNow };
+    const baseTel = {
+      matchId: 'starter_m1',
+      theme: 'slate' as const,
+      survivedSec: 12,
+      ko: 0,
+      grazes: 1,
+      isWinner: false,
+      score: 60,
+    };
+
+    const r1 = await settleSoloRunProgression(deps, 'StarterUser', { ...baseTel, matchId: 'st_1' }, 1, false, env.getNow(), () => 0.99);
+    expect(r1?.starterMilestone).toEqual({
+      step: 1,
+      total: 3,
+      label: 'Starter Run 1/3',
+      coins: 60,
+      sp: 1,
+      crateGranted: false,
+    });
+    expect(r1?.snapshot.starterRunsCompleted).toBe(1);
+
+    const r2 = await settleSoloRunProgression(deps, 'StarterUser', { ...baseTel, matchId: 'st_2' }, 1, false, env.getNow(), () => 0.99);
+    expect(r2?.starterMilestone?.step).toBe(2);
+    expect(r2?.starterMilestone?.coins).toBe(90);
+    expect(r2?.starterMilestone?.sp).toBe(1);
+    expect(r2?.snapshot.starterRunsCompleted).toBe(2);
+
+    const r3 = await settleSoloRunProgression(deps, 'StarterUser', { ...baseTel, matchId: 'st_3' }, 1, false, env.getNow(), () => 0.99);
+    expect(r3?.starterMilestone?.step).toBe(3);
+    expect(r3?.starterMilestone?.coins).toBe(150);
+    expect(r3?.starterMilestone?.sp).toBe(2);
+    expect(r3?.starterMilestone?.crateGranted).toBe(true);
+    expect(r3?.crate).not.toBeNull();
+    expect(r3?.snapshot.ownedCosmetics).toEqual([]);
+    expect(r3?.snapshot.starterRunsCompleted).toBe(3);
+
+    // Run 4 must NOT re-trigger starter milestone
+    const r4 = await settleSoloRunProgression(deps, 'StarterUser', { ...baseTel, matchId: 'st_4' }, 1, false, env.getNow(), () => 0.99);
+    expect(r4?.starterMilestone).toBeNull();
+
+    // Fresh account guest claim: clamps oversized values, applies once, idempotent on retry
+    const gEnv = createTestEnv('NewGuestUser');
+    const c1 = await gEnv.app.request('/api/progression/claim-guest', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ runs: 99, xp: 99999, coins: 99999, sp: 999 }),
+    });
+    expect(c1.status).toBe(200);
+    const j1 = (await c1.json()) as {
+      ok: boolean;
+      claimed: boolean;
+      xpAdded: number;
+      coinsAdded: number;
+      spAdded: number;
+      snapshot: { xp: number; coins: number; skillPoints: number; starterRunsCompleted: number };
+    };
+    expect(j1.claimed).toBe(true);
+    expect(j1.xpAdded).toBe(400);
+    expect(j1.coinsAdded).toBe(350);
+    expect(j1.spAdded).toBe(4);
+    expect(j1.snapshot.starterRunsCompleted).toBe(3);
+
+    const c2 = await gEnv.app.request('/api/progression/claim-guest', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ runs: 2, xp: 200, coins: 200, sp: 2 }),
+    });
+    expect(c2.status).toBe(200);
+    const j2 = (await c2.json()) as { claimed: boolean; snapshot: { coins: number } };
+    expect(j2.claimed).toBe(false);
+    expect(j2.snapshot.coins).toBe(j1.snapshot.coins);
   });
 });

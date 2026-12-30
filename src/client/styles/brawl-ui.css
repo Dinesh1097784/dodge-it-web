@@ -817,11 +817,11 @@ body.skills-screen-active #live-board {
   top: 50%;
   transform: translateY(-48%);
   pointer-events: auto;
-  max-height: calc(100vh - 110px);
+  max-height: calc(100vh - 96px);
   overflow-y: auto;
-  width: 300px;
+  width: 312px;
   box-sizing: border-box;
-  padding: 20px;
+  padding: 16px 18px;
   background: var(--rc-bg);
   color: var(--rc-ink);
   border: 2.5px solid var(--rc-border);
@@ -829,8 +829,141 @@ body.skills-screen-active #live-board {
   box-shadow: 7px 7px 0 var(--rc-shadow);
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 10px;
   font-family: 'IBM Plex Sans', sans-serif;
+}
+.ygg-preview-wrap {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  max-height: 148px;
+  background: #0f172a;
+  border: 2px solid var(--rc-border);
+  overflow: hidden;
+  border-radius: 4px;
+}
+.ygg-preview-video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.ygg-preview-badge {
+  position: absolute;
+  left: 6px;
+  bottom: 6px;
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: #f6eeda;
+  background: rgba(15, 23, 42, 0.84);
+  border: 1px solid rgba(246, 238, 218, 0.35);
+  padding: 2px 5px;
+  border-radius: 3px;
+  pointer-events: none;
+}
+
+/* Phase C: Compact Solo Daily Post-Match Progress Strip */
+.end-progress-strip {
+  margin: 8px 0 10px;
+  padding: 10px 12px;
+  background: #efe5cc;
+  border: 2px solid #1f1712;
+  box-shadow: 3px 3px 0 #1f1712;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 11.5px;
+  color: #1f1712;
+}
+.end-progress-strip.is-hidden {
+  display: none;
+}
+.eps-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+.eps-pb {
+  padding: 1px 6px;
+  border-radius: 3px;
+  border: 1.5px solid #1f1712;
+  background: #d1fae5;
+  color: #065f46;
+}
+.eps-pb.short {
+  background: #fef3c7;
+  color: #92400e;
+}
+.eps-xp-bar {
+  height: 7px;
+  width: 100%;
+  background: rgba(31, 23, 18, 0.14);
+  border: 1.5px solid #1f1712;
+  overflow: hidden;
+}
+.eps-xp-fill {
+  height: 100%;
+  background: #16a34a;
+  width: 0%;
+  transition: width 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.eps-next {
+  font-size: 11px;
+  font-weight: 600;
+  color: #3f3126;
+  line-height: 1.3;
+}
+.eps-starter {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #0c4a6e;
+  background: #e0f2fe;
+  border: 1.5px solid #0284c7;
+  padding: 3px 7px;
+}
+.eps-guest {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: #4b3a2e;
+  border-top: 1px dashed rgba(31, 23, 18, 0.25);
+  padding-top: 5px;
+}
+.eps-guest-btn {
+  appearance: none;
+  background: #1f1712;
+  color: #f6eeda;
+  border: 1.5px solid #1f1712;
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  padding: 2px 7px;
+  cursor: pointer;
+}
+.eps-guest-btn:hover {
+  background: #3f3126;
+}
+.mh-next-obj {
+  margin-top: 8px;
+  padding: 6px 8px;
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #173827;
+  background: rgba(23, 56, 39, 0.09);
+  border-left: 3px solid #173827;
 }
 
 .ygg-pc-head {

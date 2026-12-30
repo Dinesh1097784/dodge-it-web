@@ -935,6 +935,8 @@ export interface ProgressionSnapshot {
   equippedRunes: Array<RuneId | null>;
   unlockedRuneSockets: number;
   combatModifiers: ComputedCombatModifiers;
+  starterRunsCompleted: number;
+  starterMilestoneLevel: number;
 }
 
 export type MaterialGrade = 'scrap' | 'refined' | 'pristine';
@@ -1001,6 +1003,15 @@ export interface MatchRewardTelemetry {
   secretTriggers?: SecretAchievementId[];
 }
 
+export interface StarterMilestoneReward {
+  step: number;
+  total: number;
+  label: string;
+  coins: number;
+  sp: number;
+  crateGranted: boolean;
+}
+
 export interface MatchRewardSummary {
   matchId?: string;
   xpDelta: number;
@@ -1015,6 +1026,7 @@ export interface MatchRewardSummary {
   completedBounties: string[];
   newlyUnlockedSecrets: SecretAchievementDef[];
   crate: CrateRewardResult | null;
+  starterMilestone?: StarterMilestoneReward | null;
   soClose: SoCloseHighlight | null;
   materialDrops: MaterialDropEntry[];
   snapshot: ProgressionSnapshot;

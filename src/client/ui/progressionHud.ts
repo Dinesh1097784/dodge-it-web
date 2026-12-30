@@ -1777,6 +1777,19 @@ export class ProgressionController {
       </div>`
       : '';
 
+    const starterHtml = reward.starterMilestone
+      ? `<div class="mh-next-obj">STARTER BONUS: ${reward.starterMilestone.label} (+${reward.starterMilestone.coins} C · +${reward.starterMilestone.sp} SP${reward.starterMilestone.crateGranted ? ' · +CRATE' : ''})</div>`
+      : '';
+    const nextObjText =
+      (reward.snapshot?.starterRunsCompleted ?? 3) < 3
+        ? `Starter Runs ${reward.snapshot.starterRunsCompleted}/3 — next run unlocks bonus Coins & SP`
+        : reward.soClose?.label
+          ? `${reward.soClose.label} (${reward.soClose.current}/${reward.soClose.target})`
+          : '';
+    const nextObjHtml = nextObjText
+      ? `<div class="mh-next-obj">NEXT: ${nextObjText}</div>`
+      : '';
+
     el.style.display = 'block';
     el.innerHTML = `
       <div class="mh-card">
@@ -1808,6 +1821,8 @@ export class ProgressionController {
         </div>
         ${extraMatsHtml}
         ${masteryHtml}
+        ${starterHtml}
+        ${nextObjHtml}
         ${crateHtml}
       </div>
     `;

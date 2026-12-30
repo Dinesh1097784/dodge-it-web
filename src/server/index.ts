@@ -46,6 +46,8 @@ const MIME_TYPES: Record<string, string> = {
   '.woff': 'font/woff',
   '.woff2': 'font/woff2',
   '.ttf': 'font/ttf',
+  '.mp4': 'video/mp4',
+  '.webm': 'video/webm',
 };
 
 export function createApp(overrides?: Partial<ServerDeps>): Hono {
@@ -99,13 +101,36 @@ function tryServeStatic(req: IncomingMessage, res: ServerResponse, clientDir: st
   }
 
   const ext = path.extname(target).toLowerCase();
-  res.statusCode = 200;
+  const stat = fs.statSync(target);
+  const totalSize = stat.size;
   res.setHeader('Content-Type', MIME_TYPES[ext] || 'application/octet-stream');
+  res.setHeader('Accept-Ranges', 'bytes');
   if (ext === '.html') {
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
   } else {
     res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
   }
+  const rangeHeader = req.headers.range;
+  if (rangeHeader && typeof rangeHeader === 'string' && rangeHeader.startsWith('bytes=')) {
+    const match = /^bytes=(\d*)-(\d*)$/.exec(rangeHeader.trim());
+    if (match) {
+      const start = match[1] ? Number.parseInt(match[1], 10) : 0;
+      const end = match[2] ? Math.min(totalSize - 1, Number.parseInt(match[2], 10)) : totalSize - 1;
+      if (Number.isFinite(start) && Number.isFinite(end) && start >= 0 && start <= end && start < totalSize) {
+        res.statusCode = 206;
+        res.setHeader('Content-Range', `bytes ${start}-${end}/${totalSize}`);
+        res.setHeader('Content-Length', String(end - start + 1));
+        if (method === 'HEAD') {
+          res.end();
+          return true;
+        }
+        fs.createReadStream(target, { start, end }).pipe(res);
+        return true;
+      }
+    }
+  }
+  res.statusCode = 200;
+  res.setHeader('Content-Length', String(totalSize));
   if (method === 'HEAD') {
     res.end();
     return true;

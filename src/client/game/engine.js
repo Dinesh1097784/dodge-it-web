@@ -9566,7 +9566,8 @@ export function bootGame(hooks = {}) {
       const bossPts = bossSlain ? 400 : 0;
       const rawScore = player.score + timePts + shieldPts + bossPts;
       const finalScore = Math.round(rawScore * getScoreMultiplier());
-      const isNewBest = finalScore > runMemory.bestScore && runMemory.bestScore > 0;
+      const prevBestScore = Math.max(0, Number((runMemory.personalBests && runMemory.personalBests[currentGameLevel]) || runMemory.bestScore || 0));
+      const isNewBest = finalScore > prevBestScore && prevBestScore > 0;
 
       if (victory) {
         sound.playVictory();
@@ -9660,6 +9661,17 @@ export function bootGame(hooks = {}) {
           serverMetaEl.classList.remove('is-hidden');
           serverMetaEl.innerHTML = '<div class="end-meta-guest">Submitting score to Daily &amp; Career boards...</div>';
         }
+      }
+      if (typeof hooks.onSoloEndLocal === 'function') {
+        hooks.onSoloEndLocal({
+          score: finalScore,
+          prevBest: prevBestScore,
+          isNewBest: Boolean(isNewBest),
+          survived: Number(survived.toFixed(2)),
+          grazes: player.grazes,
+          victory,
+          isGuest: Boolean(isGuestUser || !serverUsername)
+        });
       }
 
       if (capturedSession && !capturedSession.submitted && typeof hooks.onRunSubmit === 'function') {
