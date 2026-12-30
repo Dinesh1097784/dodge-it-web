@@ -272,7 +272,7 @@ async function resolveUsername(deps: ServerDeps): Promise<string | null> {
   if (typeof ctxUser === 'string' && ctxUser.length > 0) {
     return ctxUser;
   }
-  return (await deps.reddit.getCurrentUsername()) ?? null;
+  return (await deps.auth.getCurrentUsername()) ?? null;
 }
 
 export function createRoomRoutes(deps: ServerDeps): Hono {
@@ -317,9 +317,9 @@ export function createRoomRoutes(deps: ServerDeps): Hono {
   }
 
   router.post('/create', async (c) => {
-    const username = (await deps.reddit.getCurrentUsername()) ?? null;
+    const username = (await deps.auth.getCurrentUsername()) ?? null;
     if (!username) {
-      return c.json({ ok: false, error: 'Log in to Reddit to play Co-op' }, 401);
+      return c.json({ ok: false, error: 'Sign in to play Custom rooms' }, 401);
     }
 
     let rawBody: unknown;
@@ -476,9 +476,9 @@ export function createRoomRoutes(deps: ServerDeps): Hono {
   });
 
   router.post('/join', async (c) => {
-    const username = (await deps.reddit.getCurrentUsername()) ?? null;
+    const username = (await deps.auth.getCurrentUsername()) ?? null;
     if (!username) {
-      return c.json({ ok: false, error: 'Log in to Reddit to play Co-op' }, 401);
+      return c.json({ ok: false, error: 'Sign in to play Custom rooms' }, 401);
     }
 
     let rawBody: unknown;
@@ -589,7 +589,7 @@ export function createRoomRoutes(deps: ServerDeps): Hono {
   });
 
   router.post('/:id/heartbeat', async (c) => {
-    const username = (await deps.reddit.getCurrentUsername()) ?? null;
+    const username = (await deps.auth.getCurrentUsername()) ?? null;
     if (!username) return c.json({ ok: false, error: 'Authentication required' }, 401);
 
     const id = c.req.param('id').trim();
@@ -616,7 +616,7 @@ export function createRoomRoutes(deps: ServerDeps): Hono {
   });
 
   router.post('/:id/config', async (c) => {
-    const username = (await deps.reddit.getCurrentUsername()) ?? null;
+    const username = (await deps.auth.getCurrentUsername()) ?? null;
     if (!username) return c.json({ ok: false, error: 'Authentication required' }, 401);
 
     const id = c.req.param('id').trim();
@@ -695,7 +695,7 @@ export function createRoomRoutes(deps: ServerDeps): Hono {
   });
 
   router.post('/:id/start', async (c) => {
-    const username = (await deps.reddit.getCurrentUsername()) ?? null;
+    const username = (await deps.auth.getCurrentUsername()) ?? null;
     if (!username) return c.json({ ok: false, error: 'Authentication required' }, 401);
 
     const id = c.req.param('id').trim();
@@ -752,7 +752,7 @@ export function createRoomRoutes(deps: ServerDeps): Hono {
   });
 
   router.post('/:id/lobby', async (c) => {
-    const username = (await deps.reddit.getCurrentUsername()) ?? null;
+    const username = (await deps.auth.getCurrentUsername()) ?? null;
     if (!username) return c.json({ ok: false, error: 'Authentication required' }, 401);
 
     const id = c.req.param('id').trim();
@@ -795,7 +795,7 @@ export function createRoomRoutes(deps: ServerDeps): Hono {
   });
 
   router.post('/:id/leave', async (c) => {
-    const username = (await deps.reddit.getCurrentUsername()) ?? null;
+    const username = (await deps.auth.getCurrentUsername()) ?? null;
     if (!username) return c.json({ ok: false, error: 'Authentication required' }, 401);
 
     const id = c.req.param('id').trim();

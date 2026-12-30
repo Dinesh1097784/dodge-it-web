@@ -358,7 +358,7 @@ export class LeaderboardController {
       empty.className = 'lb-empty';
       empty.textContent = isOffline
         ? isStandaloneFile
-          ? 'Live Reddit leaderboard unavailable in local standalone mode.'
+          ? 'Live leaderboard unavailable in local standalone mode.'
           : 'Temporarily unable to load leaderboard — select a tab to retry.'
         : 'Fetching leaderboard...';
       this.listEl.appendChild(empty);

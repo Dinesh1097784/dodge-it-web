@@ -21,8 +21,7 @@ import { createSkillsRoutes } from './routes/skills.js';
 import { attachBrawlWebSocketServer } from './ws/server.js';
 
 export type {
-  RedditAdapter,
-  RedditPostRef,
+  AuthAdapter,
   RealtimeAdapter,
   RedisStore,
   RedisZEntry,

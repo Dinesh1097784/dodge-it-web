@@ -34,20 +34,8 @@ export function statsKey(day: number): string {
   return `${SEASON_PREFIX}stats:${day}`;
 }
 
-export function dailyPostMetaKey(): string {
-  return `${SEASON_PREFIX}daily:current_post`;
-}
-
-export function dailyPostByDayKey(day: number): string {
-  return `${SEASON_PREFIX}daily:post:${day}`;
-}
-
 export function dailyRolloverLockKey(day: number): string {
   return `${SEASON_PREFIX}daily:rollover:${day}`;
-}
-
-export function shareRateLimitKey(username: string, day: number): string {
-  return `ratelimit:share:${day}:${username}`;
 }
 
 export function realtimeThrottleKey(day: number, tier: Tier): string {

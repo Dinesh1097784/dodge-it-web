@@ -32,10 +32,8 @@ function createTestEnv(initialUser = 'Alice', startNowMs = Date.UTC(2026, 11, 27
   const app = createApp({
     redis,
     now: () => nowMs,
-    reddit: {
+    auth: {
       getCurrentUsername: async () => user,
-      submitCustomPost: async () => ({ id: 'p1' }),
-      submitComment: async () => ({ id: 'c1' }),
     },
   });
   return {

@@ -1,7 +1,7 @@
 /* ============================================================================
    DODGE IT — Editorial Print Card ("Postcard") Brawl, Party Up, Map Vote &
    Nine-Worlds Pixel Yggdrasil Skill Tree Styles
-   Inherits theme-matched --rc-* tokens from devvit-ui.css (.lb-card / .coop-card).
+   Inherits theme-matched --rc-* tokens from app-ui.css (.lb-card / .coop-card).
    ============================================================================ */
 
 .brawl-user-btn {

@@ -17,8 +17,6 @@ import type {
   PovMode,
   RunSubmitBody,
   RunSubmitResponse,
-  ShareRunBody,
-  ShareRunResponse,
   ThemeKey,
   Tier,
   WeaponGrade,
@@ -103,7 +101,6 @@ export interface GameEngineHooks {
     victory: boolean;
     isGuest: boolean;
   }) => void;
-  onShareRun?: (body: ShareRunBody) => Promise<ShareRunResponse>;
   isLeaderboardOpen?: () => boolean;
   closeLeaderboard?: () => void;
   isCoopOpen?: () => boolean;

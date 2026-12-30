@@ -6,8 +6,6 @@ import type {
   RunStartResponse,
   RunSubmitBody,
   RunSubmitResponse,
-  ShareRunBody,
-  ShareRunResponse,
 } from '@shared/types';
 
 async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
@@ -104,19 +102,5 @@ export async function fetchLeaderboard(scope: LeaderboardScope): Promise<Leaderb
     );
   } catch {
     return null;
-  }
-}
-
-export async function shareRunOnServer(body: ShareRunBody): Promise<ShareRunResponse> {
-  try {
-    return await requestJson<ShareRunResponse>('/api/share', {
-      method: 'POST',
-      body: JSON.stringify(body),
-    });
-  } catch (err) {
-    return {
-      ok: false,
-      error: err instanceof Error ? err.message : 'Share failed',
-    };
   }
 }

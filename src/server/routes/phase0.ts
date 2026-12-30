@@ -8,7 +8,7 @@ export function createPhase0Routes(deps: ServerDeps): Hono {
   router.get('/status', async (c) => {
     const nowMs = deps.now();
     const dayInfo = getServerDayInfo(nowMs);
-    const username = (await deps.reddit.getCurrentUsername()) ?? null;
+    const username = (await deps.auth.getCurrentUsername()) ?? null;
     return c.json({
       ok: true,
       phase0: 'ready',
@@ -19,7 +19,7 @@ export function createPhase0Routes(deps: ServerDeps): Hono {
   });
 
   router.post('/redis-check', async (c) => {
-    const username = (await deps.reddit.getCurrentUsername()) ?? null;
+    const username = (await deps.auth.getCurrentUsername()) ?? null;
     if (!username) {
       return c.json({ ok: false, error: 'Authentication required' }, 401);
     }
@@ -77,7 +77,7 @@ export function createPhase0Routes(deps: ServerDeps): Hono {
   });
 
   router.post('/realtime-check', async (c) => {
-    const username = (await deps.reddit.getCurrentUsername()) ?? null;
+    const username = (await deps.auth.getCurrentUsername()) ?? null;
     if (!username) {
       return c.json({ ok: false, error: 'Authentication required' }, 401);
     }

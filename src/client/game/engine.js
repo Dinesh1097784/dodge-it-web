@@ -789,10 +789,6 @@ export function bootGame(hooks = {}) {
         this._tone({ type: 'triangle', f0: 783.99 * j, dur: 0.18, vol: 0.16, delay: 0.055, cutoff: 4200 });
       }
 
-      playUpvote() {
-        this.playPickup();
-      }
-
       playUiClick() {
         if (!this._canPlay('uiClick', 40)) return;
         this._tone({ type: 'sine', f0: 680, f1: 420, dur: 0.038, vol: 0.08, cutoff: 2600 });
@@ -1665,9 +1661,8 @@ export function bootGame(hooks = {}) {
       }
     };
     const RANK_ORDER = { 'C': 1, 'B': 2, 'A': 3, 'S': 4, 'S+': 5 };
-    let devvitRivals = null;
-    let devvitHeatmap = null;
-    let lastRunShareText = '';
+    let serverRivals = null;
+    let serverHeatmap = null;
     let toastTimer = null;
 
     function showToast(msg) {
@@ -1810,21 +1805,6 @@ export function bootGame(hooks = {}) {
         rightEl.classList.remove('show');
       }
     }
-
-    // Optional Devvit Web host bridge (hydrates real subreddit rivals & shared heatmap when embedded)
-    window.addEventListener('message', (e) => {
-      const data = e.data;
-      if (!data || typeof data !== 'object') return;
-      if (data.type === 'DEVVIT_CONTEXT') {
-        if (Array.isArray(data.rivals) && data.rivals.length >= 4) devvitRivals = data.rivals.slice(0, 4);
-        if (Array.isArray(data.heatmap)) devvitHeatmap = data.heatmap;
-        if (typeof data.bestScore === 'number' && data.bestScore > runMemory.bestScore) {
-          runMemory.bestScore = data.bestScore;
-          if (data.bestRank) runMemory.bestRank = data.bestRank;
-          renderMemoryUI();
-        }
-      }
-    });
 
     // =========================================================================
     // 3. THREE.JS SCENE & LIGHTING
@@ -5714,8 +5694,8 @@ export function bootGame(hooks = {}) {
     // 7. SOLID AI RIVAL BOTS & HEATMAP
     // =========================================================================
     const DAILY_BOT_POOL = [
-      'u/kaito_99', 'u/pixel_drift', 'u/zenith_gg', 'u/r_clutch',
-      'u/snoo_dash', 'u/karma_loop', 'u/octa_flux', 'u/void_hopper'
+      'kaito_99', 'pixel_drift', 'zenith_gg', 'clutch_r',
+      'mecha_dash', 'pulse_loop', 'octa_flux', 'void_hopper'
     ];
     const BOT_COLORS = [0xFBBF24, 0xA78BFA, 0xFB923C, 0xE879F9];
     function getActiveBotDefs(countOverride = null) {
@@ -5731,8 +5711,8 @@ export function bootGame(hooks = {}) {
         }
         return defs;
       }
-      if (devvitRivals && devvitRivals.length >= 4) {
-        return devvitRivals.map((r, i) => ({
+      if (serverRivals && serverRivals.length >= 4) {
+        return serverRivals.map((r, i) => ({
           name: typeof r === 'string' ? r : (r.name || DAILY_BOT_POOL[i]),
           color: BOT_COLORS[i],
           startAng: 0.6 + i * 1.55
@@ -5757,8 +5737,8 @@ export function bootGame(hooks = {}) {
         const r = 2.0 + Math.sqrt(hRng()) * 10.6;
         deathHeatmap.push({ x: Math.cos(a) * r, z: Math.sin(a) * r, isLocal: false });
       }
-      if (Array.isArray(devvitHeatmap)) {
-        devvitHeatmap.slice(-40).forEach((p) => {
+      if (Array.isArray(serverHeatmap)) {
+        serverHeatmap.slice(-40).forEach((p) => {
           if (typeof p.x === 'number' && typeof p.z === 'number') deathHeatmap.push({ x: p.x, z: p.z, isLocal: false });
         });
       }
@@ -10058,10 +10038,6 @@ export function bootGame(hooks = {}) {
       const themeName = THEMES[currentThemeKey] ? THEMES[currentThemeKey].name : 'Slate';
       const gameLvlLabel = (GAME_LEVEL_PROFILES[currentGameLevel] || GAME_LEVEL_PROFILES.medium).label;
       const lvlLabel = (BOT_LEVEL_PROFILES[currentBotLevel] || BOT_LEVEL_PROFILES.medium).label;
-      lastRunShareText =
-        `DODGE IT #${DAILY_NUM} (${themeName} · ${gameLvlLabel} Lv ${currentArenaLevel} · ${lvlLabel} Bots)\n` +
-        `Rank ${rank} · ${survived.toFixed(1)}s · ${player.grazes} Grazes · ${player.ringOuts} KOs · ${finalScore.toLocaleString()} PTS`;
-
       if (window.parent && window.parent !== window) {
         window.parent.postMessage({ type: 'RUN_COMPLETE', day: DAILY_NUM, gameLevel: currentGameLevel, arenaLevel: currentArenaLevel, botLevel: currentBotLevel, score: finalScore, rank, victory, grazes: player.grazes, ringOuts: player.ringOuts }, '*');
       }
@@ -10270,41 +10246,6 @@ export function bootGame(hooks = {}) {
         }).catch(() => {});
       }
     }
-
-    document.getElementById('btn-share').addEventListener('click', () => {
-      if (!lastRunShareText) return;
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(lastRunShareText).catch(() => {});
-      }
-      if (window.parent && window.parent !== window) {
-        window.parent.postMessage({ type: 'SHARE_RUN', text: lastRunShareText }, '*');
-      }
-      if (typeof hooks.onShareRun === 'function' && lastRunMeta) {
-        showToast('Copied! Posting to daily thread...');
-        hooks.onShareRun({
-          text: lastRunShareText,
-          day: lastRunMeta.day,
-          score: lastRunMeta.score,
-          tier: lastRunMeta.tier,
-          arenaLevel: lastRunMeta.arenaLevel,
-          botLevel: lastRunMeta.botLevel,
-          rank: lastRunMeta.rank,
-          victory: lastRunMeta.victory
-        }).then((res) => {
-          if (res && res.ok) {
-            showToast('Posted to daily thread & copied!');
-          } else if (isGuestUser || !serverUsername) {
-            showToast('Copied! Log in to post on daily thread');
-          } else {
-            showToast(res && res.error ? `Copied! (${res.error})` : 'Run card copied!');
-          }
-        }).catch(() => {
-          showToast('Run card copied!');
-        });
-      } else {
-        showToast('Run card copied! Paste in comments');
-      }
-    });
 
     // =========================================================================
     // 10B. PRE-GAME 5-SLIDE TUTORIAL POPUP (SHOWN ONCE PER PLAYER)
@@ -13631,7 +13572,7 @@ export function bootGame(hooks = {}) {
         ? initData.rivals.filter((r) => typeof r === 'string' && r.trim().length > 0).slice(0, 4)
         : [];
       if (validRivals.length >= 4) {
-        devvitRivals = validRivals;
+        serverRivals = validRivals;
       } else if (validRivals.length > 0) {
         const shift = DAILY_NUM % DAILY_BOT_POOL.length;
         const merged = [...validRivals];
@@ -13639,9 +13580,9 @@ export function bootGame(hooks = {}) {
           const candidate = DAILY_BOT_POOL[(shift + i * 2) % DAILY_BOT_POOL.length];
           if (!merged.includes(candidate)) merged.push(candidate);
         }
-        devvitRivals = merged;
+        serverRivals = merged;
       } else {
-        devvitRivals = null;
+        serverRivals = null;
       }
 
       if (!userPickedTheme && gameState === 'START') {
@@ -15418,7 +15359,7 @@ export function bootGame(hooks = {}) {
           }
           if (localAlive && dPlayer < (sh.rad || 0.35) + PLAYER_RADIUS + 0.25) {
             if (sh.devSim) {
-              const attackerName = sh.ownerUsername || 'u/test_enemy';
+              const attackerName = sh.ownerUsername || 'test_enemy';
               if (sh.kind === 'lasso_swap') {
                 applyBrawlRelay(attackerName, 'brawl_swap', {
                   target: coopSession.localUsername,
@@ -16323,7 +16264,7 @@ export function bootGame(hooks = {}) {
           shotId,
           isLocal: false,
           devSim: true,
-          ownerUsername: 'u/test_enemy',
+          ownerUsername: 'test_enemy',
           ownerTeam: 99,
           kind,
           x: sx,

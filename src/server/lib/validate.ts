@@ -17,7 +17,6 @@ import type {
   RunRank,
   RunStartBody,
   RunSubmitBody,
-  ShareRunBody,
   ThemeKey,
   Tier,
 } from '@shared/types.js';
@@ -201,60 +200,4 @@ export function validateRunAntiCheat(
   }
 
   return { ok: true };
-}
-
-export function validateShareRunBody(
-  raw: unknown,
-): { ok: true; data: ShareRunBody } | { ok: false; error: string } {
-  if (!raw || typeof raw !== 'object') {
-    return { ok: false, error: 'Request body must be a JSON object' };
-  }
-  const body = raw as Record<string, unknown>;
-
-  if (typeof body.text !== 'string' || body.text.trim().length === 0) {
-    return { ok: false, error: 'Missing share text' };
-  }
-  if (body.text.length > 500) {
-    return { ok: false, error: 'Share text exceeds 500 characters' };
-  }
-  if (typeof body.day !== 'number' || !Number.isInteger(body.day) || body.day < 1) {
-    return { ok: false, error: 'Invalid day' };
-  }
-  if (!isValidTier(body.tier)) {
-    return { ok: false, error: 'Invalid tier' };
-  }
-  if (!isValidArenaLevel(body.arenaLevel)) {
-    return { ok: false, error: 'Invalid arenaLevel' };
-  }
-  if (!isValidBotLevel(body.botLevel)) {
-    return { ok: false, error: 'Invalid botLevel' };
-  }
-  if (!isValidRunRank(body.rank)) {
-    return { ok: false, error: 'Invalid rank' };
-  }
-  if (typeof body.victory !== 'boolean') {
-    return { ok: false, error: 'Invalid victory flag' };
-  }
-  if (
-    typeof body.score !== 'number' ||
-    !Number.isFinite(body.score) ||
-    body.score < 0 ||
-    body.score > SCORE_CEILINGS[body.tier]
-  ) {
-    return { ok: false, error: 'Invalid score' };
-  }
-
-  return {
-    ok: true,
-    data: {
-      text: body.text.trim(),
-      day: body.day,
-      score: Math.round(body.score),
-      tier: body.tier,
-      arenaLevel: body.arenaLevel,
-      botLevel: body.botLevel,
-      rank: body.rank,
-      victory: body.victory,
-    },
-  };
 }

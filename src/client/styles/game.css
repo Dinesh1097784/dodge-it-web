@@ -144,13 +144,6 @@
       font-size: 14px;
     }
 
-    .float-pop.upvote {
-      color: #FFFFFF;
-      background: linear-gradient(135deg, #FF4500, #F59E0B);
-      border: 1px solid rgba(255, 255, 255, 0.45);
-      box-shadow: 0 4px 18px rgba(255, 69, 0, 0.65);
-    }
-
     #hit-vignette {
       position: fixed;
       inset: 0;

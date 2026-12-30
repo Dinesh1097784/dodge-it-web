@@ -38,7 +38,7 @@ function advance(match: BrawlMatch, seconds: number): void {
 }
 
 describe('DODGE IT Standalone Brawl Simulation & Systems', () => {
-  it('defines 2:30 duration, 120s Sudden Death, 8 standalone weapons, 6 two-stage skills, and 6s Slate Snoo buff', () => {
+  it('defines 2:30 duration, 120s Sudden Death, 8 standalone weapons, 6 two-stage skills, and 6s Slate Mecha buff', () => {
     expect(BRAWL_DURATION).toBe(150);
     expect(BRAWL_SUDDEN_DEATH_AT).toBe(120);
     expect(BRAWL_START_STOCK).toBe(3);
@@ -130,16 +130,16 @@ describe('DODGE IT Standalone Brawl Simulation & Systems', () => {
     expect(match.projectiles.some((pr) => pr.id === 999)).toBe(true);
   });
 
-  it('grants 6-second Slate Snoo buff from Mega Graze Core', () => {
+  it('grants 6-second Slate Mecha buff from Mega Graze Core', () => {
     const match = new BrawlMatch({
-      matchId: 'm_snoo',
+      matchId: 'm_mecha',
       mode: 'solos',
       theme: 'slate',
       humans: [{ username: 'Ace', teamId: 0, equippedSkills: ['hulk_leap', 'grapple_slingshot'] }],
       rng: seededRng(99),
     });
     match.introTimer = 0;
-    match.triggerBossEvent('slate_snoo');
+    match.triggerBossEvent('slate_mecha');
     const ace = match.actors.find((a) => a.id === 'Ace')!;
     ace.x = 0;
     ace.z = 0;
@@ -326,10 +326,8 @@ describe('DODGE IT Standalone Brawl Simulation & Systems', () => {
     let currentUser: string | null = 'Tester1';
     const app = createApp({
       redis,
-      reddit: {
+      auth: {
         getCurrentUsername: async () => currentUser,
-        submitCustomPost: async () => ({ id: 'p1' }),
-        submitComment: async () => ({ id: 'c1' }),
       },
     });
 
@@ -426,10 +424,8 @@ describe('DODGE IT Standalone Brawl Simulation & Systems', () => {
 
     const app = createApp({
       redis,
-      reddit: {
+      auth: {
         getCurrentUsername: async () => 'Alpha',
-        submitCustomPost: async () => ({ id: 'p1' }),
-        submitComment: async () => ({ id: 'c1' }),
       },
     });
     const res = await app.request('/api/brawl/rank');

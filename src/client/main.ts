@@ -8,7 +8,7 @@ import '@fontsource/ibm-plex-sans/400.css';
 import '@fontsource/ibm-plex-sans/500.css';
 
 import './styles/game.css';
-import './styles/devvit-ui.css';
+import './styles/app-ui.css';
 import './styles/brawl-ui.css';
 
 import { getDailyInfo } from '@shared/constants';
@@ -16,7 +16,6 @@ import type { RunSubmitResponse, ThemeKey, Tier } from '@shared/types';
 import { bootGame, type GameEngineHandle } from './game/engine.js';
 import {
   fetchInit,
-  shareRunOnServer,
   startRunOnServer,
   submitRunOnServer,
 } from './net/api';
@@ -605,7 +604,6 @@ function bootstrap(): void {
       }
       return res;
     },
-    onShareRun: async (body) => shareRunOnServer(body),
     isLeaderboardOpen: () => leaderboard.isOpen(),
     closeLeaderboard: () => leaderboard.closeModal(),
     isCoopOpen: () =>

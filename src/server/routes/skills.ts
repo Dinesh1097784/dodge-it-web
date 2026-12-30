@@ -98,13 +98,13 @@ export function createSkillsRoutes(deps: ServerDeps): Hono {
   const app = new Hono();
 
   app.get('/', async (c) => {
-    const username = await deps.reddit.getCurrentUsername();
+    const username = await deps.auth.getCurrentUsername();
     const state = await getPlayerSkills(deps.redis, username);
     return c.json({ ok: true, username: username ?? null, ...state });
   });
 
   app.post('/unlock', async (c) => {
-    const username = await deps.reddit.getCurrentUsername();
+    const username = await deps.auth.getCurrentUsername();
     if (!username) {
       return c.json({ ok: false, error: 'Pick a username first to unlock skills.' }, 401);
     }
@@ -142,7 +142,7 @@ export function createSkillsRoutes(deps: ServerDeps): Hono {
   });
 
   app.post('/equip', async (c) => {
-    const username = await deps.reddit.getCurrentUsername();
+    const username = await deps.auth.getCurrentUsername();
     if (!username) {
       return c.json({ ok: false, error: 'Pick a username first to equip skills.' }, 401);
     }

@@ -112,7 +112,7 @@ export function createBrawlRankRoutes(deps: ServerDeps): Hono {
   const app = new Hono();
 
   app.get('/', async (c) => {
-    const username = (await deps.reddit.getCurrentUsername()) ?? null;
+    const username = (await deps.auth.getCurrentUsername()) ?? null;
     const profile = await getPlayerBrawlRank(deps.redis, username);
     const total = await deps.redis.zCard(BRAWL_RANK_LB_KEY);
     const entries =

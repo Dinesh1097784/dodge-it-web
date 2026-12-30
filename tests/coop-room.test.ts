@@ -163,15 +163,9 @@ function createCoopHarness(initialNowMs = Date.UTC(2026, 11, 7, 12, 0, 0)) {
 
   const deps: Partial<ServerDeps> = {
     redis,
-    reddit: {
+    auth: {
       async getCurrentUsername() {
         return currentUser;
-      },
-      async submitCustomPost() {
-        return { id: 't3_post_1' };
-      },
-      async submitComment() {
-        return { id: 't1_comment_1' };
       },
     },
     realtime: {
@@ -179,10 +173,7 @@ function createCoopHarness(initialNowMs = Date.UTC(2026, 11, 7, 12, 0, 0)) {
         realtimeMessages.push({ channel, data });
       },
     },
-    context: {
-      getSubredditName: () => 'Dodgeit',
-      getPostId: () => 't3_daily_1',
-    },
+    context: {},
     now: () => nowMs,
     uuid: () => `room-${++seqUuid}`,
   };

@@ -44,7 +44,7 @@ export const BRAWL_JUMP_CLEAR_Y = 0.65; // Clears beams, bullet streams, slams &
 // Boss Chaos Event (around 65s for 10s)
 export const BRAWL_BOSS_EVENT_AT = 65.0;
 export const BRAWL_BOSS_EVENT_DURATION = 10.0;
-export const BRAWL_SLATE_BUFF_DURATION = 6.0; // Requested 6s Slate Snoo Mega Graze Core buff
+export const BRAWL_SLATE_BUFF_DURATION = 6.0; // Requested 6s Slate Mecha Mega Graze Core buff
 export const BRAWL_SLATE_SPEED_MULT = 1.3; // +30% speed
 export const BRAWL_SLATE_KNOCKBACK_MULT = 1.5; // +50% knockback
 

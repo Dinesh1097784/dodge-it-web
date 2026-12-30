@@ -156,9 +156,6 @@ interface Harness {
   advanceMs: (deltaMs: number) => void;
   setUser: (username: string | null) => void;
   realtimeMessages: Array<{ channel: string; data: unknown }>;
-  createdPosts: Array<{ subredditName: string; title: string }>;
-  comments: Array<{ id: string; text: string }>;
-  flairs: Array<{ username: string; text: string }>;
 }
 
 function createTestHarness(initialNowMs = Date.UTC(2026, 11, 7, 1, 0, 0)): Harness {
@@ -168,26 +165,12 @@ function createTestHarness(initialNowMs = Date.UTC(2026, 11, 7, 1, 0, 0)): Harne
   let seqUuid = 0;
 
   const realtimeMessages: Array<{ channel: string; data: unknown }> = [];
-  const createdPosts: Array<{ subredditName: string; title: string }> = [];
-  const comments: Array<{ id: string; text: string }> = [];
-  const flairs: Array<{ username: string; text: string }> = [];
 
   const deps: Partial<ServerDeps> = {
     redis,
-    reddit: {
+    auth: {
       async getCurrentUsername() {
         return currentUser;
-      },
-      async submitCustomPost(opts) {
-        createdPosts.push({ subredditName: opts.subredditName, title: opts.title });
-        return { id: `t3_post_${createdPosts.length}` };
-      },
-      async submitComment(opts) {
-        comments.push(opts);
-        return { id: `t1_comment_${comments.length}` };
-      },
-      async setUserFlair(opts) {
-        flairs.push({ username: opts.username, text: opts.text });
       },
     },
     realtime: {
@@ -195,10 +178,7 @@ function createTestHarness(initialNowMs = Date.UTC(2026, 11, 7, 1, 0, 0)): Harne
         realtimeMessages.push({ channel, data });
       },
     },
-    context: {
-      getSubredditName: () => 'Dodgeit',
-      getPostId: () => 't3_daily_active',
-    },
+    context: {},
     now: () => nowMs,
     uuid: () => `tok-${++seqUuid}`,
   };
@@ -216,9 +196,6 @@ function createTestHarness(initialNowMs = Date.UTC(2026, 11, 7, 1, 0, 0)): Harne
       currentUser = username;
     },
     realtimeMessages,
-    createdPosts,
-    comments,
-    flairs,
   };
 }
 
@@ -487,9 +464,9 @@ describe('Leaderboard, Tie-Break, Anti-Cheat, Streak, Guest & Rivals (Sections 6
     expect(stolenRes.status).toBe(403);
   });
 
-  it('prevents concurrent double-submission even when redis.del returns undefined (Devvit Promise<void>)', async () => {
+  it('prevents concurrent double-submission even when redis.del returns undefined (Promise<void>)', async () => {
     const h = createTestHarness();
-    // Simulate @devvit/web/server redis.del() returning void (undefined)
+    // Simulate redis.del() returning void (undefined)
     h.redis.del = async (key: string) => {
       h.redis.strings.delete(key);
       h.redis.hashes.delete(key);
@@ -941,50 +918,18 @@ describe('Leaderboard, Tie-Break, Anti-Cheat, Streak, Guest & Rivals (Sections 6
     });
     expect(h.realtimeMessages).toHaveLength(1);
 
-    // Share comment succeeds once, then 60s cooldown blocks immediate repeat
-    const init = (await (await h.app.request('/api/init')).json()) as InitResponse;
-    const share1 = await h.app.request('/api/share', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({
-        text: 'Cleared Daily on Medium!',
-        day: init.day,
-        score: 3200,
-        tier: 'medium',
-        arenaLevel: 1,
-        botLevel: 'medium',
-        rank: 'A',
-        victory: true,
-      }),
-    });
-    expect(share1.status).toBe(200);
-    expect(h.comments).toHaveLength(1);
-
-    const share2 = await h.app.request('/api/share', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({
-        text: 'Spam share',
-        day: init.day,
-        score: 3200,
-        tier: 'medium',
-        arenaLevel: 1,
-        botLevel: 'medium',
-        rank: 'A',
-        victory: true,
-      }),
-    });
-    expect(share2.status).toBe(429);
-
-    // Rollover next day snapshots yesterday winners, sets champion flair, and creates next daily post
+    // Rollover next day snapshots yesterday winners
     h.advanceMs(MS_PER_DAY);
     const rolloverRes = await h.app.request('/internal/scheduler/daily-rollover', {
       method: 'POST',
     });
     expect(rolloverRes.status).toBe(200);
-    expect(h.createdPosts).toHaveLength(1);
-    expect(h.flairs).toHaveLength(1);
-    expect(h.flairs[0].username).toBe('alice');
+    const rolloverData = (await rolloverRes.json()) as {
+      ok: boolean;
+      winnersSnapshotted: boolean;
+    };
+    expect(rolloverData.ok).toBe(true);
+    expect(rolloverData.winnersSnapshotted).toBe(true);
   });
 
   it('bridges Node IncomingMessage/ServerResponse to Hono via createNodeRequestListener', async () => {
@@ -1314,9 +1259,12 @@ describe('Leaderboard, Tie-Break, Anti-Cheat, Streak, Guest & Rivals (Sections 6
       method: 'POST',
     });
     expect(rolloverRes.status).toBe(200);
-    // Highest overall score (alice 3400 on medium > bob 1500 on hard) wins champion flair
-    expect(h.flairs).toHaveLength(1);
-    expect(h.flairs[0].username).toBe('alice');
+    const rolloverData = (await rolloverRes.json()) as {
+      ok: boolean;
+      winnersSnapshotted: boolean;
+    };
+    expect(rolloverData.ok).toBe(true);
+    expect(rolloverData.winnersSnapshotted).toBe(true);
 
     // Check /api/init for alice on the new day: all daily locks reset to false, yesterdayWinner is alice (3400), careerScore preserved
     const initNextRes = await h.app.request('/api/init');

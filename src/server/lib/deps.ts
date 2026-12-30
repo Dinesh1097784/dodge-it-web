@@ -44,27 +44,8 @@ export interface RedisStore {
   watch?(...keys: string[]): Promise<RedisTransaction>;
 }
 
-export interface RedditPostRef {
-  id: string;
-  url?: string;
-}
-
-export interface RedditAdapter {
+export interface AuthAdapter {
   getCurrentUsername(): Promise<string | undefined | null>;
-  submitCustomPost(opts: {
-    subredditName: string;
-    title: string;
-    entry?: string;
-    postData?: Record<string, unknown>;
-  }): Promise<RedditPostRef>;
-  submitComment(opts: { id: string; text: string }): Promise<{ id: string }>;
-  setUserFlair?(opts: {
-    subredditName: string;
-    username: string;
-    text: string;
-    backgroundColor?: string;
-    textColor?: 'light' | 'dark';
-  }): Promise<void>;
 }
 
 export interface RealtimeAdapter {
@@ -72,21 +53,18 @@ export interface RealtimeAdapter {
 }
 
 export interface RequestContextAdapter {
-  getSubredditName(): string | undefined;
-  getPostId(): string | undefined;
   getUsername?(): string | undefined;
 }
 
 export interface ServerDeps {
   redis: RedisStore;
-  reddit: RedditAdapter;
+  auth: AuthAdapter;
   realtime: RealtimeAdapter;
   context: RequestContextAdapter;
   now: () => number;
   uuid: () => string;
 }
 
-let shareCommentSeq = 1;
 let cachedUpstashStore: UpstashRedisStore | null = null;
 
 function getDefaultRedisStore(): RedisStore {
@@ -104,11 +82,8 @@ function getDefaultRedisStore(): RedisStore {
 export function createDefaultServerDeps(): ServerDeps {
   return {
     redis: getDefaultRedisStore(),
-    reddit: {
+    auth: {
       getCurrentUsername: async () => requestUserStorage.getStore()?.username ?? null,
-      submitCustomPost: async () => ({ id: `standalone_post_${Date.now()}` }),
-      submitComment: async () => ({ id: `standalone_comment_${shareCommentSeq++}` }),
-      setUserFlair: async () => undefined,
     },
     realtime: {
       send: async (channel: string, data: unknown) => {
@@ -116,8 +91,6 @@ export function createDefaultServerDeps(): ServerDeps {
       },
     },
     context: {
-      getSubredditName: () => 'standalone',
-      getPostId: () => 'standalone_web',
       getUsername: () => requestUserStorage.getStore()?.username,
     },
     now: () => Date.now(),
@@ -130,7 +103,7 @@ export function mergeServerDeps(overrides?: Partial<ServerDeps>): ServerDeps {
   const defaults = createDefaultServerDeps();
   return {
     redis: overrides.redis ?? defaults.redis,
-    reddit: overrides.reddit ?? defaults.reddit,
+    auth: overrides.auth ?? defaults.auth,
     realtime: overrides.realtime ?? defaults.realtime,
     context: overrides.context ?? defaults.context,
     now: overrides.now ?? defaults.now,

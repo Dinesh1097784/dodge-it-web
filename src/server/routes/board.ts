@@ -107,7 +107,7 @@ export function createBoardRoutes(deps: ServerDeps): Hono {
   router.get('/init', async (c) => {
     const nowMs = deps.now();
     const dayInfo = getServerDayInfo(nowMs);
-    const username = (await deps.reddit.getCurrentUsername()) ?? null;
+    const username = (await deps.auth.getCurrentUsername()) ?? null;
 
     const userState = username
       ? parseUserHash(await deps.redis.hGetAll(userKey(username)))
@@ -203,7 +203,7 @@ export function createBoardRoutes(deps: ServerDeps): Hono {
     }
 
     const lbKey = scope === 'career' ? careerLbKey() : dailyLbKey(day, scope);
-    const username = (await deps.reddit.getCurrentUsername()) ?? null;
+    const username = (await deps.auth.getCurrentUsername()) ?? null;
 
     const totalPlayers = await deps.redis.zCard(lbKey);
     const topEntries =

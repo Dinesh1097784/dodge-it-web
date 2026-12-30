@@ -246,14 +246,14 @@ export const RING_SPECS = [
 ];
 
 export const DAILY_BOT_POOL: readonly string[] = [
-  'u/kaito_99',
-  'u/pixel_drift',
-  'u/zenith_gg',
-  'u/r_clutch',
-  'u/snoo_dash',
-  'u/karma_loop',
-  'u/octa_flux',
-  'u/void_hopper',
+  'kaito_99',
+  'pixel_drift',
+  'zenith_gg',
+  'clutch_r',
+  'mecha_dash',
+  'pulse_loop',
+  'octa_flux',
+  'void_hopper',
 ] as const;
 
 /**

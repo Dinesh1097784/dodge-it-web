@@ -201,23 +201,6 @@ export interface RealtimeLeaderboardPayload {
   updatedAtMs: number;
 }
 
-export interface ShareRunBody {
-  text: string;
-  day: number;
-  score: number;
-  tier: Tier;
-  arenaLevel: ArenaLevel;
-  botLevel: BotLevel;
-  rank: RunRank;
-  victory: boolean;
-}
-
-export interface ShareRunResponse {
-  ok: boolean;
-  commentId?: string;
-  error?: string;
-}
-
 // ============================================================================
 // Co-op (Multiplayer) Contracts
 // ============================================================================
@@ -691,7 +674,7 @@ export interface BrawlRingSnapshot {
 
 export interface BrawlBossEventSnapshot {
   active: boolean;
-  kind: 'slate_snoo' | 'fire_sweep' | 'meteor_rain' | 'sniper_barrage' | 'drone_swarm';
+  kind: 'slate_mecha' | 'fire_sweep' | 'meteor_rain' | 'sniper_barrage' | 'drone_swarm';
   label: string;
   remainingSec: number;
 }

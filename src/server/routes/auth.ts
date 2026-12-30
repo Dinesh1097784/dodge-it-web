@@ -6,7 +6,7 @@ export function createAuthRoutes(deps: ServerDeps): Hono {
   const app = new Hono();
 
   app.get('/me', async (c) => {
-    const username = await deps.reddit.getCurrentUsername();
+    const username = await deps.auth.getCurrentUsername();
     return c.json({ ok: true, username: username ?? null });
   });
 

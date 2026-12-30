@@ -142,7 +142,7 @@ export function createRunRoutes(deps: ServerDeps): Hono {
       return c.json({ ok: false, error: parsed.error }, 400);
     }
 
-    const username = (await deps.reddit.getCurrentUsername()) ?? null;
+    const username = (await deps.auth.getCurrentUsername()) ?? null;
     if (!username) {
       const guestRes: RunStartResponse = {
         ok: false,
@@ -178,7 +178,7 @@ export function createRunRoutes(deps: ServerDeps): Hono {
   });
 
   router.post('/submit', async (c) => {
-    const username = (await deps.reddit.getCurrentUsername()) ?? null;
+    const username = (await deps.auth.getCurrentUsername()) ?? null;
     if (!username) {
       return c.json({ ok: false, error: 'Authentication required' }, 401);
     }

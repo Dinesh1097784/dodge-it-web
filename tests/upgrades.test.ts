@@ -27,10 +27,8 @@ function createEnv(username = 'Forger', startNowMs = Date.UTC(2026, 11, 28, 12, 
   const app = createApp({
     redis,
     now: () => startNowMs,
-    reddit: {
+    auth: {
       getCurrentUsername: async () => username,
-      submitCustomPost: async () => ({ id: 'p1' }),
-      submitComment: async () => ({ id: 'c1' }),
     },
   });
   const dayIdx = getServerDayInfo(startNowMs).utcDayIndex;

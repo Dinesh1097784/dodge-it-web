@@ -766,14 +766,14 @@ export function createProgressionRoutes(deps: ServerDeps): Hono {
   const app = new Hono();
 
   app.get('/', async (c) => {
-    const username = (await deps.reddit.getCurrentUsername()) ?? null;
+    const username = (await deps.auth.getCurrentUsername()) ?? null;
     const progression = await getProgressionSnapshot(deps, username);
     c.header('Cache-Control', 'no-store, no-cache, must-revalidate');
     return c.json({ ok: true, progression });
   });
 
   app.post('/brawl-reward', async (c) => {
-    const username = (await deps.reddit.getCurrentUsername()) ?? null;
+    const username = (await deps.auth.getCurrentUsername()) ?? null;
     if (!username) {
       return c.json({ ok: false, error: 'Pick a username first.' }, 401);
     }
@@ -814,7 +814,7 @@ export function createProgressionRoutes(deps: ServerDeps): Hono {
   });
 
   app.post('/claim-bounty', async (c) => {
-    const username = (await deps.reddit.getCurrentUsername()) ?? null;
+    const username = (await deps.auth.getCurrentUsername()) ?? null;
     if (!username) {
       return c.json({ ok: false, error: 'Pick a username first to collect bounties.' }, 401);
     }
@@ -856,7 +856,7 @@ export function createProgressionRoutes(deps: ServerDeps): Hono {
   });
 
   app.post('/claim-guest', async (c) => {
-    const username = (await deps.reddit.getCurrentUsername()) ?? null;
+    const username = (await deps.auth.getCurrentUsername()) ?? null;
     if (!username) {
       return c.json({ ok: false, error: 'Sign in first to sync guest progress.' }, 401);
     }
@@ -893,7 +893,7 @@ export function createProgressionRoutes(deps: ServerDeps): Hono {
   });
 
   app.post('/claim-vault', async (c) => {
-    const username = (await deps.reddit.getCurrentUsername()) ?? null;
+    const username = (await deps.auth.getCurrentUsername()) ?? null;
     if (!username) {
       return c.json({ ok: false, error: 'Pick a username first to claim the Daily Vault.' }, 401);
     }
@@ -938,7 +938,7 @@ export function createProgressionRoutes(deps: ServerDeps): Hono {
   });
 
   app.post('/buy', async (c) => {
-    const username = (await deps.reddit.getCurrentUsername()) ?? null;
+    const username = (await deps.auth.getCurrentUsername()) ?? null;
     if (!username) {
       return c.json({ ok: false, error: 'Pick a username first to buy items.' }, 401);
     }
@@ -994,7 +994,7 @@ export function createProgressionRoutes(deps: ServerDeps): Hono {
   });
 
   app.post('/equip', async (c) => {
-    const username = (await deps.reddit.getCurrentUsername()) ?? null;
+    const username = (await deps.auth.getCurrentUsername()) ?? null;
     if (!username) {
       return c.json({ ok: false, error: 'Pick a username first.' }, 401);
     }
@@ -1034,7 +1034,7 @@ export function createProgressionRoutes(deps: ServerDeps): Hono {
   });
 
   app.post('/trial', async (c) => {
-    const username = (await deps.reddit.getCurrentUsername()) ?? null;
+    const username = (await deps.auth.getCurrentUsername()) ?? null;
     if (!username) {
       return c.json({ ok: false, error: 'Pick a username first to activate a trial.' }, 401);
     }
@@ -1059,7 +1059,7 @@ export function createProgressionRoutes(deps: ServerDeps): Hono {
   // ---- Grindy Upgrade Suite Endpoints ----
 
   app.post('/skill-upgrade', async (c) => {
-    const username = (await deps.reddit.getCurrentUsername()) ?? null;
+    const username = (await deps.auth.getCurrentUsername()) ?? null;
     if (!username) return c.json({ ok: false, error: 'Pick a username first.' }, 401);
     let body: { skillId?: unknown } = {};
     try {
@@ -1113,7 +1113,7 @@ export function createProgressionRoutes(deps: ServerDeps): Hono {
   });
 
   app.post('/materials/refine', async (c) => {
-    const username = (await deps.reddit.getCurrentUsername()) ?? null;
+    const username = (await deps.auth.getCurrentUsername()) ?? null;
     if (!username) return c.json({ ok: false, error: 'Pick a username first.' }, 401);
     let body: { theme?: unknown; fromGrade?: unknown } = {};
     try {
@@ -1147,7 +1147,7 @@ export function createProgressionRoutes(deps: ServerDeps): Hono {
   });
 
   app.post('/armor/upgrade', async (c) => {
-    const username = (await deps.reddit.getCurrentUsername()) ?? null;
+    const username = (await deps.auth.getCurrentUsername()) ?? null;
     if (!username) return c.json({ ok: false, error: 'Pick a username first.' }, 401);
     let body: { slot?: unknown } = {};
     try {
@@ -1191,7 +1191,7 @@ export function createProgressionRoutes(deps: ServerDeps): Hono {
   });
 
   app.post('/armor/reroll', async (c) => {
-    const username = (await deps.reddit.getCurrentUsername()) ?? null;
+    const username = (await deps.auth.getCurrentUsername()) ?? null;
     if (!username) return c.json({ ok: false, error: 'Pick a username first.' }, 401);
     let body: { slot?: unknown } = {};
     try {
@@ -1222,7 +1222,7 @@ export function createProgressionRoutes(deps: ServerDeps): Hono {
   });
 
   app.post('/weapon/upgrade', async (c) => {
-    const username = (await deps.reddit.getCurrentUsername()) ?? null;
+    const username = (await deps.auth.getCurrentUsername()) ?? null;
     if (!username) return c.json({ ok: false, error: 'Pick a username first.' }, 401);
     let body: { weaponId?: unknown } = {};
     try {
@@ -1262,7 +1262,7 @@ export function createProgressionRoutes(deps: ServerDeps): Hono {
   });
 
   app.post('/rune/craft', async (c) => {
-    const username = (await deps.reddit.getCurrentUsername()) ?? null;
+    const username = (await deps.auth.getCurrentUsername()) ?? null;
     if (!username) return c.json({ ok: false, error: 'Pick a username first.' }, 401);
     let body: { runeId?: unknown } = {};
     try {
@@ -1297,7 +1297,7 @@ export function createProgressionRoutes(deps: ServerDeps): Hono {
   });
 
   app.post('/rune/equip', async (c) => {
-    const username = (await deps.reddit.getCurrentUsername()) ?? null;
+    const username = (await deps.auth.getCurrentUsername()) ?? null;
     if (!username) return c.json({ ok: false, error: 'Pick a username first.' }, 401);
     let body: { socketIndex?: unknown; runeId?: unknown } = {};
     try {
@@ -1334,7 +1334,7 @@ export function createProgressionRoutes(deps: ServerDeps): Hono {
   });
 
   app.post('/prestige/ascend', async (c) => {
-    const username = (await deps.reddit.getCurrentUsername()) ?? null;
+    const username = (await deps.auth.getCurrentUsername()) ?? null;
     if (!username) return c.json({ ok: false, error: 'Pick a username first.' }, 401);
     const nowMs = deps.now();
     const dayInfo = getServerDayInfo(nowMs);

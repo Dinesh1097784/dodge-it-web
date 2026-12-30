@@ -360,13 +360,13 @@ export class BrawlMatch {
     forcedKind?: BrawlBossEventSnapshot['kind'],
   ): BrawlBossEventSnapshot {
     const kinds: BrawlBossEventSnapshot['kind'][] = [
-      'slate_snoo',
+      'slate_mecha',
       'fire_sweep',
       'meteor_rain',
     ];
     const kind = forcedKind ?? kinds[Math.floor(this.rng() * kinds.length)];
     const labels: Record<BrawlBossEventSnapshot['kind'], string> = {
-      slate_snoo: 'SLATE SNOO · MEGA GRAZE CORE (6s BUFF)',
+      slate_mecha: 'SLATE MECHA · MEGA GRAZE CORE (6s BUFF)',
       fire_sweep: 'DRAGON FIRE SWEEP · JUMP!',
       meteor_rain: 'METEOR RAIN INCOMING',
       sniper_barrage: 'SNIPER BARRAGE',
@@ -381,7 +381,7 @@ export class BrawlMatch {
     this.bossEventTriggered = true;
     this.bossSubTimer = 0;
 
-    if (kind === 'slate_snoo') {
+    if (kind === 'slate_mecha') {
       this.hazards.push({
         id: this.nextEntityId++,
         kind: 'mega_graze_core',
