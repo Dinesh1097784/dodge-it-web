@@ -4806,110 +4806,160 @@ export function bootGame(hooks = {}) {
       g.userData = { r, base: 1.35 }; return g;
     })();
 
-    // SLATE: Matte slate-navy Mecha-Golem (exact match to approved design)
+    // SLATE: Larger Towering Option C Mecha-Golem (ditto to approved Option C art)
     chars.slate = (() => {
-      const g = new THREE.Group(), r = { vents: [], stacks: [] };
-      const Slate = new THREE.MeshStandardMaterial({ color: 0x454D6B, roughness: 0.58, metalness: 0.22, flatShading: true });
-      const SlateHi = new THREE.MeshStandardMaterial({ color: 0x5B6588, roughness: 0.48, metalness: 0.25, flatShading: true });
-      const Dark = new THREE.MeshStandardMaterial({ color: 0x1A1F2E, roughness: 0.52, metalness: 0.35, flatShading: true });
-      const Pod = new THREE.MeshStandardMaterial({ color: 0x262C3F, roughness: 0.46, metalness: 0.38, flatShading: true });
-      const Org = new THREE.MeshStandardMaterial({ color: 0xE86335, emissive: 0xEA580C, emissiveIntensity: 0.38, roughness: 0.4, metalness: 0.15, flatShading: true });
-      const OrgGlow = new THREE.MeshBasicMaterial({ color: 0xF97336, toneMapped: false });
-      const CynGlow = new THREE.MeshBasicMaterial({ color: 0x7CEEFF, toneMapped: false });
-      const BaseDais = new THREE.MeshStandardMaterial({ color: 0x3F2721, roughness: 0.9, metalness: 0.05 });
+      const root = new THREE.Group();
+      const g = new THREE.Group();
+      const r = { stacks: [], smoke: [] };
+      const Slate = new THREE.MeshStandardMaterial({ color: 0x3A445E, roughness: 0.56, metalness: 0.24, flatShading: true });
+      const SlateHi = new THREE.MeshStandardMaterial({ color: 0x525F80, roughness: 0.46, metalness: 0.28, flatShading: true });
+      const Dark = new THREE.MeshStandardMaterial({ color: 0x1A2030, roughness: 0.52, metalness: 0.36, flatShading: true });
+      const Joint = new THREE.MeshStandardMaterial({ color: 0x262E42, roughness: 0.5, metalness: 0.35, flatShading: true });
+      const Org = new THREE.MeshStandardMaterial({ color: 0xE86335, emissive: 0xC2410C, emissiveIntensity: 0.28, roughness: 0.42, metalness: 0.16, flatShading: true });
+      const OrgHi = new THREE.MeshStandardMaterial({ color: 0xF57C44, roughness: 0.38, metalness: 0.18, flatShading: true });
+      const OrgGlow = new THREE.MeshBasicMaterial({ color: 0xFF8A3D, toneMapped: false });
+      const CynGlow = new THREE.MeshBasicMaterial({ color: 0x67E8F9, toneMapped: false });
+      const CoreW = new THREE.MeshBasicMaterial({ color: 0xE0F2FE, toneMapped: false });
+      const Smoke = new THREE.MeshStandardMaterial({ color: 0x2A3142, roughness: 0.9, metalness: 0.0, flatShading: true });
+      const Dais = new THREE.MeshStandardMaterial({ color: 0x242838, roughness: 0.85, metalness: 0.15 });
+      const DaisRim = new THREE.MeshBasicMaterial({ color: 0x22D3EE, transparent: true, opacity: 0.42, toneMapped: false });
 
-      // Subtle dark circular base dais (no bright orange logo disc)
-      const dais = new THREE.Mesh(new THREE.CylinderGeometry(2.38, 2.48, 0.12, 36), BaseDais);
-      dais.position.set(0, -1.34, 0.18);
+      // Subtle low dark platform dais with faint cyan edge
+      const dais = new THREE.Mesh(new THREE.CylinderGeometry(1.72, 1.82, 0.10, 8), Dais);
+      dais.position.set(0, -1.55, 0);
+      dais.rotation.y = Math.PI / 8;
       g.add(dais);
+      const daisRing = new THREE.Mesh(new THREE.TorusGeometry(1.66, 0.028, 6, 8), DaisRim);
+      daisRing.rotation.x = Math.PI / 2;
+      daisRing.rotation.z = Math.PI / 8;
+      daisRing.position.set(0, -1.49, 0);
+      g.add(daisRing);
 
-      // Chunky squared legs/feet with burnt-orange knee joint blocks
-      [-0.48, 0.48].forEach((lx) => {
-        const leg = grp(g, lx, -0.78, 0.08);
-        bx(leg, 0.68, 0.30, 0.72, Org, 0, 0.16, 0.08);     // burnt-orange knee joint block
-        bx(leg, 0.64, 0.52, 0.86, Slate, 0, -0.24, 0.14);  // lower leg/boot block
-        bx(leg, 0.62, 0.12, 0.24, SlateHi, 0, -0.02, 0.48);// subtle beveled boot toe highlight
-        bx(leg, 0.68, 0.12, 0.90, Dark, 0, -0.46, 0.14);   // grounded sole trim
+      // Articulated towering legs (heroic wide stance)
+      [-0.52, 0.52].forEach((lx, i) => {
+        const leg = grp(g, lx, -0.45, i === 0 ? 0.08 : -0.06);
+        leg.rotation.y = i === 0 ? 0.14 : -0.14;
+        // Hip + armored thigh
+        bx(leg, 0.36, 0.24, 0.40, Joint, 0, 0.34, 0);
+        bx(leg, 0.46, 0.46, 0.48, Slate, 0, 0.08, 0.02);
+        bx(leg, 0.42, 0.14, 0.18, SlateHi, 0, 0.18, 0.24);
+        // Burnt-orange knee armor block
+        bx(leg, 0.38, 0.26, 0.22, Org, 0, -0.18, 0.24);
+        // Armored lower greave
+        bx(leg, 0.48, 0.54, 0.52, Slate, 0, -0.52, 0.0);
+        bx(leg, 0.44, 0.14, 0.54, Dark, 0, -0.78, 0.02);
+        // Burnt-orange ankle/toe collar trim + chunky dark boot
+        bx(leg, 0.52, 0.14, 0.44, Org, 0, -0.86, 0.16);
+        bx(leg, 0.56, 0.20, 0.78, Dark, 0, -1.00, 0.12);
+        bx(leg, 0.50, 0.10, 0.26, SlateHi, 0, -0.94, 0.42);
       });
 
-      // Wide blocky torso
-      r.torso = grp(g, 0, 0.16, 0);
-      bx(r.torso, 1.56, 1.24, 1.06, Slate, 0, 0, 0);
-      bx(r.torso, 1.48, 0.16, 0.96, SlateHi, 0, 0.64, 0.04); // upper chest shoulder bevel
-      bx(r.torso, 1.44, 0.18, 0.94, Dark, 0, -0.60, 0.02);   // waist block
+      // Pelvis & segmented dark abdominal/waist core
+      bx(g, 0.96, 0.26, 0.62, Joint, 0, -0.06, 0);
+      bx(g, 0.44, 0.34, 0.52, Dark, 0, 0.18, 0.04);
+      bx(g, 0.92, 0.30, 0.66, Dark, 0, 0.24, 0);
+      [-0.36, 0.36].forEach((px) => bx(g, 0.24, 0.24, 0.64, Slate, px, 0.18, 0.04));
 
-      // Recessed upper visor block with bright cyan horizontal slit
-      const visorBox = grp(r.torso, 0, 0.54, 0.44);
-      bx(visorBox, 0.66, 0.28, 0.36, Dark, 0, 0, 0);
-      bx(visorBox, 0.58, 0.08, 0.28, SlateHi, 0, 0.15, 0.02);
-      r.visor = bx(visorBox, 0.42, 0.08, 0.05, CynGlow, 0, -0.03, 0.19);
-
-      // Small burnt-orange central crest fin on top
-      bx(r.torso, 0.12, 0.36, 0.42, Org, 0, 0.84, -0.04);
-
-      // Two tall vertical dark cylindrical exhaust smokestacks with glowing orange rim caps
-      [-0.46, 0.46].forEach((sx) => {
-        const st = grp(r.torso, sx, 0.88, -0.26);
-        const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.18, 0.72, 14), Dark);
-        pipe.position.y = 0.22;
-        st.add(pipe);
-        const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.17, 0.07, 14), OrgGlow);
-        rim.position.y = 0.60;
-        st.add(rim);
-        const inner = new THREE.Mesh(new THREE.CylinderGeometry(0.10, 0.10, 0.08, 12), Org);
-        inner.position.y = 0.605;
-        st.add(inner);
-        r.stacks.push(st);
+      // Heavy layered matte slate-navy torso
+      r.torso = grp(g, 0, 0.80, 0);
+      bx(r.torso, 1.38, 0.94, 0.96, Slate, 0, 0, 0);
+      bx(r.torso, 1.48, 0.22, 0.90, SlateHi, 0, 0.42, 0.02);
+      bx(r.torso, 1.18, 0.66, 0.22, Dark, 0, -0.02, 0.44);
+      // Chest framing armor plates
+      [-0.50, 0.50].forEach((cx) => {
+        bx(r.torso, 0.34, 0.56, 0.26, SlateHi, cx, 0.02, 0.48);
+        bx(r.torso, 0.16, 0.10, 0.06, OrgGlow, cx, 0.18, 0.62);
       });
 
-      // Large glowing circular cyan chest reactor core framed by dark bezel ring
-      const coreGrp = grp(r.torso, 0, 0.04, 0.55);
-      const bezel = new THREE.Mesh(new THREE.CylinderGeometry(0.39, 0.41, 0.18, 22), Dark);
+      // Glowing circular cyan chest reactor core
+      const coreGrp = grp(r.torso, 0, 0.04, 0.58);
+      const bezel = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.34, 0.14, 18), Dark);
       bezel.rotation.x = Math.PI / 2;
       coreGrp.add(bezel);
-      const bezelRim = new THREE.Mesh(new THREE.TorusGeometry(0.36, 0.045, 8, 24), SlateHi);
-      bezelRim.position.z = 0.06;
-      coreGrp.add(bezelRim);
-      r.core = new THREE.Mesh(new THREE.CylinderGeometry(0.27, 0.27, 0.12, 20), CynGlow);
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.045, 8, 20), SlateHi);
+      ring.position.z = 0.05;
+      coreGrp.add(ring);
+      r.core = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.10, 18), CynGlow);
       r.core.rotation.x = Math.PI / 2;
-      r.core.position.z = 0.06;
+      r.core.position.z = 0.05;
       coreGrp.add(r.core);
+      const coreHot = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.12, 14), CoreW);
+      coreHot.rotation.x = Math.PI / 2;
+      coreHot.position.z = 0.06;
+      coreGrp.add(coreHot);
 
-      // Dual pairs of horizontal burnt-orange chest vent bars flanking the reactor core
-      [-0.56, 0.56].forEach((vx) => {
-        [0.19, 0.04].forEach((vy) => {
-          const vb = bx(r.torso, 0.30, 0.07, 0.06, OrgGlow, vx, vy, 0.54);
-          r.vents.push(vb);
-        });
+      // Armored voxel mecha helmet with brow crest & TWO glowing cyan horizontal eyes
+      r.head = grp(r.torso, 0, 0.72, 0.10);
+      bx(r.head, 0.64, 0.52, 0.58, Slate, 0, 0, 0);
+      bx(r.head, 0.22, 0.16, 0.64, SlateHi, 0, 0.24, 0.02); // central brow crest
+      bx(r.head, 0.56, 0.14, 0.12, Dark, 0, 0.04, 0.26);    // recessed dark visor band
+      bx(r.head, 0.17, 0.075, 0.05, CynGlow, -0.14, 0.04, 0.32); // left glowing cyan eye
+      bx(r.head, 0.17, 0.075, 0.05, CynGlow, 0.14, 0.04, 0.32);  // right glowing cyan eye
+      bx(r.head, 0.34, 0.14, 0.16, Dark, 0, -0.16, 0.24);        // chin guard
+
+      // Back power pack + TWO tall vertical exhaust smokestacks w/ orange core bands & rim tops
+      bx(r.torso, 1.06, 0.78, 0.44, Dark, 0, 0.10, -0.60);
+      [-0.44, 0.44].forEach((sx, si) => {
+        const st = grp(r.torso, sx, 0.54, -0.64);
+        bx(st, 0.28, 0.86, 0.28, Slate, 0, 0.26, 0);
+        bx(st, 0.32, 0.14, 0.32, Dark, 0, 0.58, 0);
+        bx(st, 0.30, 0.09, 0.30, OrgGlow, 0, 0.40, 0); // glowing orange core band
+        bx(st, 0.28, 0.08, 0.28, OrgGlow, 0, 0.68, 0); // glowing orange rim top
+        bx(st, 0.16, 0.10, 0.16, OrgHi, 0, 0.69, 0);
+        r.stacks.push(st);
+        // 3 rising dark voxel smoke cubes per stack
+        for (let k = 0; k < 3; k++) {
+          const sm = new THREE.Mesh(new THREE.BoxGeometry(0.14 + k * 0.03, 0.14 + k * 0.03, 0.14 + k * 0.03), Smoke);
+          sm.position.set(sx + (k % 2 ? 0.06 : -0.05), 1.48 + k * 0.28, -0.64);
+          r.torso.add(sm);
+          r.smoke.push({ m: sm, baseX: sx + (k % 2 ? 0.06 : -0.05), phase: si * 1.9 + k * 0.9 });
+        }
       });
 
-      // Massive oversized squared-off shoulder/forearm gauntlets
-      // Exact asymmetry matching reference: viewer's left (-X) = ORANGE bar, viewer's right (+X) = CYAN bar
-      const buildGauntlet = (side, isLeft) => {
-        const arm = grp(r.torso, side * 1.34, 0.02, 0.16);
-        // Upper shoulder housing & flat burnt-orange shoulder armor plate
-        bx(arm, 0.88, 0.62, 0.96, Slate, 0, 0.48, -0.14);
-        bx(arm, 0.80, 0.16, 0.84, Org, 0, 0.84, -0.10);
-        // Massive squared forearm/fist block extending forward & slightly outward
-        bx(arm, 1.18, 1.02, 1.38, Slate, side * 0.08, -0.12, 0.22);
-        bx(arm, 1.14, 0.16, 1.24, SlateHi, side * 0.08, 0.40, 0.24);
-        bx(arm, 1.22, 0.22, 1.34, Dark, side * 0.08, -0.58, 0.24);
-        // Asymmetric light strip bar right above the 3 knuckle pods
-        const stripMat = isLeft ? OrgGlow : CynGlow;
-        bx(arm, 0.92, 0.11, 0.12, stripMat, side * 0.08, -0.34, 0.92);
-        // Three chunky dark knuckle/finger-pod blocks along the bottom front
-        [-0.32, 0, 0.32].forEach((kx) => {
-          bx(arm, 0.26, 0.36, 0.32, Pod, side * 0.08 + kx, -0.56, 0.96);
-          bx(arm, 0.28, 0.08, 0.34, Dark, side * 0.08 + kx, -0.74, 0.96);
-        });
-        return arm;
+      // Chunky stepped burnt-orange shoulder armor pauldrons
+      const addPauldron = (parent, side) => {
+        const pd = grp(parent, side * 0.16, 0.40, 0);
+        bx(pd, 0.68, 0.44, 0.78, Slate, 0, -0.10, 0);
+        bx(pd, 0.56, 0.22, 0.72, Org, side * 0.08, 0.18, 0);
+        bx(pd, 0.36, 0.16, 0.64, OrgHi, side * 0.16, 0.32, 0);
+        bx(pd, 0.14, 0.34, 0.56, Org, side * 0.36, -0.02, 0);
       };
-      r.armL = buildGauntlet(-1, true);   // Viewer's left gauntlet: burnt-orange strip
-      r.armR = buildGauntlet(1, false);   // Viewer's right gauntlet: cyan strip
 
-      // Subtle anchor aliases for compatibility
-      r.head = visorBox;
-      g.userData = { r, base: 1.4 }; return g;
+      // Hanging / Fist Arm (r.armL, -X): glowing burnt-orange forearm strip + clenched dark voxel fist
+      r.armL = grp(r.torso, -0.94, 0.18, 0.02);
+      addPauldron(r.armL, -1);
+      bx(r.armL, 0.38, 0.44, 0.38, Joint, -0.12, -0.22, 0);
+      const foreL = grp(r.armL, -0.18, -0.62, 0.26);
+      foreL.rotation.x = -0.35;
+      bx(foreL, 0.54, 0.44, 0.76, Slate, 0, 0, 0.12);
+      bx(foreL, 0.12, 0.20, 0.54, OrgGlow, -0.28, 0.02, 0.14); // outer orange energy strip
+      bx(foreL, 0.48, 0.10, 0.50, OrgGlow, 0, 0.24, 0.14);     // top orange strip
+      bx(foreL, 0.58, 0.48, 0.18, Org, 0, 0, 0.48);            // burnt-orange wrist cuff collar
+      // Clenched dark voxel fist
+      bx(foreL, 0.42, 0.38, 0.36, Dark, 0, -0.04, 0.70);
+      [-0.12, 0, 0.12].forEach((kx) => bx(foreL, 0.10, 0.24, 0.16, SlateHi, kx, -0.02, 0.88));
+
+      // Forward-Extended Firing Cannon Arm (r.armR, +X): glowing cyan forearm bar + firing muzzle
+      r.armR = grp(r.torso, 0.94, 0.20, 0.06);
+      addPauldron(r.armR, 1);
+      bx(r.armR, 0.38, 0.42, 0.38, Joint, 0.12, -0.16, 0.08);
+      const foreR = grp(r.armR, 0.18, -0.36, 0.54);
+      foreR.rotation.x = 0.05;
+      bx(foreR, 0.56, 0.48, 0.96, Slate, 0, 0, 0.12);
+      bx(foreR, 0.20, 0.10, 0.74, CynGlow, 0, 0.26, 0.12);     // glowing cyan top energy bar
+      bx(foreR, 0.10, 0.22, 0.64, CynGlow, 0.29, 0.02, 0.12);  // glowing cyan outer strip
+      bx(foreR, 0.60, 0.50, 0.18, Org, 0, 0, 0.54);            // burnt-orange wrist cuff collar
+      // Firing muzzle collar + glowing plasma tip
+      bx(foreR, 0.38, 0.34, 0.28, Dark, 0, -0.02, 0.72);
+      r.muzzle = bx(foreR, 0.22, 0.22, 0.10, OrgGlow, 0, -0.02, 0.88);
+      bx(foreR, 0.12, 0.12, 0.12, CynGlow, 0, -0.02, 0.92);
+
+      // Larger towering scale (~1.48x!)
+      g.scale.setScalar(1.48);
+      g.position.y = 0.38;
+      root.add(g);
+      root.userData = { r, base: 1.85 };
+      return root;
     })();
 
     // OFFICE: angry 3D printer
@@ -5048,19 +5098,30 @@ export function bootGame(hooks = {}) {
         c.rotation.z = Math.sin(k2 * 1.3) * 0.09;
         c.rotation.x = Math.cos(k2 * 1.1) * 0.06;
       } else if (currentThemeKey === 'slate') {
-        const pulse = 1 + Math.sin(k2 * 4.5) * 0.06 + k * 0.14;
+        const pulse = 1 + Math.sin(k2 * 4.5) * 0.06 + k * 0.16;
         if (r.core) r.core.scale.set(pulse, 1, pulse);
-        if (r.torso) r.torso.position.y = 0.16 + Math.sin(k2 * 2.1) * 0.05;
+        if (r.torso) r.torso.position.y = 0.80 + Math.sin(k2 * 2.1) * 0.045;
         if (r.armL) {
-          r.armL.position.y = 0.02 + Math.sin(k2 * 2.1 + 0.5) * 0.06 + k * 0.18;
-          r.armL.rotation.x = -k * 0.22 + Math.sin(k2 * 1.9) * 0.04;
+          r.armL.rotation.x = Math.sin(k2 * 1.8) * 0.08 - k * 0.28;
+          r.armL.rotation.z = -0.05 - Math.sin(k2 * 1.6) * 0.04;
         }
         if (r.armR) {
-          r.armR.position.y = 0.02 + Math.sin(k2 * 2.1 + Math.PI * 0.5) * 0.06 + k * 0.18;
-          r.armR.rotation.x = -k * 0.22 - Math.sin(k2 * 1.9) * 0.04;
+          r.armR.rotation.x = -0.06 + Math.sin(k2 * 2.6) * 0.06 - k * 0.20;
+          r.armR.position.z = 0.06 - k * 0.10;
         }
-        if (r.stacks) {
-          r.stacks.forEach((st, i) => { st.scale.y = 1 + Math.sin(k2 * 8.0 + i) * 0.04 + k * 0.08; });
+        if (r.muzzle) {
+          const mp = 1 + Math.sin(t * 20) * 0.14 + k * 0.35;
+          r.muzzle.scale.set(mp, mp, 1);
+        }
+        if (r.smoke) {
+          r.smoke.forEach((s) => {
+            const p = ((t * 0.9 + s.phase) % 1);
+            s.m.position.y = 1.42 + p * 0.95;
+            s.m.position.x = s.baseX + Math.sin(t * 3 + s.phase) * 0.06;
+            const sc = (1 - p * 0.55);
+            s.m.scale.setScalar(Math.max(0.25, sc));
+            s.m.rotation.y = t * 1.5 + s.phase;
+          });
         }
       } else if (currentThemeKey === 'office') {
         r.tongue.position.z = 1.0 + k * 0.6;
@@ -6741,15 +6802,18 @@ export function bootGame(hooks = {}) {
       coinDisc:  new THREE.CylinderGeometry(0.32, 0.32, 0.09, 12),
       coinRim:   new THREE.CylinderGeometry(0.22, 0.22, 0.11, 12),
       bill:      new THREE.BoxGeometry(0.72, 0.05, 0.38),
-      mslBody:   new THREE.CylinderGeometry(0.13, 0.15, 0.62, 8),
-      mslCollar: new THREE.CylinderGeometry(0.155, 0.155, 0.08, 8),
-      mslBand:   new THREE.CylinderGeometry(0.148, 0.148, 0.055, 8),
-      mslNose:   new THREE.ConeGeometry(0.132, 0.34, 8),
-      mslFin:    new THREE.BoxGeometry(0.032, 0.20, 0.26),
-      mslNoz:    new THREE.CylinderGeometry(0.10, 0.13, 0.10, 8),
-      mslPlume:  new THREE.ConeGeometry(0.105, 0.38, 8),
-      mslPlume2: new THREE.ConeGeometry(0.055, 0.22, 6),
-      mslTrail:  new THREE.BoxGeometry(0.05, 0.05, 0.30)
+      mslBody:   new THREE.BoxGeometry(0.32, 0.14, 0.72),
+      mslSpine:  new THREE.BoxGeometry(0.14, 0.10, 0.64),
+      mslNose:   new THREE.ConeGeometry(0.14, 0.34, 4),
+      mslWing:   new THREE.BoxGeometry(0.46, 0.045, 0.32),
+      mslTrim:   new THREE.BoxGeometry(0.48, 0.055, 0.075),
+      mslFin:    new THREE.BoxGeometry(0.05, 0.20, 0.26),
+      mslSmoke:  new THREE.BoxGeometry(0.11, 0.11, 0.11),
+      mslSpark:  new THREE.BoxGeometry(0.09, 0.09, 0.09),
+      arcCore:   new THREE.BoxGeometry(0.14, 0.14, 1.0),
+      arcHot:    new THREE.BoxGeometry(0.06, 0.06, 1.0),
+      arcSeg:    new THREE.BoxGeometry(0.055, 0.055, 1.0),
+      arcRing:   new THREE.TorusGeometry(0.46, 0.045, 6, 8)
     };
 
     const SLAM_THEME_COLORS = {
@@ -6815,72 +6879,77 @@ export function bootGame(hooks = {}) {
       return g;
     }
 
+    // Option C: Wide Angular Stealth Wedge Missile (unmistakable delta silhouette in TOP & 3RD!)
     function makeTechnoMissileMesh(variant) {
       const isSec = variant === 'secondary';
       const g = new THREE.Group();
-      const bandMat = isSec ? BM.techBandO : BM.techBandC;
-      const noseMat = isSec ? BM.techNoseO : BM.techNoseC;
-      const plumeMat = isSec ? BM.techPlumeO : BM.techPlumeC;
+      const noseMat = isSec ? BM.techNoseC : BM.techNoseO;
+      const trimMat = isSec ? BM.techBandO : BM.techBandC;
+      const flareMat = isSec ? BM.techBandC : BM.techBandO;
 
-      // Armored slate fuselage (oriented nose-first along +Z)
+      // Wide flat-winged dark-slate stealth delta body (+Z nose-first)
       const body = new THREE.Mesh(BG.mslBody, BM.techHull);
-      body.rotation.x = Math.PI / 2;
-      body.position.z = -0.02;
+      body.position.set(0, 0, -0.02);
       g.add(body);
 
-      // Sharp metallic/glowing warhead nosecone
+      const spine = new THREE.Mesh(BG.mslSpine, BM.techTrim);
+      spine.position.set(0, 0.09, -0.05);
+      g.add(spine);
+
+      // Sharp angular burnt-orange (primary) or cyan (secondary) nose tip
       const nose = new THREE.Mesh(BG.mslNose, noseMat);
       nose.rotation.x = Math.PI / 2;
-      nose.position.z = 0.45;
+      nose.rotation.z = Math.PI / 4;
+      nose.position.set(0, 0, 0.48);
       g.add(nose);
 
-      // Front dark collar + twin glowing telemetry bands
-      const collar = new THREE.Mesh(BG.mslCollar, BM.techTrim);
-      collar.rotation.x = Math.PI / 2;
-      collar.position.z = 0.24;
-      g.add(collar);
+      // Wide swept left & right delta wings + glowing leading-edge trim bars
+      [-1, 1].forEach((side) => {
+        const wing = new THREE.Group();
+        wing.position.set(side * 0.28, -0.01, -0.10);
+        wing.rotation.y = side * -0.46;
+        const wBody = new THREE.Mesh(BG.mslWing, BM.techHull);
+        wing.add(wBody);
+        const wTrim = new THREE.Mesh(BG.mslTrim, trimMat);
+        wTrim.position.set(0, 0.02, 0.145);
+        wing.add(wTrim);
+        g.add(wing);
 
-      const band1 = new THREE.Mesh(BG.mslBand, bandMat);
-      band1.rotation.x = Math.PI / 2;
-      band1.position.z = 0.14;
-      g.add(band1);
-
-      const band2 = new THREE.Mesh(BG.mslBand, isSec ? BM.techBandC : BM.techBandO);
-      band2.rotation.x = Math.PI / 2;
-      band2.position.z = -0.18;
-      g.add(band2);
-
-      // 4 swept angled stabilizer fins near the tail
-      for (let fi = 0; fi < 4; fi++) {
-        const ang = fi * (Math.PI / 2) + Math.PI / 4;
-        const fin = new THREE.Mesh(BG.mslFin, fi % 2 === 0 ? BM.techTrim : BM.techHull);
-        fin.position.set(Math.cos(ang) * 0.16, Math.sin(ang) * 0.16, -0.24);
-        fin.rotation.z = ang - Math.PI / 2;
-        fin.rotation.x = 0.26;
+        // Twin swept dorsal tail fins
+        const fin = new THREE.Mesh(BG.mslFin, BM.techTrim);
+        fin.position.set(side * 0.13, 0.14, -0.28);
+        fin.rotation.z = side * -0.28;
+        fin.rotation.x = -0.25;
         g.add(fin);
-      }
+      });
 
-      // Rear thruster nozzle + pulsing plasma exhaust cone + bright tail spark wake
-      const noz = new THREE.Mesh(BG.mslNoz, BM.techTrim);
-      noz.rotation.x = Math.PI / 2;
-      noz.position.z = -0.35;
-      g.add(noz);
+      // Rear thruster glow + staggered voxel plasma & dark-slate smoke wake
+      const glow = new THREE.Mesh(BG.mslSpark, flareMat);
+      glow.scale.set(1.8, 1.1, 1.6);
+      glow.position.set(0, 0, -0.44);
+      g.add(glow);
 
-      const plume = new THREE.Mesh(BG.mslPlume, plumeMat);
-      plume.rotation.x = -Math.PI / 2;
-      plume.position.z = -0.58;
-      g.add(plume);
+      const core = new THREE.Mesh(BG.mslSpark, BM.techCoreW);
+      core.scale.set(1.0, 0.8, 1.0);
+      core.position.set(0, 0, -0.42);
+      g.add(core);
 
-      const plumeCore = new THREE.Mesh(BG.mslPlume2, BM.techCoreW);
-      plumeCore.rotation.x = -Math.PI / 2;
-      plumeCore.position.z = -0.49;
-      g.add(plumeCore);
+      const wakeSpecs = [
+        [0.0, 0.02, -0.60, flareMat, 1.0],
+        [-0.08, 0.05, -0.76, trimMat, 0.85],
+        [0.09, -0.02, -0.82, BM.techTrim, 0.95],
+        [-0.04, 0.08, -0.98, BM.techTrim, 0.8],
+        [0.06, 0.02, -1.12, flareMat, 0.65],
+      ];
+      wakeSpecs.forEach(([wx, wy, wz, mat, sc]) => {
+        const cb = new THREE.Mesh(BG.mslSmoke, mat);
+        cb.position.set(wx, wy, wz);
+        cb.scale.setScalar(sc);
+        cb.rotation.set(0.2, 0.4, 0.1);
+        g.add(cb);
+      });
 
-      const trail = new THREE.Mesh(BG.mslTrail, bandMat);
-      trail.position.z = -0.82;
-      g.add(trail);
-
-      g.scale.setScalar(isSec ? 1.18 : 1.38);
+      g.scale.setScalar(isSec ? 1.14 : 1.32);
       return g;
     }
 
@@ -6959,11 +7028,53 @@ export function bootGame(hooks = {}) {
       slams.push({ id: nextHazardId++, x, z, radius, age: 0, telegraphDur, activeDur: 0.2, impacted: false, grp, fill, fillMat, outerMat, backMat, lockRing, lockMat, grazed: false, hitPlayer: false, nearMiss: false });
     }
 
-    // Primary beam stream (sweeping beams: forest grass, sunset flowing fire, office paper, city dollar bills, slate Snoos)
+    // Primary beam stream (forest grass, sunset fire, office paper, city bills, slate Option C arc-pulse rail!)
     function buildBeamStream(len) {
-      const g = new THREE.Group(), k = currentThemeKey, N = Math.ceil(len / 0.85);
+      const g = new THREE.Group(), k = currentThemeKey;
       g.userData.items = []; g.userData.len = len;
       if (k === 'sunset') return g;
+      if (k === 'slate') {
+        // Electrified cyan-orange arc rail core + white filament + crackling arcs + staggered pulsing rings
+        const core = new THREE.Mesh(BG.arcCore, BM.techBandC);
+        core.scale.z = len;
+        const hot = new THREE.Mesh(BG.arcHot, BM.techCoreW);
+        hot.scale.z = len;
+        g.add(core, hot);
+        // Gliding octagonal energy rings (alternating cyan & burnt-orange)
+        const nRings = Math.max(4, Math.floor(len / 2.2));
+        g.userData.rings = [];
+        for (let ri = 0; ri < nRings; ri++) {
+          const ringMat = ri % 2 === 0 ? BM.techBandC : BM.techBandO;
+          const rg = new THREE.Mesh(BG.arcRing, ringMat);
+          rg.rotation.z = Math.PI / 8;
+          g.add(rg);
+          g.userData.rings.push(rg);
+        }
+        // Crackling jagged cyan & orange arc lightning segments along beam
+        const nArcs = Math.max(8, Math.floor(len / 1.15));
+        g.userData.arcs = [];
+        for (let ai = 0; ai < nArcs; ai++) {
+          const arcMat = ai % 2 === 0 ? BM.techBandO : BM.techBandC;
+          const seg = new THREE.Mesh(BG.arcSeg, arcMat);
+          seg.scale.z = 1.15;
+          seg.position.z = -len / 2 + (ai + 0.5) * (len / nArcs);
+          g.add(seg);
+          g.userData.arcs.push(seg);
+        }
+        // Impact spark cluster at leading tip
+        const tip = new THREE.Group();
+        tip.position.z = len / 2 - 0.25;
+        for (let si = 0; si < 4; si++) {
+          const sp = new THREE.Mesh(BG.mslSpark, si % 2 === 0 ? BM.techBandO : BM.techCoreW);
+          sp.position.set(Math.cos(si * 1.57) * 0.28, Math.sin(si * 1.57) * 0.22, 0);
+          tip.add(sp);
+        }
+        g.add(tip);
+        g.userData.tip = tip;
+        g.userData.items = g.userData.rings;
+        return g;
+      }
+      const N = Math.ceil(len / 0.85);
       for (let i = 0; i < N; i++) {
         const it = new THREE.Group(), alt = i % 2;
         if (k === 'forest') {
@@ -6974,9 +7085,6 @@ export function bootGame(hooks = {}) {
           b2.rotation.set(-0.2, -0.5, -0.3);
           b2.position.set(0.14, 0.05, 0);
           it.add(b1, b2);
-        } else if (k === 'slate') {
-          // Slate Primary: High-tech Techno Missile Barrage
-          it.add(makeTechnoMissileMesh(i % 3 === 0 ? 'secondary' : 'primary'));
         } else if (k === 'office') {
           // Printer Primary: Pixelated Flying Paper Sheets
           it.add(new THREE.Mesh(BG.paper, BM.paper));
@@ -6998,15 +7106,39 @@ export function bootGame(hooks = {}) {
     function updateBeamStream(g, time) {
       const items = g.userData.items, len = g.userData.len, k = currentThemeKey;
       if (k === 'sunset' || !items.length) return;
+      if (k === 'slate' && g.userData.rings) {
+        const rings = g.userData.rings;
+        const step = len / rings.length;
+        rings.forEach((rg, i) => {
+          const u = ((i * step + time * 9.5) % len) / len;
+          rg.position.z = -len / 2 + u * len;
+          const ps = 0.88 + Math.sin(time * 16 + i * 1.3) * 0.16;
+          rg.scale.set(ps, ps, 1);
+          rg.rotation.z = time * 4.5 + i * 0.9;
+        });
+        if (g.userData.arcs) {
+          g.userData.arcs.forEach((seg, i) => {
+            const jit = Math.sin(time * 38 + i * 3.7);
+            const jit2 = Math.cos(time * 43 + i * 2.1);
+            seg.position.x = jit * 0.34;
+            seg.position.y = jit2 * 0.24;
+            seg.rotation.y = jit * 0.36;
+            seg.rotation.x = jit2 * 0.26;
+          });
+        }
+        if (g.userData.tip) {
+          g.userData.tip.rotation.z = time * 14;
+          const ts = 0.9 + Math.sin(time * 28) * 0.25;
+          g.userData.tip.scale.setScalar(ts);
+        }
+        return;
+      }
       items.forEach((it, i) => {
         const u = ((i * 0.85 + time * 7.0) % len) / len;
         it.position.z = -len / 2 + u * len;
         it.scale.setScalar(0.85);
         if (k === 'forest' || k === 'office' || k === 'city') {
           it.rotation.z = time * 4.0 + i * 0.8;
-        } else if (k === 'slate') {
-          it.rotation.z = time * 6.5 + i * 0.7;
-          it.scale.setScalar(0.95 + Math.sin(time * 18 + i) * 0.06);
         }
       });
     }
@@ -7048,8 +7180,14 @@ export function bootGame(hooks = {}) {
             it.add(drop);
           });
         } else if (k === 'slate') {
-          // Secondary: High-velocity interceptor dart techno missiles
-          it.add(makeTechnoMissileMesh(i % 2 === 1 ? 'secondary' : 'primary'));
+          // Secondary: Option C high-velocity interceptor pulse ring + arc dart
+          const rg = new THREE.Mesh(BG.arcRing, i % 2 === 0 ? BM.techBandO : BM.techBandC);
+          rg.scale.setScalar(0.72);
+          it.add(rg);
+          const dart = new THREE.Mesh(BG.mslNose, i % 2 === 0 ? BM.techBandC : BM.techBandO);
+          dart.rotation.x = Math.PI / 2;
+          dart.scale.set(0.75, 1.5, 0.75);
+          it.add(dart);
         } else {
           it.add(new THREE.Mesh(BG.fireOuter, BM.fire));
         }
@@ -9208,7 +9346,7 @@ export function bootGame(hooks = {}) {
         pr.z += (pr.vz || 0) * rawDt;
         pr.mesh.position.set(pr.x, pr.kind === 'paper' ? 0.62 : 0.6, pr.z);
         if (currentThemeKey === 'slate') {
-          pr.mesh.rotation.z += rawDt * 8.5;
+          pr.mesh.rotation.z = 0; // Keep Option C stealth delta wings level & wide!
         } else if (currentThemeKey === 'sunset' && pr.kind !== 'paper' && pr.kind !== 'arrow') {
           pr.mesh.rotation.z += rawDt * 11;
         } else if (pr.spin !== false) {
