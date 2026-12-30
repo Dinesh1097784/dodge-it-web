@@ -36,7 +36,7 @@ export function bootGame(hooks = {}) {
     let lastRunMeta = null;
     let coopSession = null;
     let brawlSession = null;
-    const COOP_COLORS = [0x38BDF8, 0x22C55E, 0xF472B6, 0xFBBF24, 0xA78BFA, 0xFB923C, 0xE879F9, 0x2DD4BF, 0xF87171, 0x818CF8];
+    const COOP_COLORS = [0x38BDF8, 0xF97316, 0xF472B6, 0xFBBF24, 0xA78BFA, 0xE879F9, 0x2DD4BF, 0xF87171, 0x818CF8, 0xFACC15];
 
     const RUN_DURATION = 45.0;
     const BRAWL_RUN_DURATION = 135.0; // 2m 15s -> very slow shrink begins
@@ -212,6 +212,27 @@ export function bootGame(hooks = {}) {
         }
       }
       return best;
+    }
+    function resolveBossPedestalCollision(entity, radius) {
+      if (!entity) return false;
+      const activeR = getActiveArenaRadius();
+      const basePed = currentThemeKey === 'slate' ? (SLATE_DAIS_RIM_R + 0.12) : 1.45;
+      const pedR = basePed + radius;
+      if (activeR <= pedR + 0.9) return false;
+      const d = Math.hypot(entity.x, entity.z);
+      if (d < pedR) {
+        const nx = d > 1e-4 ? entity.x / d : 0;
+        const nz = d > 1e-4 ? entity.z / d : 1;
+        entity.x = nx * pedR;
+        entity.z = nz * pedR;
+        const vr = (entity.vx || 0) * nx + (entity.vz || 0) * nz;
+        if (vr < 0) {
+          entity.vx -= vr * nx;
+          entity.vz -= vr * nz;
+        }
+        return true;
+      }
+      return false;
     }
     function resolveTectonicWallCollision(entity, radius, entityY = 0, prevX = null, prevZ = null) {
       if (
@@ -7761,13 +7782,14 @@ export function bootGame(hooks = {}) {
       return coopSession.humans.find((h) => h.isLocal) || null;
     }
 
-    function getNearestAliveHuman(x, z) {
+    function getNearestAliveHuman(x, z, excludeTeamId = null) {
       if (!coopSession) return player;
       let best = null;
       let bestD = Infinity;
       for (let i = 0; i < coopSession.humans.length; i++) {
         const h = coopSession.humans[i];
-        if (!h.alive || h.falling) continue;
+        if (!h.alive || h.falling || h.cloaked) continue;
+        if (excludeTeamId !== null && isAlliedPair(h.teamId, excludeTeamId)) continue;
         const d = Math.hypot(h.x - x, h.z - z);
         if (d < bestD) {
           bestD = d;
@@ -7826,9 +7848,10 @@ export function bootGame(hooks = {}) {
     }
 
     function checkCoopAutoEnd() {
-      if (!coopSession || coopSession.role !== 'host' || coopSession.ended) return false;
+      if (!coopSession || coopSession.ended) return false;
       if (coopSession.isBrawl) {
         if (coopSession.localPersonalEnded) return false;
+        if (elapsed < 1.2 || introTimer > 0) return false;
         if ((coopSession.initialContenders || 0) >= 2) {
           const aliveTeams = new Set();
           coopSession.humans.forEach((h) => {
@@ -7838,33 +7861,25 @@ export function bootGame(hooks = {}) {
             if (b.alive || b.falling) aliveTeams.add(b.teamId ?? 999);
           });
           if (aliveTeams.size <= 1) {
-            const won = aliveTeams.size === 1 && aliveTeams.has(coopSession.localTeamId);
-            const lh = getLocalHuman();
-            if (won && lh && lh.alive && !lh.falling) {
-              coopSession.localPersonalEnded = true;
-              sound.stopMusic();
-              sound.playVictory();
-              releasePovPointerLock();
-              emitBrawlSpectateHud();
-              if (typeof hooks.onBrawlPersonalResult === 'function') {
-                hooks.onBrawlPersonalResult(buildLocalBrawlPersonalResult(1));
-              }
-              return true;
+            const winTid = aliveTeams.size === 1 ? Array.from(aliveTeams)[0] : null;
+            const won = winTid !== null && winTid === coopSession.localTeamId;
+            if (won || coopSession.role === 'host') {
+              completeBrawlMatchFromHost(winTid);
             }
-            if (!coopSession.localPersonalEnded) {
-              coopSession.localPersonalEnded = true;
-              sound.stopMusic();
-              releasePovPointerLock();
-              emitBrawlSpectateHud();
-              if (typeof hooks.onBrawlPersonalResult === 'function') {
-                hooks.onBrawlPersonalResult(buildLocalBrawlPersonalResult(null));
-              }
-              return true;
+            coopSession.localPersonalEnded = true;
+            sound.stopMusic();
+            if (won) sound.playVictory();
+            releasePovPointerLock();
+            emitBrawlSpectateHud();
+            if (typeof hooks.onBrawlPersonalResult === 'function') {
+              hooks.onBrawlPersonalResult(buildLocalBrawlPersonalResult(won ? 1 : null));
             }
+            return true;
           }
         }
         return false;
       }
+      if (coopSession.role !== 'host') return false;
       const anyHumanAlive = coopSession.humans.some((h) => h.alive && !h.falling);
       if (!anyHumanAlive) {
         endCoopMatch(false, false);
@@ -8287,7 +8302,7 @@ export function bootGame(hooks = {}) {
         return {
           t: renderT,
           x: last.x + (last.vx || 0) * decay,
-          y: last.y || 0,
+          y: Math.max(0, (last.y || 0) + (last.vy || 0) * Math.min(0.08, over)),
           z: last.z + (last.vz || 0) * decay,
           vx: (last.vx || 0) * Math.exp(-3.5 * over),
           vz: (last.vz || 0) * Math.exp(-3.5 * over),
@@ -8362,6 +8377,11 @@ export function bootGame(hooks = {}) {
       if (typeof packet.ringOuts === 'number') sender.ringOuts = packet.ringOuts;
       if (typeof packet.score === 'number') sender.score = packet.score;
       if (typeof packet.cloaked === 'boolean') sender.cloaked = packet.cloaked;
+      if (typeof packet.surfing === 'boolean') sender.surfing = packet.surfing;
+      if (typeof packet.absorbing === 'boolean') sender.absorbing = packet.absorbing;
+      if (typeof packet.anchored === 'boolean') sender.anchored = packet.anchored;
+      if (typeof packet.overclocked === 'boolean') sender.overclocked = packet.overclocked;
+      if (packet.weaponId !== undefined) sender.weaponId = packet.weaponId || null;
       const wasDashing = sender.dashTimer > 0;
       sender.dashTimer = packet.dash ? DASH_DURATION : 0;
       if (packet.dash && !wasDashing && sender.alive && !sender.falling) {
@@ -8457,21 +8477,43 @@ export function bootGame(hooks = {}) {
       let jitterDelay = typeof prev?.jitterDelay === 'number' ? prev.jitterDelay : 0.11;
       const nowLocalSec = performance.now() / 1000;
       if (hasCoords) {
-        sender.netX = packet.px;
-        sender.netY = nextBaseY;
-        sender.netZ = packet.pz;
-        sender.netVx = nextBaseVx;
-        sender.netVz = nextBaseVz;
-        sender.netRecvAt = nowLocalSec;
-        sender.hasNetPos = true;
-        if (!sender.netInit || Math.hypot(packet.px - sender.x, packet.pz - sender.z) > 5.5) {
+        const prevRecv = sender.netRecvAt || 0;
+        if (prevRecv > 0) {
+          const inter = Math.max(0.02, Math.min(0.20, nowLocalSec - prevRecv));
+          const curJ = typeof sender.jitterDelay === 'number' ? sender.jitterDelay : 0.068;
+          sender.jitterDelay = Math.max(0.055, Math.min(0.11, curJ * 0.8 + inter * 1.15 * 0.2));
+        }
+        const nextBaseVy = typeof packet.pvy === 'number' ? packet.pvy : 0;
+        if (!sender.interpBuf) sender.interpBuf = [];
+        const isTeleport = !sender.netInit || Math.hypot(packet.px - sender.x, packet.pz - sender.z) > 7.0;
+        if (isTeleport) {
           sender.x = packet.px;
           sender.y = nextBaseY;
           sender.z = packet.pz;
           sender.vx = nextBaseVx;
           sender.vz = nextBaseVz;
+          sender.interpBuf = [];
+          sender.netRenderT = nowLocalSec - 0.03;
           sender.netInit = true;
         }
+        pushInterpSample(sender.interpBuf, {
+          t: nowLocalSec,
+          x: packet.px,
+          y: nextBaseY,
+          z: packet.pz,
+          vx: nextBaseVx,
+          vy: nextBaseVy,
+          vz: nextBaseVz,
+          rotY: typeof packet.rotY === 'number' ? packet.rotY : (sender.netRotY || 0)
+        });
+        sender.netX = packet.px;
+        sender.netY = nextBaseY;
+        sender.netZ = packet.pz;
+        sender.netVx = nextBaseVx;
+        sender.netVy = nextBaseVy;
+        sender.netVz = nextBaseVz;
+        sender.netRecvAt = nowLocalSec;
+        sender.hasNetPos = true;
         if (typeof packet.rotY === 'number') sender.netRotY = packet.rotY;
       }
 
@@ -8790,11 +8832,18 @@ export function bootGame(hooks = {}) {
       const sdt = Math.min(dt, 0.05);
       if (h.hasNetPos) {
         const nowSec = performance.now() / 1000;
-        const extrap = Math.min(0.14, Math.max(0, nowSec - (h.netRecvAt || nowSec)));
-        const tx = h.netX + (h.netVx || 0) * extrap;
-        const ty = h.netY || 0;
-        const tz = h.netZ + (h.netVz || 0) * extrap;
-        const blend = 1 - Math.exp(-16 * sdt);
+        const jDelay = typeof h.jitterDelay === 'number' ? h.jitterDelay : 0.068;
+        const targetRenderT = nowSec - jDelay;
+        if (typeof h.netRenderT !== 'number' || Math.abs(targetRenderT - h.netRenderT) > 0.35) {
+          h.netRenderT = targetRenderT;
+        } else {
+          h.netRenderT += sdt + (targetRenderT - h.netRenderT) * Math.min(1, sdt * 6.0);
+        }
+        const samp = (h.interpBuf && h.interpBuf.length > 0) ? sampleEntityBuffer(h.interpBuf, h.netRenderT) : null;
+        const tx = samp ? samp.x : h.netX;
+        const ty = samp ? samp.y : (h.netY || 0);
+        const tz = samp ? samp.z : h.netZ;
+        const blend = 1 - Math.exp(-26 * sdt);
         h.x += (tx - h.x) * blend;
         h.y += (ty - h.y) * blend;
         h.z += (tz - h.z) * blend;
@@ -8834,6 +8883,18 @@ export function bootGame(hooks = {}) {
         h.mesh.rotation.y += dRot * (1 - Math.exp(-16 * sdt));
       }
       h.rotY = h.mesh.rotation.y;
+      if (h.mat) {
+        if (h.absorbing) { h.mat.emissive.setHex(0xA78BFA); h.mat.emissiveIntensity = 0.72 + Math.sin(elapsed * 14) * 0.2; }
+        else if (h.surfing) { h.mat.emissive.setHex(0xF97316); h.mat.emissiveIntensity = 0.65; }
+        else if (h.overclocked) { h.mat.emissive.setHex(0x22C55E); h.mat.emissiveIntensity = 0.65; }
+        else if (h.anchored) { h.mat.emissive.setHex(0xFACC15); h.mat.emissiveIntensity = 0.55; }
+        else { h.mat.emissive.setHex(0x000000); h.mat.emissiveIntensity = 0; }
+      }
+      if (h.whipArmTimer > 0 && h.mesh.userData && h.mesh.userData.r) {
+        h.whipArmTimer = Math.max(0, h.whipArmTimer - sdt);
+        h.mesh.userData.r.armL.rotation.x = -1.38;
+        h.mesh.userData.r.armR.rotation.x = -1.38;
+      }
       h.mesh.visible = h.invulnTimer > 0 ? (Math.floor(elapsed * 22) % 2 === 0) : true;
       updateRemoteHumanTag(h);
     }
@@ -9163,7 +9224,7 @@ export function bootGame(hooks = {}) {
         moveZ = Number((wmv.wz / kl).toFixed(2));
       }
       const nowMs = performance.now();
-      if (!force && nowMs - coopSession.lastInputSentMs < 45) return;
+      if (!force && nowMs - coopSession.lastInputSentMs < 33) return;
 
       const dashFlag = coopSession.pendingDash || player.dashTimer > 0;
       const bumpPayload = coopSession.pendingBump;
@@ -9212,6 +9273,7 @@ export function bootGame(hooks = {}) {
         py: Number(player.y.toFixed(3)),
         pz: Number(player.z.toFixed(3)),
         pvx: Number((player.vx || 0).toFixed(2)),
+        pvy: Number((player.vy || 0).toFixed(2)),
         pvz: Number((player.vz || 0).toFixed(2)),
         rotY: Number((playerMesh.rotation.y || 0).toFixed(3)),
         shields: player.shields,
@@ -9226,6 +9288,11 @@ export function bootGame(hooks = {}) {
         usingKeys: moveX !== 0 || moveZ !== 0,
         dash: dashFlag,
         cloaked: cloakedNow,
+        surfing: Boolean(brawlSession && brawlSession.meteorTimer > 0),
+        absorbing: Boolean(brawlSession && brawlSession.reflectTimer > 0),
+        anchored: Boolean(brawlSession && brawlSession.anchorTimer > 0),
+        overclocked: Boolean(brawlSession && brawlSession.overclockTimer > 0),
+        weaponId: brawlSession && brawlSession.weapon ? brawlSession.weapon : null,
         sentAtMs: Math.round(nowMs)
       };
       if (bumpPayload) packet.bump = bumpPayload;
@@ -11482,7 +11549,7 @@ export function bootGame(hooks = {}) {
               if (b.aiState === 'PRESS') {
                 const isAlliedToBot = (entTeam) =>
                   Boolean(coopSession && coopSession.isBrawl && (coopSession.teamSize || 1) > 1 && entTeam === b.teamId);
-                let targetObj = coopSession ? getNearestAliveHuman(b.x, b.z) : player;
+                let targetObj = coopSession ? getNearestAliveHuman(b.x, b.z, b.teamId) : player;
                 if (coopSession && coopSession.isBrawl && brawlSession && Array.isArray(brawlSession.gadgets)) {
                   const baitDecoy = brawlSession.gadgets.find((gd) => gd.kind === 'decoy' && !isAlliedToBot(gd.ownerTeam));
                   if (baitDecoy) {
@@ -12216,6 +12283,7 @@ export function bootGame(hooks = {}) {
 
       updateBotsAndCollisions(dt, pace);
       if (localAlive) {
+        resolveBossPedestalCollision(player, PLAYER_RADIUS);
         resolveTectonicWallCollision(player, PLAYER_RADIUS, player.y, prevPlayerX, prevPlayerZ);
       }
 
@@ -12978,7 +13046,12 @@ export function bootGame(hooks = {}) {
             releasePovPointerLock();
             updateAliveHUD();
             sendLocalCoopStateNow(true);
-            if (!coopSession.localPersonalEnded) {
+            const hasLivingAlly = (coopSession.teamSize || 1) > 1 && coopSession.humans.some(
+              (h) => !h.isLocal && h.teamId === coopSession.localTeamId && (h.alive || h.falling)
+            );
+            if (hasLivingAlly) {
+              emitBrawlSpectateHud();
+            } else if (!coopSession.localPersonalEnded) {
               coopSession.localPersonalEnded = true;
               sound.stopMusic();
               emitBrawlSpectateHud();
@@ -13654,6 +13727,10 @@ export function bootGame(hooks = {}) {
         bountyRingMesh = null;
       }
       bountyTargetKey = null;
+      if (brawlSession) {
+        brawlSession.remoteAnchors = [];
+        brawlSession.remoteOrbs = [];
+      }
       disposeObjectTree(brawlGroup, SHARED_RUNNER_MATS);
       while (brawlGroup.children.length) brawlGroup.remove(brawlGroup.children[0]);
       vfx.updateLeapReticle(0, 0, 1, false, 0);
@@ -14022,6 +14099,7 @@ export function bootGame(hooks = {}) {
         }
         vfx.spawnMuzzleFlash(mx, my, mz, dir.x, dir.z, 0xA855F7);
         spawnBrawlGadget('tile_pit', px, pz, 4.0, pitR, 0x05050A, coopSession.localTeamId);
+        { const lg = brawlSession.gadgets[brawlSession.gadgets.length - 1]; const nid = `${coopSession.localUsername}:g:${++brawlSession.seq}`; if (lg) lg.netId = nid; if (typeof hooks.onBrawlRelaySend === 'function') hooks.onBrawlRelaySend('brawl_gadget', { netId: nid, kind: 'tile_pit', x: px, z: pz, dur: 4.0, radius: pitR, ownerTeam: coopSession.localTeamId }); }
         spawnShockwave(px, pz, 0xA855F7, 2.6);
         vfx.spawnDebris(px, 0.25, pz, 0xA855F7, 14, 5.8, 5.2);
         spawnFloatPopup(px, pz, 'PIT OPEN!', 'hit');
@@ -14041,11 +14119,13 @@ export function bootGame(hooks = {}) {
         const wz = player.z + dir.z * 3.8;
         vfx.spawnMuzzleFlash(mx, my, mz, dir.x, dir.z, 0x818CF8);
         spawnBrawlGadget('gravity_well', wx, wz, 3.2, 6.2, 0x818CF8, coopSession.localTeamId);
+        { const lg = brawlSession.gadgets[brawlSession.gadgets.length - 1]; const nid = `${coopSession.localUsername}:g:${++brawlSession.seq}`; if (lg) lg.netId = nid; if (typeof hooks.onBrawlRelaySend === 'function') hooks.onBrawlRelaySend('brawl_gadget', { netId: nid, kind: 'gravity_well', x: wx, z: wz, dur: 3.2, radius: 6.2, ownerTeam: coopSession.localTeamId }); }
         spawnFloatPopup(wx, wz, 'GRAVITY WELL!', 'graze');
         sound.playGravityWell();
       } else if (wId === 'pinball_pad') {
         vfx.spawnMuzzleFlash(mx, my, mz, dir.x, dir.z, 0x4ADE80);
         spawnBrawlGadget('pinball_pad', player.x, player.z, 10.0, 1.45, 0x4ADE80, -1);
+        { const lg = brawlSession.gadgets[brawlSession.gadgets.length - 1]; const nid = `${coopSession.localUsername}:g:${++brawlSession.seq}`; if (lg) lg.netId = nid; if (typeof hooks.onBrawlRelaySend === 'function') hooks.onBrawlRelaySend('brawl_gadget', { netId: nid, kind: 'pinball_pad', x: player.x, z: player.z, dur: 10.0, radius: 1.45, ownerTeam: -1 }); }
         spawnFloatPopup(player.x, player.z, 'PINBALL PAD!', 'graze');
         sound.playPinballBounce();
       } else if (wId === 'frost_skates') {
@@ -14054,6 +14134,7 @@ export function bootGame(hooks = {}) {
         brawlSession.frostLastX = player.x;
         brawlSession.frostLastZ = player.z;
         spawnBrawlGadget('ice_streak', player.x, player.z, 3.8, 1.15, 0x7DD3FC, coopSession.localTeamId);
+        { const lg = brawlSession.gadgets[brawlSession.gadgets.length - 1]; const nid = `${coopSession.localUsername}:g:${++brawlSession.seq}`; if (lg) lg.netId = nid; if (typeof hooks.onBrawlRelaySend === 'function') hooks.onBrawlRelaySend('brawl_gadget', { netId: nid, kind: 'ice_streak', x: player.x, z: player.z, dur: 3.8, radius: 1.15, ownerTeam: coopSession.localTeamId }); }
         spawnFloatPopup(player.x, player.z, 'FROST SKATES!', 'bump');
         sound.playFrostSkate();
       }
@@ -14112,6 +14193,9 @@ export function bootGame(hooks = {}) {
         playerSquash.x = 1.30; playerSquash.y = 0.70; playerSquash.z = 1.30;
         camFollow.recoilVel = -3.0 * heightMult;
         radialBrawlBlast(player.x, player.z, slamRadius, slamPower, 0xF97316, slamLabel, 'anchor_slam', { dropStartY, heightMult });
+        if (typeof hooks.onBrawlRelaySend === 'function') {
+          hooks.onBrawlRelaySend('brawl_skill_fx', { skillId: 'anchor_slam', stage: 2, x: player.x, z: player.z, radius: slamRadius, dropStartY, heightMult });
+        }
       } else if (slot.id === 'grapple_slingshot') {
         const gs = brawlSession.grappleState;
         if (gs) {
@@ -14178,6 +14262,9 @@ export function bootGame(hooks = {}) {
         spawnZone(player.x, player.z, 2.5, 3.6, 'ember', true);
         const crashLabel = clearedProj > 0 ? `METEOR CRASH! ×${clearedProj}` : 'METEOR CRASH!';
         radialBrawlBlast(player.x, player.z, blastR, 28.0 * Math.sqrt(surfCharge), 0xF97316, crashLabel, 'meteor_surf', { dirX: crashDir.x, dirZ: crashDir.z });
+        if (typeof hooks.onBrawlRelaySend === 'function') {
+          hooks.onBrawlRelaySend('brawl_skill_fx', { skillId: 'meteor_surf', stage: 2, x: player.x, z: player.z, radius: blastR, dirX: crashDir.x, dirZ: crashDir.z, ownerTeam: coopSession.localTeamId });
+        }
       } else if (slot.id === 'kinetic_reflector') {
         for (let pi = projectiles.length - 1; pi >= 0; pi--) {
           const pr = projectiles[pi];
@@ -14247,7 +14334,12 @@ export function bootGame(hooks = {}) {
           boltGrp.rotation.y = Math.atan2(dirX, dirZ);
           brawlGroup.add(boltGrp);
           const spd = 21.5;
+          const rbId = `${coopSession.localUsername}:rb:${++brawlSession.seq}`;
           brawlSession.shots.push({
+            shotId: rbId,
+            isLocal: true,
+            ownerUsername: coopSession.localUsername,
+            ownerTeam: coopSession.localTeamId,
             kind: 'reflect_bolt',
             x: sx,
             y: boltY,
@@ -14261,6 +14353,9 @@ export function bootGame(hooks = {}) {
             power,
             mesh: boltGrp
           });
+          if (typeof hooks.onBrawlRelaySend === 'function') {
+            hooks.onBrawlRelaySend('brawl_shot', { shotId: rbId, kind: 'reflect_bolt', x: sx, y: boltY, z: sz, vx: dirX * spd, vz: dirZ * spd, rad: 0.45, maxAge: 1.55, color: 0xA78BFA, teamId: coopSession.localTeamId });
+          }
         };
         const basePower = 20.5 + stacks * 2.5;
         for (let k = 0; k < boltCount; k++) {
@@ -14282,13 +14377,19 @@ export function bootGame(hooks = {}) {
         camFollow.recoilVel = -2.5;
         const popLabel = stacks > 0 ? `DISCHARGE ×${stacks}!` : 'DISCHARGE!';
         radialBrawlBlast(player.x, player.z, 4.2, 25.0 + bonus, 0xA78BFA, popLabel, 'kinetic_reflector');
+        if (typeof hooks.onBrawlRelaySend === 'function') {
+          hooks.onBrawlRelaySend('brawl_skill_fx', { skillId: 'kinetic_reflector', stage: 2, x: player.x, z: player.z, radius: 4.2 });
+        }
       } else if (slot.id === 'phantom_decoy') {
         brawlSession.cloakTimer = 0;
         for (let i = brawlSession.gadgets.length - 1; i >= 0; i--) {
           const g = brawlSession.gadgets[i];
-          if (g.kind === 'decoy') {
+          if (g.kind === 'decoy' && !g.isRemote) {
             hitstopTimer = Math.max(hitstopTimer, 0.032);
             radialBrawlBlast(g.x, g.z, 4.2, 26.0, 0x4ADE80, 'DECOY BOOM!', 'phantom_decoy');
+            if (typeof hooks.onBrawlRelaySend === 'function') {
+              hooks.onBrawlRelaySend('brawl_skill_fx', { skillId: 'phantom_decoy', stage: 2, netId: g.netId || null, x: g.x, z: g.z });
+            }
             brawlGroup.remove(g.mesh);
             brawlSession.gadgets.splice(i, 1);
           }
@@ -14310,6 +14411,9 @@ export function bootGame(hooks = {}) {
           player.ledgeSaveUsed = false;
           if (brawlSession.leapState) brawlSession.leapState = null;
           vfx.spawnImpactEffect('chrono_blink', ax, az, 3.4, 0x38BDF8, { fromX, fromZ, yaw: playerMesh.rotation.y });
+          if (typeof hooks.onBrawlRelaySend === 'function') {
+            hooks.onBrawlRelaySend('brawl_skill_fx', { skillId: 'chrono_blink', stage: 2, netId: brawlSession.chronoAnchor.netId || null, x: ax, z: az, fromX, fromZ, yaw: playerMesh.rotation.y });
+          }
           spawnFloatPopup(ax, az, 'BLINK!', 'graze');
           sound.playChronoBlink();
           if (brawlSession.chronoAnchor.mesh) {
@@ -14324,6 +14428,9 @@ export function bootGame(hooks = {}) {
         overclockRigVisual.setVisible(false);
         vfx.spawnImpactEffect('overclock_surge', player.x, player.z, 4.0 * spec.powerMult, 0x22C55E, { exhaust: true, yaw: playerMesh.rotation.y, originY });
         radialBrawlBlast(player.x, player.z, 4.0 * spec.powerMult, 21.0 * spec.powerMult, 0x22C55E, 'EXHAUST!', 'overclock_surge', { exhaust: true, yaw: playerMesh.rotation.y, originY });
+        if (typeof hooks.onBrawlRelaySend === 'function') {
+          hooks.onBrawlRelaySend('brawl_skill_fx', { skillId: 'overclock_surge', stage: 2, x: player.x, z: player.z, radius: 4.0 * spec.powerMult, yaw: playerMesh.rotation.y, originY });
+        }
       } else if (slot.id === 'vortex_swap') {
         const vo = brawlSession.vortexOrb;
         if (vo) {
@@ -14332,22 +14439,37 @@ export function bootGame(hooks = {}) {
           const p1y = Math.max(1.0, player.y + 1.0);
           const pdx = mx - player.x, pdz = mz - player.z;
           player.vx = pdx * 4.5; player.vz = pdz * 4.5;
-          let nearest = null, bestD = 10.5;
+          let nearest = null, nearestIsBot = true, bestD = 10.5;
           bots.forEach((b) => {
             if (!b.alive || b.falling || !isEnemyContender(b.teamId)) return;
             const d = Math.hypot(b.x - mx, b.z - mz);
-            if (d < bestD) { bestD = d; nearest = b; }
+            if (d < bestD) { bestD = d; nearest = b; nearestIsBot = true; }
           });
+          if (coopSession) {
+            coopSession.humans.forEach((h) => {
+              if (h.isLocal || !h.alive || h.falling || !isEnemyContender(h.teamId)) return;
+              const d = Math.hypot(h.x - mx, h.z - mz);
+              if (d < bestD) { bestD = d; nearest = h; nearestIsBot = false; }
+            });
+          }
           const p2x = nearest ? nearest.x : mx - pdx;
           const p2z = nearest ? nearest.z : mz - pdz;
           const p2y = nearest ? Math.max(1.0, (nearest.y || 0) + 1.0) : 1.0;
           const originY = Math.max(0, (vo.baseY || 1.45) - 1.25);
           vfx.spawnImpactEffect('vortex_swap', mx, mz, 5.2 * spec.powerMult, 0xA855F7, { p1x, p1y, p1z, p2x, p2y, p2z, originY });
           if (nearest) {
-            nearest.vx = (mx - nearest.x) * 5.8;
-            nearest.vz = (mz - nearest.z) * 5.8;
-            nearest.stunTimer = Math.max(nearest.stunTimer, 0.35);
+            if (nearestIsBot) {
+              nearest.vx = (mx - nearest.x) * 5.8;
+              nearest.vz = (mz - nearest.z) * 5.8;
+              nearest.stunTimer = Math.max(nearest.stunTimer, 0.35);
+            } else if (typeof hooks.onBrawlRelaySend === 'function') {
+              const nd = Math.hypot(mx - nearest.x, mz - nearest.z) || 1;
+              hooks.onBrawlRelaySend('brawl_pull', { target: nearest.username, nx: (mx - nearest.x) / nd, nz: (mz - nearest.z) / nd, force: Math.min(8.5, Math.max(4.5, nd * 1.35)) });
+            }
             spawnFloatPopup(nearest.x, nearest.z, 'VORTEX!', 'bump');
+          }
+          if (typeof hooks.onBrawlRelaySend === 'function') {
+            hooks.onBrawlRelaySend('brawl_skill_fx', { skillId: 'vortex_swap', stage: 2, netId: vo.netId || null, x: mx, z: mz, originY, p1x, p1y, p1z, p2x, p2y, p2z });
           }
           if (vo.mesh) {
             brawlGroup.remove(vo.mesh);
@@ -14359,8 +14481,11 @@ export function bootGame(hooks = {}) {
       } else if (slot.id === 'tectonic_wall') {
         for (let i = brawlSession.gadgets.length - 1; i >= 0; i--) {
           const g = brawlSession.gadgets[i];
-          if (g.kind === 'tectonic_wall') {
+          if (g.kind === 'tectonic_wall' && !g.isRemote) {
             vfx.spawnImpactEffect('tectonic_wall', g.x, g.z, 3.6, 0xF59E0B, { rotY: g.rotY, dirX: g.dirX, dirZ: g.dirZ, shatter: true });
+            if (typeof hooks.onBrawlRelaySend === 'function') {
+              hooks.onBrawlRelaySend('brawl_skill_fx', { skillId: 'tectonic_wall', stage: 2, netId: g.netId || null, x: g.x, z: g.z, rotY: g.rotY, dirX: g.dirX, dirZ: g.dirZ });
+            }
             brawlGroup.remove(g.mesh);
             vfx.disposeObject(g.mesh);
             brawlSession.gadgets.splice(i, 1);
@@ -14491,7 +14616,11 @@ export function bootGame(hooks = {}) {
         const mesh = createChronoAnchorVisual(THREE);
         mesh.position.set(player.x, 0, player.z);
         brawlGroup.add(mesh);
-        brawlSession.chronoAnchor = { x: player.x, z: player.z, timer: spec.primeSec, maxSec: spec.primeSec, mesh };
+        const cbNid = `${coopSession.localUsername}:cb:${++brawlSession.seq}`;
+        brawlSession.chronoAnchor = { netId: cbNid, x: player.x, z: player.z, timer: spec.primeSec, maxSec: spec.primeSec, mesh };
+        if (typeof hooks.onBrawlRelaySend === 'function') {
+          hooks.onBrawlRelaySend('brawl_skill_fx', { skillId: 'chrono_blink', stage: 1, netId: cbNid, x: player.x, z: player.z, dur: spec.primeSec });
+        }
         spawnFloatPopup(player.x, player.z, 'ANCHOR SET', 'graze');
         sound.playChronoAnchor();
       } else if (slot.id === 'shockwave_whip') {
@@ -14531,7 +14660,22 @@ export function bootGame(hooks = {}) {
             brawlSession.shots.splice(i, 1);
           }
         }
-        vfx.spawnImpactEffect('shockwave_whip', player.x, player.z, range, 0xFB7185, { dirX: aim.x, dirZ: aim.z, originY: Math.max(0, player.y), slicedProjectiles });
+        if (coopSession) {
+          coopSession.humans.forEach((h) => {
+            if (h.isLocal || !h.alive || h.falling || !isEnemyContender(h.teamId)) return;
+            const dx = h.x - player.x, dz = h.z - player.z;
+            const dist = Math.hypot(dx, dz) || 0.001;
+            const dot = (dx / dist) * aim.x + (dz / dist) * aim.z;
+            if (dist < range && dot > 0.15) {
+              knockbackEnemyTarget(h, false, dx / dist, dz / dist, 24.0 * spec.powerMult, 0.45, 'WHIP!', { sourceKind: 'shockwave_whip' });
+            }
+          });
+        }
+        const whipOrigY = Math.max(0, player.y);
+        vfx.spawnImpactEffect('shockwave_whip', player.x, player.z, range, 0xFB7185, { dirX: aim.x, dirZ: aim.z, originY: whipOrigY, slicedProjectiles });
+        if (typeof hooks.onBrawlRelaySend === 'function') {
+          hooks.onBrawlRelaySend('brawl_skill_fx', { skillId: 'shockwave_whip', stage: 1, x: player.x, z: player.z, originY: whipOrigY, dirX: aim.x, dirZ: aim.z, range });
+        }
         brawlSession.whipArmTimer = 0.28;
         slot.state = 'cooldown'; slot.timer = spec.cdSec; slot.maxSec = spec.cdSec; brawlSession.primedSlot = null;
         spawnFloatPopup(player.x, player.z, slicedProjectiles.length > 0 ? 'SLICED!' : 'WHIP!', 'bump');
@@ -14545,8 +14689,11 @@ export function bootGame(hooks = {}) {
         wMesh.rotation.y = rotY;
         brawlGroup.add(wMesh);
         vfx.spawnImpactEffect('tectonic_wall', wx, wz, 3.6, 0xF59E0B, { rotY, dirX: aim.x, dirZ: aim.z, shatter: false });
+        const twNid = `${coopSession.localUsername}:tw:${++brawlSession.seq}`;
         brawlSession.gadgets.push({
           id: ++brawlSession.seq,
+          netId: twNid,
+          ownerUsername: coopSession.localUsername,
           kind: 'tectonic_wall',
           x: wx,
           z: wz,
@@ -14564,6 +14711,9 @@ export function bootGame(hooks = {}) {
           hitCooldown: 0,
           mesh: wMesh
         });
+        if (typeof hooks.onBrawlRelaySend === 'function') {
+          hooks.onBrawlRelaySend('brawl_skill_fx', { skillId: 'tectonic_wall', stage: 1, netId: twNid, x: wx, z: wz, rotY, dirX: aim.x, dirZ: aim.z, dur: 3.5, ownerTeam: coopSession.localTeamId });
+        }
         spawnFloatPopup(wx, wz, 'BASTION UP!', 'bump');
         sound.playWallRaise();
       } else if (slot.id === 'overclock_surge') {
@@ -14583,7 +14733,11 @@ export function bootGame(hooks = {}) {
         const vMesh = createVortexOrbVisual(THREE);
         vMesh.position.set(player.x + aim.x * 1.4, orbY, player.z + aim.z * 1.4);
         brawlGroup.add(vMesh);
-        brawlSession.vortexOrb = { x: vMesh.position.x, z: vMesh.position.z, baseY: orbY, vx: aim.x * 9.5, vz: aim.z * 9.5, mesh: vMesh };
+        const vNid = `${coopSession.localUsername}:v:${++brawlSession.seq}`;
+        brawlSession.vortexOrb = { netId: vNid, x: vMesh.position.x, z: vMesh.position.z, baseY: orbY, vx: aim.x * 9.5, vz: aim.z * 9.5, mesh: vMesh };
+        if (typeof hooks.onBrawlRelaySend === 'function') {
+          hooks.onBrawlRelaySend('brawl_skill_fx', { skillId: 'vortex_swap', stage: 1, netId: vNid, x: vMesh.position.x, y: orbY, z: vMesh.position.z, vx: aim.x * 9.5, vz: aim.z * 9.5, dur: spec.primeSec });
+        }
         spawnFloatPopup(player.x, player.z, 'VORTEX OUT!', 'bump');
         sound.playGravityWell();
       } else if (slot.id === 'meteor_surf') {
@@ -14607,8 +14761,12 @@ export function bootGame(hooks = {}) {
         brawlSession.cloakTimer = spec.primeSec;
         spawnBrawlGadget('decoy', player.x, player.z, spec.primeSec + 0.2, 0.9, 0x4ADE80, coopSession.localTeamId);
         const lastDecoy = brawlSession.gadgets[brawlSession.gadgets.length - 1];
-        if (lastDecoy && lastDecoy.mesh) lastDecoy.mesh.rotation.y = playerMesh.rotation.y;
+        const pdNid = `${coopSession.localUsername}:pd:${++brawlSession.seq}`;
+        if (lastDecoy) { lastDecoy.netId = pdNid; lastDecoy.ownerUsername = coopSession.localUsername; if (lastDecoy.mesh) lastDecoy.mesh.rotation.y = playerMesh.rotation.y; }
         vfx.spawnDustPlume(player.x, player.z, 2.1, 0x4ADE80, false);
+        if (typeof hooks.onBrawlRelaySend === 'function') {
+          hooks.onBrawlRelaySend('brawl_skill_fx', { skillId: 'phantom_decoy', stage: 1, netId: pdNid, x: player.x, z: player.z, rotY: playerMesh.rotation.y, dur: spec.primeSec + 0.2, ownerTeam: coopSession.localTeamId });
+        }
         spawnFloatPopup(player.x, player.z, 'DECOY DROPPED!', 'graze');
         sound.playPhantomDecoy();
       }
@@ -14815,6 +14973,7 @@ export function bootGame(hooks = {}) {
         }
         bots.forEach((b) => {
           if (!b.alive || b.falling) return;
+          resolveBossPedestalCollision(b, BOT_RADIUS);
           resolveTectonicWallCollision(b, BOT_RADIUS, b.y || 0);
         });
       });
@@ -14873,9 +15032,73 @@ export function bootGame(hooks = {}) {
         if (bountyRingMesh) bountyRingMesh.visible = false;
       }
 
-      // Weapon pickup spawner (waves of 3; despawn leftover uncollected floor pickups on each fresh wave)
+      // Animate remote Chrono anchors & Vortex orbs
+      if (Array.isArray(brawlSession.remoteAnchors)) {
+        for (let ai = brawlSession.remoteAnchors.length - 1; ai >= 0; ai--) {
+          const ca = brawlSession.remoteAnchors[ai];
+          ca.timer -= dt;
+          if (ca.mesh && ca.mesh.userData) {
+            const cud = ca.mesh.userData;
+            if (cud.hourHand) cud.hourHand.rotation.y += dt * 1.4;
+            if (cud.minHand) cud.minHand.rotation.y += dt * 5.8;
+            if (cud.hourglassGrp) { cud.hourglassGrp.rotation.y += dt * 1.1; cud.hourglassGrp.position.y = 1.62 + Math.sin(elapsed * 3.8) * 0.12; }
+          }
+          if (ca.timer <= 0) {
+            if (ca.mesh) { brawlGroup.remove(ca.mesh); vfx.disposeObject(ca.mesh); }
+            brawlSession.remoteAnchors.splice(ai, 1);
+          }
+        }
+      }
+      if (Array.isArray(brawlSession.remoteOrbs)) {
+        for (let oi = brawlSession.remoteOrbs.length - 1; oi >= 0; oi--) {
+          const vo = brawlSession.remoteOrbs[oi];
+          vo.timer -= dt;
+          vo.x += vo.vx * dt; vo.z += vo.vz * dt;
+          vo.vx *= Math.pow(0.45, dt); vo.vz *= Math.pow(0.45, dt);
+          if (vo.mesh) {
+            vo.mesh.position.set(vo.x, (vo.baseY || 1.45) + Math.sin(elapsed * 4.2) * 0.10, vo.z);
+            const vud = vo.mesh.userData;
+            if (vud.coreGrp) vud.coreGrp.rotation.y += dt * 2.8;
+            if (vud.ringA) { vud.ringA.rotation.y += dt * 4.6; vud.ringA.rotation.z += dt * 2.1; }
+            if (vud.ringB) { vud.ringB.rotation.x -= dt * 4.1; vud.ringB.rotation.y += dt * 2.4; }
+          }
+          if (vo.timer <= 0) {
+            if (vo.mesh) { brawlGroup.remove(vo.mesh); vfx.disposeObject(vo.mesh); }
+            brawlSession.remoteOrbs.splice(oi, 1);
+          }
+        }
+      }
+      // Host-authoritative 10Hz world sync (bots + pickups + elapsed)
+      if (coopSession.humans.length > 1 && coopSession.role === 'host' && typeof hooks.onBrawlRelaySend === 'function') {
+        brawlSession.worldSyncAcc = (brawlSession.worldSyncAcc || 0) + dt;
+        if (brawlSession.worldSyncAcc >= 0.10) {
+          brawlSession.worldSyncAcc = 0;
+          hooks.onBrawlRelaySend('brawl_world_sync', {
+            t: Number(elapsed.toFixed(3)),
+            bots: bots.map((b, idx) => ({
+              i: idx,
+              x: Number(b.x.toFixed(2)),
+              y: Number((b.y || 0).toFixed(2)),
+              z: Number(b.z.toFixed(2)),
+              ry: Number((b.mesh?.rotation?.y || 0).toFixed(2)),
+              sh: b.shields,
+              al: b.alive ? 1 : 0,
+              fa: b.falling ? 1 : 0
+            })),
+            pickups: brawlSession.pickups.filter((p) => !p.falling).map((p) => ({
+              id: p.id,
+              w: p.weaponId,
+              a: p.ammo,
+              x: Number(p.x.toFixed(2)),
+              z: Number(p.z.toFixed(2))
+            }))
+          });
+        }
+      }
+      // Weapon pickup spawner (waves of 3 on Host; Guests reconcile from brawl_world_sync)
+      const hostOwnsPickups = coopSession.humans.length <= 1 || coopSession.role === 'host';
       brawlSession.nextPickupAt -= dt;
-      if (brawlSession.nextPickupAt <= 0) {
+      if (hostOwnsPickups && brawlSession.nextPickupAt <= 0) {
         brawlSession.nextPickupAt = 10.5;
         for (let i = brawlSession.pickups.length - 1; i >= 0; i--) {
           const oldP = brawlSession.pickups[i];
@@ -14942,9 +15165,13 @@ export function bootGame(hooks = {}) {
           spawnParticles(p.x, 0.65, p.z, p.color, 10);
           spawnFloatPopup(p.x, p.z, p.label, 'graze');
           sound.playPickup();
+          const takenId = p.id;
           brawlGroup.remove(p.grp);
           vfx.disposeObject(p.grp);
           brawlSession.pickups.splice(i, 1);
+          if (typeof hooks.onBrawlRelaySend === 'function') {
+            hooks.onBrawlRelaySend('brawl_pickup_take', { id: takenId });
+          }
           emitBrawlLoadoutHud();
         }
       }
@@ -15080,6 +15307,9 @@ export function bootGame(hooks = {}) {
               const gDx = gs.x - gs.startX, gDz = gs.z - gs.startZ;
               const gLen = Math.hypot(gDx, gDz) || 1;
               radialBrawlBlast(player.x, player.z, 3.8, 26.5, 0x22D3EE, 'SLINGSHOT!', 'grapple_slingshot', { dirX: gDx / gLen, dirZ: gDz / gLen });
+              if (typeof hooks.onBrawlRelaySend === 'function') {
+                hooks.onBrawlRelaySend('brawl_skill_fx', { skillId: 'grapple_slingshot', stage: 2, x: player.x, z: player.z, radius: 3.8, dirX: gDx / gLen, dirZ: gDz / gLen });
+              }
               if (slot) {
                 slot.state = 'cooldown';
                 slot.timer = spec.cdSec;
@@ -15116,8 +15346,10 @@ export function bootGame(hooks = {}) {
             sMesh.position.set(mx, 0, mz);
             sMesh.rotation.y = yaw;
             brawlGroup.add(sMesh);
+            const iceNid = `${coopSession.localUsername}:i:${++brawlSession.seq}`;
             brawlSession.gadgets.push({
               id: ++brawlSession.seq,
+              netId: iceNid,
               kind: 'ice_streak',
               x: mx,
               z: mz,
@@ -15131,6 +15363,9 @@ export function bootGame(hooks = {}) {
               bounceAnim: 0,
               mesh: sMesh
             });
+            if (typeof hooks.onBrawlRelaySend === 'function') {
+              hooks.onBrawlRelaySend('brawl_gadget', { netId: iceNid, kind: 'ice_streak', x: mx, z: mz, dur: 3.8, radius: Math.max(1.05, meshLen * 0.58), yaw, ownerTeam: coopSession.localTeamId });
+            }
             brawlSession.frostLastX = player.x;
             brawlSession.frostLastZ = player.z;
           }
@@ -15240,6 +15475,9 @@ export function bootGame(hooks = {}) {
                 0xEF4444,
                 comboMult >= 1.18 ? 'SUPER SMASH!' : 'LEAP SMASH!'
               );
+              if (typeof hooks.onBrawlRelaySend === 'function') {
+                hooks.onBrawlRelaySend('brawl_skill_fx', { skillId: 'hulk_leap', stage: 2, x: player.x, z: player.z, radius: blastR });
+              }
               if (slot) {
                 slot.state = 'cooldown';
                 slot.timer = spec.cdSec;
@@ -15612,7 +15850,9 @@ export function bootGame(hooks = {}) {
                 eliminateBot(b, true);
               }
             });
-            if (localAlive && g.age >= 0.85 && player.y < 0.55 && Math.hypot(player.x - g.x, player.z - g.z) < g.radius - 0.35) {
+            const pitCanDropLocal = !g.isRemote ? (g.age >= 0.85) : (g.age >= 0.55 && isEnemyContender(g.ownerTeam));
+            if (localAlive && pitCanDropLocal && player.y < 0.55 && Math.hypot(player.x - g.x, player.z - g.z) < g.radius - 0.35) {
+              if (lh && g.isRemote && g.ownerUsername) { lh.lastBumpedBy = g.ownerUsername; lh.lastBumpedAt = elapsed; }
               player.x += (g.x - player.x) * 0.3;
               player.z += (g.z - player.z) * 0.3;
               player.vx *= 0.3;
@@ -15720,7 +15960,7 @@ export function bootGame(hooks = {}) {
               }
             }
           });
-          if (coopSession) {
+          if (coopSession && !g.isRemote) {
             let sentPull = false;
             coopSession.humans.forEach((h) => {
               if (h.isLocal || !h.alive || h.falling || !isEnemyContender(h.teamId)) return;
@@ -15758,7 +15998,7 @@ export function bootGame(hooks = {}) {
                 sound.playPinballBounce();
               }
             });
-            if (localAlive && g.age > 0.55 && player.y < 0.35 && Math.hypot(player.x - g.x, player.z - g.z) < g.radius) {
+            if (localAlive && g.age > (g.isRemote ? 0.15 : 0.55) && player.y < 0.35 && Math.hypot(player.x - g.x, player.z - g.z) < g.radius) {
               g.hitCooldown = 0.35;
               g.bounceAnim = 1.35;
               vfx.spawnImpactEffect('pinball_pad', g.x, g.z, 2.2, 0x4ADE80);
@@ -15793,7 +16033,7 @@ export function bootGame(hooks = {}) {
               }
             }
           });
-          if (coopSession && g.hitCooldown <= 0) {
+          if (coopSession && !g.isRemote && g.hitCooldown <= 0) {
             coopSession.humans.forEach((h) => {
               if (h.isLocal || !h.alive || h.falling || (h.y || 0) >= 0.45 || !isEnemyContender(h.teamId)) return;
               if (Math.hypot(h.x - g.x, h.z - g.z) < g.radius && typeof hooks.onBrawlRelaySend === 'function') {
@@ -15814,7 +16054,8 @@ export function bootGame(hooks = {}) {
         }
         if (ringDropped || g.age >= g.dur) {
           if (!ringDropped && g.kind === 'gravity_well') {
-            radialBrawlBlast(g.x, g.z, g.radius + 0.6, 25.5, 0x818CF8, 'VORTEX POP!', 'gravity_well');
+            if (g.isRemote) vfx.spawnImpactEffect('gravity_well', g.x, g.z, g.radius + 0.6, 0x818CF8);
+            else radialBrawlBlast(g.x, g.z, g.radius + 0.6, 25.5, 0x818CF8, 'VORTEX POP!', 'gravity_well');
           } else if (!ringDropped && g.kind === 'tectonic_wall') {
             vfx.spawnImpactEffect('tectonic_wall', g.x, g.z, 3.6, 0xF59E0B, { rotY: g.rotY, dirX: g.dirX, dirZ: g.dirZ, shatter: true });
           }
@@ -16053,16 +16294,27 @@ export function bootGame(hooks = {}) {
       } else if (kind === 'coop_smash') {
         applyCoopSmash({ ...payload, attacker: from });
       } else if (kind === 'brawl_shot' && brawlSession) {
-        const validKinds = payload.kind === 'rocket_launcher' || payload.kind === 'knockback_pistol' || payload.kind === 'lasso_swap';
+        const validKinds = payload.kind === 'rocket_launcher' || payload.kind === 'knockback_pistol' || payload.kind === 'lasso_swap' || payload.kind === 'reflect_bolt';
         if (!validKinds) return;
         const sx = Number(payload.x), sz = Number(payload.z);
+        const sy = typeof payload.y === 'number' && Number.isFinite(payload.y) ? payload.y : 0.72;
         const svx = Number(payload.vx), svz = Number(payload.vz);
         if (!Number.isFinite(sx) || !Number.isFinite(sz) || !Number.isFinite(svx) || !Number.isFinite(svz)) return;
         const col = typeof payload.color === 'number'
           ? payload.color
-          : payload.kind === 'rocket_launcher' ? 0xFF5D3D : payload.kind === 'lasso_swap' ? 0xF472B6 : 0xFACC15;
-        const mesh = buildBrawlProjectileModel(THREE, payload.kind, col);
-        mesh.position.set(sx, 0.72, sz);
+          : payload.kind === 'rocket_launcher' ? 0xFF5D3D : payload.kind === 'lasso_swap' ? 0xF472B6 : payload.kind === 'reflect_bolt' ? 0xA78BFA : 0xFACC15;
+        let mesh;
+        if (payload.kind === 'reflect_bolt') {
+          mesh = new THREE.Group();
+          const core = new THREE.Mesh(new THREE.OctahedronGeometry(0.22, 0), new THREE.MeshBasicMaterial({ color: 0xF5F3FF }));
+          core.scale.set(0.75, 0.75, 2.35);
+          const jacket = new THREE.Mesh(new THREE.OctahedronGeometry(0.36, 0), new THREE.MeshBasicMaterial({ color: 0xA78BFA, transparent: true, opacity: 0.78, blending: THREE.AdditiveBlending, depthWrite: false }));
+          jacket.scale.set(0.95, 0.95, 2.55);
+          mesh.add(core, jacket);
+        } else {
+          mesh = buildBrawlProjectileModel(THREE, payload.kind, col);
+        }
+        mesh.position.set(sx, sy, sz);
         mesh.rotation.y = Math.atan2(svx, svz);
         brawlGroup.add(mesh);
         brawlSession.shots.push({
@@ -16148,6 +16400,190 @@ export function bootGame(hooks = {}) {
         player.vx += nx * f;
         player.vz += nz * f;
         playerGroup.position.set(player.x, Math.max(0, player.y), player.z);
+      } else if (kind === 'brawl_gadget' && brawlSession) {
+        const gk = payload.kind;
+        if (gk !== 'tile_pit' && gk !== 'gravity_well' && gk !== 'pinball_pad' && gk !== 'ice_streak') return;
+        const gx = Number(payload.x), gz = Number(payload.z);
+        if (!Number.isFinite(gx) || !Number.isFinite(gz)) return;
+        const gDur = Math.min(12.0, Math.max(1.0, Number(payload.dur) || 4.0));
+        const gRad = Math.min(8.0, Math.max(0.5, Number(payload.radius) || 1.5));
+        const gCol = gk === 'tile_pit' ? 0x05050A : gk === 'gravity_well' ? 0x818CF8 : gk === 'pinball_pad' ? 0x4ADE80 : 0x7DD3FC;
+        const gTeam = typeof payload.ownerTeam === 'number' ? payload.ownerTeam : -1;
+        spawnBrawlGadget(gk, gx, gz, gDur, gRad, gCol, gTeam);
+        const lg = brawlSession.gadgets[brawlSession.gadgets.length - 1];
+        if (lg) {
+          lg.isRemote = true;
+          lg.netId = payload.netId || null;
+          lg.ownerUsername = from;
+          if (typeof payload.yaw === 'number' && lg.mesh) lg.mesh.rotation.y = payload.yaw;
+        }
+        if (gk === 'tile_pit') {
+          spawnShockwave(gx, gz, 0xA855F7, 2.6);
+          vfx.spawnDebris(gx, 0.25, gz, 0xA855F7, 10, 5.2, 4.8);
+        }
+      } else if (kind === 'brawl_skill_fx' && brawlSession) {
+        const sid = payload.skillId;
+        const stg = payload.stage;
+        const sx = Number(payload.x) || 0, sz = Number(payload.z) || 0;
+        if (sid === 'tectonic_wall') {
+          if (stg === 1) {
+            const rotY = Number(payload.rotY) || 0;
+            const wMesh = createTectonicWallVisual(THREE);
+            wMesh.position.set(sx, -3.2, sz);
+            wMesh.rotation.y = rotY;
+            brawlGroup.add(wMesh);
+            vfx.spawnImpactEffect('tectonic_wall', sx, sz, 3.6, 0xF59E0B, { rotY, dirX: Number(payload.dirX) || 0, dirZ: Number(payload.dirZ) || 1, shatter: false });
+            brawlSession.gadgets.push({
+              id: ++brawlSession.seq,
+              netId: payload.netId || null,
+              isRemote: true,
+              ownerUsername: from,
+              kind: 'tectonic_wall',
+              x: sx, z: sz,
+              dur: Math.min(6.0, Number(payload.dur) || 3.5),
+              age: 0, riseAge: 0, rotY,
+              dirX: Number(payload.dirX) || 0, dirZ: Number(payload.dirZ) || 1,
+              halfW: 2.85, halfD: 0.85, radius: 2.95, flashTimer: 0,
+              ownerTeam: typeof payload.ownerTeam === 'number' ? payload.ownerTeam : -1,
+              hitCooldown: 0, mesh: wMesh
+            });
+            sound.playWallRaise();
+          } else if (stg === 2) {
+            for (let i = brawlSession.gadgets.length - 1; i >= 0; i--) {
+              const g = brawlSession.gadgets[i];
+              if (g.kind === 'tectonic_wall' && ((payload.netId && g.netId === payload.netId) || (!payload.netId && g.isRemote && g.ownerUsername === from))) {
+                vfx.spawnImpactEffect('tectonic_wall', g.x, g.z, 3.6, 0xF59E0B, { rotY: g.rotY, dirX: g.dirX, dirZ: g.dirZ, shatter: true });
+                brawlGroup.remove(g.mesh); vfx.disposeObject(g.mesh); brawlSession.gadgets.splice(i, 1);
+              }
+            }
+          }
+        } else if (sid === 'phantom_decoy') {
+          if (stg === 1) {
+            spawnBrawlGadget('decoy', sx, sz, Math.min(8.0, Number(payload.dur) || 5.2), 0.9, 0x4ADE80, typeof payload.ownerTeam === 'number' ? payload.ownerTeam : -1);
+            const ld = brawlSession.gadgets[brawlSession.gadgets.length - 1];
+            if (ld) { ld.isRemote = true; ld.netId = payload.netId || null; ld.ownerUsername = from; if (ld.mesh && typeof payload.rotY === 'number') ld.mesh.rotation.y = payload.rotY; }
+            vfx.spawnDustPlume(sx, sz, 2.1, 0x4ADE80, false);
+          } else if (stg === 2) {
+            for (let i = brawlSession.gadgets.length - 1; i >= 0; i--) {
+              const g = brawlSession.gadgets[i];
+              if (g.kind === 'decoy' && ((payload.netId && g.netId === payload.netId) || (!payload.netId && g.isRemote && g.ownerUsername === from))) {
+                vfx.spawnImpactEffect('phantom_decoy', g.x, g.z, 4.2, 0x4ADE80);
+                sound.playPhantomDecoy();
+                brawlGroup.remove(g.mesh); brawlSession.gadgets.splice(i, 1);
+              }
+            }
+          }
+        } else if (sid === 'chrono_blink') {
+          if (!brawlSession.remoteAnchors) brawlSession.remoteAnchors = [];
+          if (stg === 1) {
+            const cm = createChronoAnchorVisual(THREE);
+            cm.position.set(sx, 0, sz);
+            brawlGroup.add(cm);
+            brawlSession.remoteAnchors.push({ netId: payload.netId || null, owner: from, x: sx, z: sz, timer: Math.min(6.0, Number(payload.dur) || 3.2), mesh: cm });
+          } else if (stg === 2) {
+            for (let ai = brawlSession.remoteAnchors.length - 1; ai >= 0; ai--) {
+              const ca = brawlSession.remoteAnchors[ai];
+              if ((payload.netId && ca.netId === payload.netId) || ca.owner === from) {
+                if (ca.mesh) { brawlGroup.remove(ca.mesh); vfx.disposeObject(ca.mesh); }
+                brawlSession.remoteAnchors.splice(ai, 1);
+              }
+            }
+            vfx.spawnImpactEffect('chrono_blink', sx, sz, 3.4, 0x38BDF8, { fromX: Number(payload.fromX) || sx, fromZ: Number(payload.fromZ) || sz, yaw: Number(payload.yaw) || 0 });
+            sound.playChronoBlink();
+          }
+        } else if (sid === 'shockwave_whip') {
+          const sH = coopSession.humans.find((h) => h.username === from);
+          if (sH) sH.whipArmTimer = 0.28;
+          vfx.spawnImpactEffect('shockwave_whip', sx, sz, Number(payload.range) || 6.8, 0xFB7185, { dirX: Number(payload.dirX) || 0, dirZ: Number(payload.dirZ) || 1, originY: Math.max(0, Number(payload.originY) || 0) });
+          sound.playWhipSlash();
+        } else if (sid === 'vortex_swap') {
+          if (!brawlSession.remoteOrbs) brawlSession.remoteOrbs = [];
+          if (stg === 1) {
+            const vm = createVortexOrbVisual(THREE);
+            const by = Number(payload.y) || 1.45;
+            vm.position.set(sx, by, sz);
+            brawlGroup.add(vm);
+            brawlSession.remoteOrbs.push({ netId: payload.netId || null, owner: from, x: sx, z: sz, baseY: by, vx: Number(payload.vx) || 0, vz: Number(payload.vz) || 0, timer: Math.min(6.0, Number(payload.dur) || 3.2), mesh: vm });
+          } else if (stg === 2) {
+            for (let oi = brawlSession.remoteOrbs.length - 1; oi >= 0; oi--) {
+              const vo = brawlSession.remoteOrbs[oi];
+              if ((payload.netId && vo.netId === payload.netId) || vo.owner === from) {
+                if (vo.mesh) { brawlGroup.remove(vo.mesh); vfx.disposeObject(vo.mesh); }
+                brawlSession.remoteOrbs.splice(oi, 1);
+              }
+            }
+            vfx.spawnImpactEffect('vortex_swap', sx, sz, 5.2, 0xA855F7, { p1x: payload.p1x, p1y: payload.p1y, p1z: payload.p1z, p2x: payload.p2x, p2y: payload.p2y, p2z: payload.p2z, originY: Number(payload.originY) || 0 });
+            sound.playGravityWell();
+          }
+        } else if (sid === 'hulk_leap' && stg === 2) {
+          const r = Number(payload.radius) || 4.8;
+          vfx.spawnShockwave(sx, sz, 0xEF4444, r * 1.15, { heavy: true });
+          vfx.spawnGroundCrack(sx, sz, r, 0xEF4444, { clampRadius: getOctagonEdgeRadius(sx, sz, getActiveArenaRadius()) - 0.35 });
+          vfx.spawnDustPlume(sx, sz, r, 0xEF4444, true);
+          vfx.spawnDebris(sx, 0.35, sz, 0xEF4444, 14, 7.2, 6.4);
+          sound.playHulkSlam();
+        } else if (sid === 'anchor_slam' && stg === 2) {
+          vfx.spawnImpactEffect('anchor_slam', sx, sz, Number(payload.radius) || 4.2, 0xF97316, { dropStartY: Number(payload.dropStartY) || 4.0, heightMult: Number(payload.heightMult) || 1.0 });
+          sound.playAnchorDrop();
+        } else if (sid === 'grapple_slingshot' && stg === 2) {
+          vfx.spawnImpactEffect('grapple_slingshot', sx, sz, Number(payload.radius) || 3.8, 0x22D3EE, { dirX: Number(payload.dirX) || 0, dirZ: Number(payload.dirZ) || 1 });
+        } else if (sid === 'meteor_surf' && stg === 2) {
+          vfx.spawnImpactEffect('meteor_surf', sx, sz, Number(payload.radius) || 4.6, 0xF97316, { dirX: Number(payload.dirX) || 0, dirZ: Number(payload.dirZ) || 1 });
+          spawnZone(sx, sz, 2.5, 3.6, 'ember', typeof payload.ownerTeam === 'number' && !isEnemyContender(payload.ownerTeam));
+          sound.playMeteorCrash();
+        } else if (sid === 'kinetic_reflector' && stg === 2) {
+          vfx.spawnImpactEffect('kinetic_reflector', sx, sz, Number(payload.radius) || 4.2, 0xA78BFA);
+          sound.playAbsorbDischarge();
+        } else if (sid === 'overclock_surge' && stg === 2) {
+          vfx.spawnImpactEffect('overclock_surge', sx, sz, Number(payload.radius) || 4.0, 0x22C55E, { exhaust: true, yaw: Number(payload.yaw) || 0, originY: Math.max(0, Number(payload.originY) || 0) });
+          sound.playOverclockSurge();
+        }
+      } else if (kind === 'brawl_pickup_take' && brawlSession) {
+        const tid = payload.id;
+        for (let i = brawlSession.pickups.length - 1; i >= 0; i--) {
+          const pk = brawlSession.pickups[i];
+          if (pk.id === tid) {
+            spawnParticles(pk.x, 0.65, pk.z, pk.color || 0xFACC15, 8);
+            brawlGroup.remove(pk.grp); vfx.disposeObject(pk.grp); brawlSession.pickups.splice(i, 1);
+            break;
+          }
+        }
+      } else if (kind === 'brawl_world_sync' && brawlSession && coopSession.role === 'guest') {
+        if (typeof payload.t === 'number' && Math.abs(payload.t - elapsed) > 0.18 && introTimer <= 0) {
+          elapsed = Math.max(0, elapsed + (payload.t - elapsed) * 0.35);
+        }
+        if (Array.isArray(payload.bots)) {
+          payload.bots.forEach((sb) => {
+            const b = bots[sb.i];
+            if (!b) return;
+            b.x += (sb.x - b.x) * 0.45;
+            b.y = (b.y || 0) + ((sb.y || 0) - (b.y || 0)) * 0.5;
+            b.z += (sb.z - b.z) * 0.45;
+            b.shields = sb.sh;
+            b.alive = Boolean(sb.al);
+            b.falling = Boolean(sb.fa);
+            if (b.grp) { b.grp.visible = b.alive || b.falling; b.grp.position.set(b.x, b.y, b.z); }
+            if (b.mesh && typeof sb.ry === 'number') b.mesh.rotation.y = sb.ry;
+          });
+        }
+        if (Array.isArray(payload.pickups)) {
+          const hostIds = new Set(payload.pickups.map((p) => p.id));
+          for (let i = brawlSession.pickups.length - 1; i >= 0; i--) {
+            const pk = brawlSession.pickups[i];
+            if (!hostIds.has(pk.id)) {
+              brawlGroup.remove(pk.grp); vfx.disposeObject(pk.grp); brawlSession.pickups.splice(i, 1);
+            }
+          }
+          const curIds = new Set(brawlSession.pickups.map((p) => p.id));
+          const arNow = getActiveArenaRadius();
+          payload.pickups.forEach((hp) => {
+            if (!curIds.has(hp.id)) {
+              spawnFloorWeaponPickup(arNow, hp.w, { x: hp.x, z: hp.z });
+              const added = brawlSession.pickups[brawlSession.pickups.length - 1];
+              if (added) { added.id = hp.id; added.ammo = hp.a; }
+            }
+          });
+        }
       }
     }
 

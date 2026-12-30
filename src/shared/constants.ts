@@ -280,15 +280,15 @@ export const COOP_CODE_LENGTH = 6;
 export const COOP_SNAPSHOT_HZ = 15;
 export const COOP_PLAYER_COLORS: readonly number[] = [
   0x38bdf8,
-  0x22c55e,
+  0xf97316,
   0xf472b6,
   0xfbbf24,
   0xa78bfa,
-  0xfb923c,
   0xe879f9,
   0x2dd4bf,
   0xf87171,
   0x818cf8,
+  0xfacc15,
 ] as const;
 
 /**

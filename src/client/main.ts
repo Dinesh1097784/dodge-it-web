@@ -131,25 +131,28 @@ function bootstrap(): void {
   const coop = new CoopController({
     onStartMatch: (room, matchSeed, username) => {
       activeCustomRoomId = room.id;
-      document.body.classList.add('brawl-active');
+      document.body.classList.add('brawl-active', 'custom-room-active');
       const resolvedTheme: ThemeKey =
         room.activeTheme ?? (room.config.theme === 'random' ? 'slate' : room.config.theme);
       const localSkills = skillTree.getSkills().equippedSkills;
+      const customMode = room.config.mode ?? 'solos';
       gameRef?.startBrawlMatch({
         matchId: room.id,
-        mode: 'solos',
+        mode: customMode,
         botLevel: room.config.botLevel,
         theme: resolvedTheme,
         matchSeed,
         host: room.host,
         players: room.players.map((p, idx) => ({
           username: p.username,
-          teamId: idx,
+          teamId: typeof p.teamId === 'number' ? p.teamId : idx,
           colorIdx: p.colorIdx,
           equippedSkills:
             p.username.toLowerCase() === username.toLowerCase()
               ? localSkills
-              : ['hulk_leap', 'grapple_slingshot'],
+              : Array.isArray(p.equippedSkills)
+                ? p.equippedSkills
+                : ['hulk_leap', 'grapple_slingshot'],
         })),
         localPlayerId: username,
         enabledWeapons: room.config.enabledWeapons,
@@ -179,13 +182,13 @@ function bootstrap(): void {
     },
     onExitMatchToMenu: (notice) => {
       activeCustomRoomId = null;
-      document.body.classList.remove('brawl-active', 'brawl-personal-open');
+      document.body.classList.remove('brawl-active', 'brawl-personal-open', 'custom-room-active');
       gameRef?.exitBrawlMatch();
       if (notice) showToastMessage(notice);
     },
     onExitMatchToLobby: () => {
       activeCustomRoomId = null;
-      document.body.classList.remove('brawl-active', 'brawl-personal-open');
+      document.body.classList.remove('brawl-active', 'brawl-personal-open', 'custom-room-active');
       gameRef?.exitBrawlMatch();
     },
     onToast: showToastMessage,
@@ -198,6 +201,9 @@ function bootstrap(): void {
     onToast: showToastMessage,
     onSkillsChanged: (st) => {
       brawlLobby.notifySkillsChanged();
+      if (coop.getActiveRoom()) {
+        void coop.syncLocalSkills();
+      }
       const snap = progression?.getSnapshot();
       if (snap) {
         skillTree.setEconomySummary(snap.coins, snap.level, st.skillPoints);
@@ -391,7 +397,13 @@ function bootstrap(): void {
     },
     onExitBrawlMatch: () => {
       activeCustomRoomId = null;
+      document.body.classList.remove('custom-room-active');
       gameRef?.exitBrawlMatch();
+    },
+    onPlayAgainCustom: () => {
+      if (!activeCustomRoomId) return false;
+      void coop.returnActiveRoomToLobby();
+      return true;
     },
     onSkillPointsUpdated: (sp) => {
       skillTree.setSkillPoints(sp);
@@ -655,11 +667,12 @@ function bootstrap(): void {
     },
     onBrawlPersonalResult: (result) => {
       const tel = result.telemetry;
+      const isCustom = Boolean(activeCustomRoomId);
       const finishPayload = {
         matchId:
           tel?.matchId ||
           (activeCustomRoomId ? `custom_${activeCustomRoomId}_${Date.now()}` : undefined),
-        mode: tel?.mode ?? result.mode,
+        mode: isCustom ? 'custom' : (tel?.mode ?? result.mode),
         placement: result.placement,
         totalPlayers: result.totalPlayers,
         ko: result.ko,
@@ -730,7 +743,26 @@ function bootstrap(): void {
       wsClient.sendNow({ type: 'brawl_relay', kind, payload });
     },
     onBrawlComplete: (payload) => {
-      if (activeCustomRoomId) return;
+      if (activeCustomRoomId) {
+        const room = coop.getActiveRoom();
+        if (room && room.host === coop.getUsername()) {
+          const results = payload.results.map((r) => ({
+            username: r.name,
+            survived: r.survivedSec ?? 0,
+            grazes: 0,
+            ringOuts: r.ko,
+            score: r.score,
+            rank: (r.placement === 1 ? 'S' : r.placement <= 3 ? 'A' : 'B') as import('@shared/types').RunRank,
+            aliveAtEnd: r.stocksLeft > 0,
+          }));
+          void sendCoopMatchEndToServer(activeCustomRoomId, {
+            victory: payload.winnerTeamId !== null,
+            bossSlain: false,
+            results,
+          });
+        }
+        return;
+      }
       wsClient.sendNow({
         type: 'brawl_complete',
         winnerTeamId: payload.winnerTeamId,

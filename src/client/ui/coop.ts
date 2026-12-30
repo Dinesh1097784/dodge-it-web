@@ -1,5 +1,5 @@
 import { setEscPointerHint } from './escPointerHint';
-import { BRAWL_WEAPON_IDS } from '@shared/brawlConstants';
+import { BRAWL_QUEUE_MODES, BRAWL_SKILLS, BRAWL_WEAPON_IDS } from '@shared/brawlConstants';
 import {
   ARENA_LEVEL_KEYS,
   ARENA_LEVEL_SPECS,
@@ -15,6 +15,7 @@ import {
 import type {
   ArenaLevel,
   BotLevel,
+  BrawlQueueMode,
   BrawlWeaponId,
   CoopPlayerInfo,
   CoopPlayerResult,
@@ -36,6 +37,8 @@ import {
   leaveCoopRoomKeepalive,
   returnCoopRoomToLobby,
   startCoopMatchOnServer,
+  switchCoopTeam,
+  syncCoopRoomSkills,
   updateCoopRoomConfig,
 } from '../net/coop';
 
@@ -88,6 +91,7 @@ export class CoopController {
     maxPlayers: 4,
     visibility: 'public',
     enabledWeapons: [...BRAWL_WEAPON_IDS],
+    mode: 'solos',
   };
 
   constructor(callbacks: CoopControllerCallbacks) {
@@ -367,6 +371,9 @@ export class CoopController {
       btn.classList.toggle('active', btn.dataset.coopBotLvl === cfg.botLevel);
       btn.disabled = !cfg.botsEnabled;
     });
+    this.modalEl?.querySelectorAll<HTMLButtonElement>('[data-coop-mode]').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.coopMode === (cfg.mode ?? 'solos'));
+    });
     this.modalEl?.querySelectorAll<HTMLButtonElement>('[data-coop-vis]').forEach((btn) => {
       btn.classList.toggle('active', btn.dataset.coopVis === cfg.visibility);
     });
@@ -422,10 +429,12 @@ export class CoopController {
     const botText = cfg.botsEnabled && cfg.botCount > 0 ? `${cfg.botCount} ${botLabel} Bots` : 'No Bots';
     const wCount = Array.isArray(cfg.enabledWeapons) ? cfg.enabledWeapons.length : BRAWL_WEAPON_IDS.length;
     const wText = wCount === 0 ? 'NO WEAPONS' : `WEAPONS ${wCount}/${BRAWL_WEAPON_IDS.length}`;
+    const modeKey = cfg.mode ?? 'solos';
+    const modeLabel = BRAWL_QUEUE_MODES[modeKey]?.label ?? 'SOLOS';
 
     const metaEl = document.getElementById('coop-lobby-meta');
     if (metaEl) {
-      metaEl.textContent = `${cfg.visibility.toUpperCase()} · ${themeLabel} · LV ${cfg.arenaLevel} (${ARENA_LEVEL_SPECS[cfg.arenaLevel].scoreMult.toFixed(1)}x) · ${tierLabel.toUpperCase()} · ${botText} · ${wText}`;
+      metaEl.textContent = `${cfg.visibility.toUpperCase()} · ${modeLabel} · ${themeLabel} · LV ${cfg.arenaLevel} (${ARENA_LEVEL_SPECS[cfg.arenaLevel].scoreMult.toFixed(1)}x) · ${tierLabel.toUpperCase()} · ${botText} · ${wText}`;
     }
 
     const shareBox = document.getElementById('coop-private-share');
@@ -461,9 +470,35 @@ export class CoopController {
 
         const name = document.createElement('span');
         name.className = 'coop-player-name';
-        name.textContent = p.username;
+        const skList = Array.isArray(p.equippedSkills)
+          ? p.equippedSkills.map((sid) => BRAWL_SKILLS[sid]?.shortName ?? '').filter(Boolean).join(' · ')
+          : '';
+        name.textContent = skList ? `${p.username}  (${skList})` : p.username;
 
         row.append(dot, name);
+        if (modeKey !== 'solos') {
+          const teamBtn = document.createElement('button');
+          teamBtn.type = 'button';
+          teamBtn.className = 'coop-host-badge';
+          const tIdx = typeof p.teamId === 'number' ? p.teamId : 0;
+          teamBtn.textContent = `TEAM ${tIdx + 1}`;
+          const canSwitch = isHost || p.username === this.username;
+          teamBtn.disabled = !canSwitch;
+          teamBtn.style.cursor = canSwitch ? 'pointer' : 'default';
+          if (canSwitch) {
+            teamBtn.addEventListener('click', () => {
+              void switchCoopTeam(room.id, p.username).then((res) => {
+                if (res.ok && res.room) {
+                  this.activeRoom = res.room;
+                  this.renderLobby();
+                } else if (res.error) {
+                  this.showNotice(res.error);
+                }
+              });
+            });
+          }
+          row.appendChild(teamBtn);
+        }
         if (p.isHost) {
           const badge = document.createElement('span');
           badge.className = 'coop-host-badge';
@@ -1085,6 +1120,16 @@ export class CoopController {
       });
     });
 
+    this.modalEl?.querySelectorAll<HTMLButtonElement>('[data-coop-mode]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const mode = btn.dataset.coopMode as Exclude<BrawlQueueMode, 'custom'>;
+        if (mode === 'solos' || mode === 'duos' || mode === 'trios' || mode === 'squads') {
+          this.draftConfig.mode = mode;
+          this.renderDraftControls();
+        }
+      });
+    });
+
     this.modalEl?.querySelectorAll<HTMLButtonElement>('[data-coop-vis]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const vis = btn.dataset.coopVis as RoomVisibility;
@@ -1199,6 +1244,35 @@ export class CoopController {
         this.closeModal();
       });
     });
+  }
+
+  async syncLocalSkills(): Promise<void> {
+    if (!this.activeRoom || !this.username) return;
+    const res = await syncCoopRoomSkills(this.activeRoom.id);
+    if (res.ok && res.room) {
+      this.activeRoom = res.room;
+      if (this.open && this.view === 'lobby') {
+        this.renderLobby();
+      }
+    }
+  }
+
+  async returnActiveRoomToLobby(): Promise<void> {
+    if (!this.activeRoom) return;
+    const room = this.activeRoom;
+    if (this.isLocalHost(room)) {
+      const res = await returnCoopRoomToLobby(room.id);
+      if (res.ok && res.room) {
+        this.transitionToLobbyFromMatch(res.room);
+        return;
+      }
+    }
+    // Guest (or fallback) exits match into the Custom room lobby waiting for host
+    this.inMatch = false;
+    this.realtime.setLobbyPolling(true, this.isLocalHost(room));
+    this.hideEndModal();
+    this.callbacks.onExitMatchToLobby(room);
+    this.openMenu();
   }
 
   // Host can also sync room config updates if needed later.

@@ -651,4 +651,29 @@ describe('Unified Economy & 12 Retention / Progression Hooks', () => {
     expect(j2.claimed).toBe(false);
     expect(j2.snapshot.coins).toBe(j1.snapshot.coins);
   });
+
+  it('never drops a Supply Crate after a Custom room win across RNG seeds', async () => {
+    const env = createTestEnv('CustomHost');
+    for (let i = 0; i < 12; i++) {
+      const reward = await settleBrawlMatchProgression(
+        { redis: env.redis, now: env.getNow },
+        'CustomHost',
+        {
+          matchId: `custom_test_${i}`,
+          mode: 'custom',
+          theme: 'slate',
+          placement: 1,
+          totalPlayers: 4,
+          ko: 3,
+          survivedSec: 45,
+          score: 1200,
+          isWinner: true,
+        },
+        env.getNow(),
+        () => i / 12,
+      );
+      expect(reward).not.toBeNull();
+      expect(reward?.crate).toBeNull();
+    }
+  });
 });

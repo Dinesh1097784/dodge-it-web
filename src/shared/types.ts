@@ -219,6 +219,7 @@ export interface CoopRoomConfig {
   maxPlayers: number;
   visibility: RoomVisibility;
   enabledWeapons?: BrawlWeaponId[];
+  mode?: Exclude<BrawlQueueMode, 'custom'>;
 }
 
 export interface CoopPlayerInfo {
@@ -226,6 +227,8 @@ export interface CoopPlayerInfo {
   colorIdx: number;
   isHost: boolean;
   joinedAtMs: number;
+  teamId?: number;
+  equippedSkills?: BrawlSkillId[];
 }
 
 export interface CoopMatchEndSummary {
@@ -276,6 +279,7 @@ export interface CoopInputPacket {
   py?: number;
   pz?: number;
   pvx?: number;
+  pvy?: number;
   pvz?: number;
   rotY?: number;
   shields?: number;

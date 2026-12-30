@@ -77,16 +77,42 @@ export class BrawlMatchmaker {
 
   setOnline(username: string, status: 'lobby' | 'queue' | 'match' = 'lobby', skills?: BrawlSkillId[]): void {
     this.onlineUsers.set(username, status);
-    if (skills && skills.length >= 2) {
-      this.userSkills.set(username, skills.slice(0, 3));
-    }
-    const code = this.userParty.get(username);
-    if (code) {
-      const party = this.parties.get(code);
-      if (party) {
-        const mem = party.members.find((m) => m.username === username);
-        if (mem && skills && skills.length >= 2) {
-          mem.equippedSkills = skills.slice(0, 3);
+    const norm = username.toLowerCase();
+    if (Array.isArray(skills)) {
+      const cleanSkills = skills.slice(0, 4);
+      this.userSkills.set(norm, cleanSkills);
+      let code = this.userParty.get(username);
+      if (!code) {
+        for (const [u, c] of this.userParty.entries()) {
+          if (u.toLowerCase() === norm) {
+            code = c;
+            break;
+          }
+        }
+      }
+      if (code) {
+        const party = this.parties.get(code);
+        if (party) {
+          const mem = party.members.find((m) => m.username.toLowerCase() === norm);
+          if (mem) {
+            mem.equippedSkills = cleanSkills;
+          }
+        }
+      }
+      for (const q of this.queues.values()) {
+        for (const t of q) {
+          for (const m of t.members) {
+            if (m.username.toLowerCase() === norm) {
+              m.equippedSkills = cleanSkills;
+            }
+          }
+        }
+      }
+      for (const vote of this.mapVotes.values()) {
+        for (const p of vote.participants) {
+          if (p.username.toLowerCase() === norm) {
+            p.equippedSkills = cleanSkills;
+          }
         }
       }
     }
@@ -116,12 +142,12 @@ export class BrawlMatchmaker {
   }
 
   createOrGetParty(username: string, equippedSkills: BrawlSkillId[]): PartyState {
-    const cleanSkills = equippedSkills.slice(0, 3);
-    this.userSkills.set(username, cleanSkills);
+    const cleanSkills = equippedSkills.slice(0, 4);
+    this.userSkills.set(username.toLowerCase(), cleanSkills);
     const existing = this.getUserParty(username);
     if (existing) {
       for (const mem of existing.members) {
-        if (mem.username === username) {
+        if (mem.username.toLowerCase() === username.toLowerCase()) {
           mem.equippedSkills = cleanSkills;
         }
       }
@@ -164,12 +190,13 @@ export class BrawlMatchmaker {
       return { ok: false, error: 'Party is full (4/4).' };
     }
     const prevParty = this.leaveParty(username);
-    this.userSkills.set(username, equippedSkills.slice(0, 3));
+    const cleanSkills = equippedSkills.slice(0, 4);
+    this.userSkills.set(username.toLowerCase(), cleanSkills);
     target.members.push({
       username,
       ready: true,
       isLeader: false,
-      equippedSkills: equippedSkills.slice(0, 3),
+      equippedSkills: cleanSkills,
     });
     this.userParty.set(username, code);
     return { ok: true, party: target, prevParty };
@@ -217,7 +244,8 @@ export class BrawlMatchmaker {
     if (!cfg) return { ok: false, error: 'Invalid queue mode.' };
 
     const party = this.createOrGetParty(username, equippedSkills);
-    this.userSkills.set(username, equippedSkills.slice(0, 3));
+    const cleanSkills = equippedSkills.slice(0, 4);
+    this.userSkills.set(username.toLowerCase(), cleanSkills);
     if (party.leader !== username) {
       return { ok: false, error: 'Only the party leader can start matchmaking.' };
     }
@@ -237,7 +265,7 @@ export class BrawlMatchmaker {
       partyCode: party.code,
       members: party.members.map((m) => ({
         username: m.username,
-        equippedSkills: this.userSkills.get(m.username) ?? m.equippedSkills,
+        equippedSkills: this.userSkills.get(m.username.toLowerCase()) ?? m.equippedSkills,
       })),
       enqueuedAtMs: nowMs,
     };
@@ -404,18 +432,21 @@ export class BrawlMatchmaker {
     nowMs: number,
   ): InternalMapVote {
     const cfg = BRAWL_QUEUE_MODES[mode];
-    // Assign teams keeping party members together
+    // Assign teams keeping party members together while spreading separate tickets across opposing teams first
+    const sortedTickets = [...tickets].sort((a, b) => b.members.length - a.members.length);
     const teamSizes = new Array<number>(cfg.teamCount).fill(0);
     const participants: Array<{ username: string; teamId: number; equippedSkills: BrawlSkillId[] }> = [];
 
-    for (const ticket of tickets) {
-      let bestTeam = 0;
+    for (const ticket of sortedTickets) {
+      let bestTeam = -1;
+      let lowestSize = Infinity;
       for (let t = 0; t < cfg.teamCount; t++) {
-        if (teamSizes[t] + ticket.members.length <= cfg.teamSize) {
+        if (teamSizes[t] + ticket.members.length <= cfg.teamSize && teamSizes[t] < lowestSize) {
+          lowestSize = teamSizes[t];
           bestTeam = t;
-          break;
         }
       }
+      if (bestTeam < 0) bestTeam = 0;
       for (const m of ticket.members) {
         participants.push({
           username: m.username,

@@ -106,6 +106,7 @@ export interface BrawlLobbyCallbacks {
     }>,
   ) => void;
   onExitBrawlMatch: () => void;
+  onPlayAgainCustom?: () => boolean;
   onSkillPointsUpdated: (sp: number) => void;
   onProgressionSnapshot?: (snapshot: ProgressionSnapshot) => void;
   onMatchReward?: (containerId: string, reward: MatchRewardSummary | null) => void;
@@ -139,6 +140,7 @@ export class BrawlLobbyController {
   private activeMatchId: string | null = null;
   private pendingCopyInvite = false;
   private lastHudRenderKey = '';
+  private lastHudStructuralKey = '';
   private authPromiseResolvers: Array<(ok: boolean) => void> = [];
 
   constructor(callbacks: BrawlLobbyCallbacks) {
@@ -228,6 +230,11 @@ export class BrawlLobbyController {
           return;
         }
         this.selectedMode = mode;
+        if (mode === 'solos' && this.party && this.party.members.length === 1) {
+          wsClient.send({ type: 'party_leave' });
+        } else if (mode === 'solos' && this.party && this.party.members.length > 1) {
+          this.showNotice('Leave your party or pick Duos/Trios/Squads to queue with teammates.');
+        }
         this.renderModes();
         this.renderParty();
         if (mode !== 'solos' && !this.party && this.username) {
@@ -312,6 +319,9 @@ export class BrawlLobbyController {
       document.body.classList.remove('brawl-personal-open', 'brawl-active');
       this.renderSpectateHud({ active: false, targetName: '', anyHumanAlive: true });
       this.closePersonalModal();
+      if (this.callbacks.onPlayAgainCustom?.()) {
+        return;
+      }
       this.callbacks.onExitBrawlMatch();
       this.openLobby();
     });
@@ -861,20 +871,81 @@ export class BrawlLobbyController {
   renderLoadoutHud(hud: BrawlLoadoutHudState): void {
     const bar = document.getElementById('brawl-loadout-bar');
     if (!bar) return;
-    const renderKey = [
+    const structuralKey = [
       hud.weapon ?? '',
       hud.weaponAmmo,
+      hud.skills.length,
+      ...hud.skills.slice(0, 4).map((s) => `${s.id}|${s.state}`),
+    ].join(';');
+    const renderKey = [
+      structuralKey,
       Math.round((hud.dashCdSec ?? 0) * 10),
       hud.absorbStacks ?? 0,
-      ...hud.skills.slice(0, 3).map((s) => `${s.id}|${s.state}|${Math.ceil(s.remainingSec)}`),
+      ...hud.skills.slice(0, 4).map((s) => `${Math.ceil(s.remainingSec)}`),
     ].join(';');
     if (renderKey === this.lastHudRenderKey && bar.childElementCount > 0) return;
     this.lastHudRenderKey = renderKey;
-    const wDef = hud.weapon ? BRAWL_WEAPONS[hud.weapon] : null;
     const dashCd = hud.dashCdSec ?? 0;
     const dashMax = hud.dashCdMax ?? 1.4;
     const dashReady = dashCd <= 0.05;
     const dashPct = dashMax > 0 ? Math.max(0, Math.min(1, 1 - dashCd / dashMax)) : 1;
+    const dashCirc = (2 * Math.PI * 28).toFixed(2);
+    const dashOffset = (Number(dashCirc) * (1 - dashPct)).toFixed(2);
+
+    // Fast incremental DOM update (zero innerHTML teardown during cooldown ticks!)
+    if (structuralKey === this.lastHudStructuralKey && bar.childElementCount > 0) {
+      const dashBtn = bar.querySelector<HTMLButtonElement>('[data-arc-dash]');
+      if (dashBtn) dashBtn.classList.toggle('cooling', !dashReady);
+      const dashCircle = bar.querySelector<SVGCircleElement>('[data-dash-prog]');
+      if (dashCircle) dashCircle.setAttribute('stroke-dashoffset', dashOffset);
+      const dashIco = bar.querySelector<HTMLElement>('[data-dash-ico]');
+      if (dashIco) dashIco.textContent = dashReady ? '\u00BB' : `${dashCd.toFixed(1)}s`;
+      const isFourSlotInc = hud.skills.length >= 4;
+      const wedgesInc: Array<[number, number, number]> = isFourSlotInc
+        ? [
+            [178, 136, 157],
+            [133, 92, 112.5],
+            [88, 47, 67.5],
+            [44, 2, 23],
+          ]
+        : [
+            [178, 122, 150],
+            [118, 62, 90],
+            [58, 2, 30],
+          ];
+      hud.skills.slice(0, isFourSlotInc ? 4 : 3).forEach((s, idx) => {
+        const [aStart, aEnd] = wedgesInc[idx] ?? wedgesInc[0];
+        const ratio = s.maxSec > 0 ? Math.max(0, Math.min(1, s.remainingSec / s.maxSec)) : 0;
+        const rimFrac = s.state === 'primed' ? ratio : s.state === 'cooldown' ? Math.max(0, 1 - ratio) : 1;
+        const rimProg = bar.querySelector<SVGPathElement>(`[data-skill-rim="${idx}"]`);
+        if (rimProg) {
+          if (rimFrac > 0.01) {
+            const rimEnd = aStart - (aStart - aEnd) * rimFrac;
+            rimProg.setAttribute('d', arcRimPath(160, 160, 151, aStart, rimEnd));
+            rimProg.style.display = '';
+          } else {
+            rimProg.style.display = 'none';
+          }
+        }
+        const timerEl = bar.querySelector<SVGTextElement>(`[data-skill-timer="${idx}"]`);
+        if (timerEl) {
+          const isAbsorb = s.id === 'kinetic_reflector';
+          const stacks = hud.absorbStacks ?? 0;
+          const timerTxt =
+            s.state === 'cooldown'
+              ? `${Math.ceil(s.remainingSec)}s`
+              : s.state === 'primed'
+                ? isAbsorb && stacks > 0
+                  ? `${Math.ceil(s.remainingSec)}s ×${stacks}`
+                  : `${Math.ceil(s.remainingSec)}s`
+                : '';
+          timerEl.textContent = timerTxt;
+        }
+      });
+      return;
+    }
+    this.lastHudStructuralKey = structuralKey;
+    const wDef = hud.weapon ? BRAWL_WEAPONS[hud.weapon] : null;
 
     // 3 outer curved wedges: [1] left, [2] top-center, [3] right
     const cx = 160;
@@ -939,14 +1010,14 @@ export class BrawlLobbyController {
         return `
           <g class="brawl-arc-wedge ${s.state}" role="button" tabindex="-1" data-skill-slot="${idx}" aria-label="${lblText}${timerTxt ? ` ${timerTxt}` : ''}">
             <path d="${rimTrackD}" fill="none" stroke="rgba(15, 23, 42, 0.55)" stroke-width="6" stroke-linecap="round" />
-            ${rimProgD ? `<path d="${rimProgD}" fill="none" stroke="#facc15" stroke-width="6" stroke-linecap="round" />` : ''}
+            <path data-skill-rim="${idx}" d="${rimProgD || arcRimPath(cx, cy, 151, aStart, aStart)}" fill="none" stroke="#facc15" stroke-width="6" stroke-linecap="round" style="${rimProgD ? '' : 'display:none;'}" />
             <path d="${sectorD}" fill="${fill}" stroke="${stroke}" stroke-width="2" />
             <g transform="translate(${(mx - 11).toFixed(1)}, ${(my - 23).toFixed(1)}) scale(2.75)" opacity="${iconOpacity}">
               <path d="${SKILL_SVG_PATHS[s.id] || ''}" fill="${ink}" shape-rendering="crispEdges" />
             </g>
             ${
               timerTxt
-                ? `<text x="${mx.toFixed(1)}" y="${(my - 2).toFixed(1)}" text-anchor="middle" fill="${ink}" font-family="'IBM Plex Mono', monospace" font-size="16" font-weight="800">${timerTxt}</text>`
+                ? `<text data-skill-timer="${idx}" x="${mx.toFixed(1)}" y="${(my - 2).toFixed(1)}" text-anchor="middle" fill="${ink}" font-family="'IBM Plex Mono', monospace" font-size="16" font-weight="800">${timerTxt}</text>`
                 : ''
             }
             <text x="${mx.toFixed(1)}" y="${(my + 16).toFixed(1)}" text-anchor="middle" fill="${ink}" font-family="'IBM Plex Mono', monospace" font-size="9.5" font-weight="800" letter-spacing="0.4">${lblText}</text>
@@ -971,18 +1042,15 @@ export class BrawlLobbyController {
         <text x="160" y="153" text-anchor="middle" fill="#facc15" font-family="'IBM Plex Mono', monospace" font-size="8.5" font-weight="700">E / LMB</text>
       `;
 
-    const dashCirc = (2 * Math.PI * 28).toFixed(2);
-    const dashOffset = (Number(dashCirc) * (1 - dashPct)).toFixed(2);
-
     bar.innerHTML = `
       <div class="brawl-arc-side-col">
         <span class="brawl-arc-side-lbl">DASH</span>
         <button type="button" class="brawl-arc-side${dashReady ? '' : ' cooling'}" data-arc-dash aria-label="Dash (Q)">
           <svg class="brawl-side-ring" viewBox="0 0 64 64" aria-hidden="true">
             <circle cx="32" cy="32" r="28" fill="none" stroke="rgba(15,23,42,0.45)" stroke-width="3" />
-            <circle cx="32" cy="32" r="28" fill="none" stroke="#facc15" stroke-width="3" stroke-dasharray="${dashCirc}" stroke-dashoffset="${dashOffset}" transform="rotate(-90 32 32)" />
+            <circle data-dash-prog cx="32" cy="32" r="28" fill="none" stroke="#facc15" stroke-width="3" stroke-dasharray="${dashCirc}" stroke-dashoffset="${dashOffset}" transform="rotate(-90 32 32)" />
           </svg>
-          <span class="brawl-side-ico">${dashReady ? '&raquo;' : `${dashCd.toFixed(1)}s`}</span>
+          <span class="brawl-side-ico" data-dash-ico>${dashReady ? '&raquo;' : `${dashCd.toFixed(1)}s`}</span>
           <span class="brawl-side-key">Q</span>
         </button>
       </div>

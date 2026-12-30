@@ -654,18 +654,21 @@ async function settleCore(
     });
   }
 
-  // Mystery Supply Crate roll (guaranteed for Brawl wins, Top 3, or Starter Run 3/3; never grants cosmetics)
-  const isBrawlWin = isBrawl && (telemetry.isWinner || placement === 1);
-  const isBrawlTop3 = isBrawl && placement <= 3;
-  const crateChance = levelCrateBoost || starterCrateForce || isBrawlWin || isBrawlTop3
-    ? 1.0
-    : isBrawl
-      ? 0.35
-      : telemetry.isWinner
+  // Mystery Supply Crate roll (NEVER granted for Custom rooms; guaranteed for matchmade Brawl wins, Top 3, or Starter Run 3/3; never grants cosmetics)
+  const isCustomMatch = telemetry.mode === 'custom';
+  const isBrawlWin = !isCustomMatch && isBrawl && (telemetry.isWinner || placement === 1);
+  const isBrawlTop3 = !isCustomMatch && isBrawl && placement <= 3;
+  const crateChance = isCustomMatch
+    ? 0
+    : levelCrateBoost || starterCrateForce || isBrawlWin || isBrawlTop3
+      ? 1.0
+      : isBrawl
         ? 0.35
-        : 0.15;
+        : telemetry.isWinner
+          ? 0.35
+          : 0.15;
   let crate: CrateRewardResult | null = null;
-  if (rng() < crateChance) {
+  if (crateChance > 0 && rng() < crateChance) {
     crate = rollSupplyCrate(
       rng,
       state.ownedCosmetics,

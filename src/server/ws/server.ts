@@ -9,6 +9,7 @@ import type {
   ThemeKey,
 } from '@shared/types';
 import type { RedisStore } from '../lib/deps.js';
+import { roomChannelName } from '../lib/keys.js';
 import {
   StandaloneRealtimeBus,
   extractUsernameFromHeaders,
@@ -42,6 +43,7 @@ interface ActiveBrawlRoom {
   startedAtMs: number;
   host: string;
   humans: ActiveBrawlHuman[];
+  finishedUsers: Set<string>;
   ended: boolean;
 }
 
@@ -448,22 +450,29 @@ export function attachBrawlWebSocketServer(
         const room = activeRooms.get(conn.matchId);
         if (!room || room.ended) return;
         const kind = typeof msg.kind === 'string' ? msg.kind : '';
+        const serialized = JSON.stringify({
+          type: 'brawl_relay',
+          matchId: room.matchId,
+          from: username,
+          kind,
+          payload: msg.payload ?? null,
+        });
         for (const h of room.humans) {
           if (h.username === username) continue;
-          sendToUser(h.username, {
-            type: 'brawl_relay',
-            matchId: room.matchId,
-            from: username,
-            kind,
-            payload: msg.payload ?? null,
-          });
+          const conns = userConns.get(h.username);
+          if (!conns) continue;
+          for (const rc of conns) {
+            if (rc.ws.readyState === WebSocket.OPEN) {
+              rc.ws.send(serialized);
+            }
+          }
         }
         return;
       }
 
       // Low-latency WebSocket relay for Custom (legacy co-op) rooms (avoids HTTP POST lag!)
       if (type === 'room_relay' && typeof msg.roomId === 'string' && msg.roomId.length > 0) {
-        const targetChannel = `coop:room:${msg.roomId}`;
+        const targetChannel = roomChannelName(msg.roomId);
         if (!conn.channels.has(targetChannel)) return;
         const kind = typeof msg.kind === 'string' ? msg.kind : '';
         const packetData: Record<string, unknown> =
@@ -472,13 +481,16 @@ export function attachBrawlWebSocketServer(
             : kind === 'coop_smash' && msg.payload && typeof msg.payload === 'object'
               ? { type: 'smash', roomId: msg.roomId, attacker: username, ...(msg.payload as Record<string, unknown>) }
               : { type: 'brawl_relay', from: username, kind, payload: msg.payload ?? null };
+        const serialized = JSON.stringify({
+          type: 'channel_msg',
+          channel: targetChannel,
+          data: packetData,
+        });
         for (const c of clients) {
           if (c.ws === ws || !c.channels.has(targetChannel)) continue;
-          sendJson(c.ws, {
-            type: 'channel_msg',
-            channel: targetChannel,
-            data: packetData,
-          });
+          if (c.ws.readyState === WebSocket.OPEN) {
+            c.ws.send(serialized);
+          }
         }
         return;
       }
@@ -518,10 +530,26 @@ export function attachBrawlWebSocketServer(
         const theme = oldRoom?.theme ?? (typeof msg.theme === 'string' && (THEME_KEYS as readonly string[]).includes(msg.theme) ? (msg.theme as ThemeKey) : 'slate');
         const mode = oldRoom?.mode ?? (typeof msg.mode === 'string' ? (msg.mode as BrawlQueueMode) : 'solos');
 
-        if (conn.matchId === targetMatchId) conn.matchId = null;
-        removeUserFromBrawlRoom(targetMatchId, username);
-        matchmaker.setOnline(username, 'lobby');
-        broadcastPresence();
+        if (oldRoom && !oldRoom.ended) {
+          oldRoom.finishedUsers.add(username);
+          const meEntry = oldRoom.humans.find((h) => h.username === username);
+          const hasLivingTeammate =
+            oldRoom.mode !== 'solos' &&
+            meEntry !== undefined &&
+            oldRoom.humans.some(
+              (h) => h.username !== username && h.teamId === meEntry.teamId && !oldRoom.finishedUsers.has(h.username),
+            );
+          if (hasLivingTeammate) {
+            // Keep conn.matchId & room membership alive so spectating works AND team victory settles cleanly!
+            return;
+          }
+        }
+        // Keep conn.matchId active during live match so spectating & brawl_end still arrive cleanly.
+        if (!oldRoom || oldRoom.ended) {
+          if (conn.matchId === targetMatchId) conn.matchId = null;
+          matchmaker.setOnline(username, 'lobby');
+          broadcastPresence();
+        }
         void settleBrawlMatchProgression(
           { redis: opts.redis, now: () => Date.now() },
           username,
@@ -630,6 +658,7 @@ export function attachBrawlWebSocketServer(
         startedAtMs: nowMs,
         host: humans[0]?.username ?? '',
         humans,
+        finishedUsers: new Set(),
         ended: false,
       };
       activeRooms.set(room.matchId, room);

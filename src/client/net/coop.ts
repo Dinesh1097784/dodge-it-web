@@ -142,6 +142,31 @@ export async function leaveCoopRoom(roomId: string): Promise<CoopRoomResponse> {
   }
 }
 
+export async function switchCoopTeam(
+  roomId: string,
+  target?: string,
+  teamId?: number,
+): Promise<CoopRoomResponse> {
+  try {
+    return await postJson<CoopRoomResponse>(
+      `/api/room/${encodeURIComponent(roomId)}/team`,
+      { target, teamId },
+    );
+  } catch {
+    return { ok: false, error: 'Unable to switch team' };
+  }
+}
+
+export async function syncCoopRoomSkills(roomId: string): Promise<CoopRoomResponse> {
+  try {
+    return await postJson<CoopRoomResponse>(
+      `/api/room/${encodeURIComponent(roomId)}/sync-skills`,
+    );
+  } catch {
+    return { ok: false, error: 'Unable to sync skills' };
+  }
+}
+
 export async function heartbeatCoopRoom(roomId: string): Promise<void> {
   try {
     await postJson<{ ok: boolean }>(`/api/room/${encodeURIComponent(roomId)}/heartbeat`);

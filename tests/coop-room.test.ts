@@ -820,4 +820,51 @@ describe('Co-op Multiplayer Rooms (/api/room/*)', () => {
     });
     expect(badRes.status).toBe(400);
   });
+
+  it('supports Custom team mode (duos), team switching, and server-synced equippedSkills', async () => {
+    const h = createCoopHarness();
+    h.setUser('alice');
+    await h.app.request('/api/skills/equip', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ equippedSkills: ['chrono_blink', 'tectonic_wall'] }),
+    });
+    const createRes = await h.app.request('/api/room/create', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ config: { ...makeConfig(), mode: 'duos' } }),
+    });
+    expect(createRes.status).toBe(200);
+    const { room } = (await createRes.json()) as { room: CoopRoomState };
+    expect(room.config.mode).toBe('duos');
+    expect(room.players[0].equippedSkills).toEqual(['chrono_blink', 'tectonic_wall']);
+
+    h.setUser('bob');
+    await h.app.request('/api/skills/equip', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ equippedSkills: ['shockwave_whip'] }),
+    });
+    const joinRes = await h.app.request('/api/room/join', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ roomId: room.id }),
+    });
+    expect(joinRes.status).toBe(200);
+    const { room: joined } = (await joinRes.json()) as { room: CoopRoomState };
+    const alice = joined.players.find((p) => p.username === 'alice')!;
+    const bob = joined.players.find((p) => p.username === 'bob')!;
+    expect(bob.equippedSkills).toEqual(['shockwave_whip']);
+    expect(alice.teamId).not.toBe(bob.teamId);
+
+    // Bob switches onto Alice's team
+    const swRes = await h.app.request(`/api/room/${room.id}/team`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ teamId: alice.teamId }),
+    });
+    expect(swRes.status).toBe(200);
+    const { room: switched } = (await swRes.json()) as { room: CoopRoomState };
+    expect(switched.players.find((p) => p.username === 'bob')?.teamId).toBe(alice.teamId);
+  });
 });

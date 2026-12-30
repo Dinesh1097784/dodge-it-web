@@ -1,5 +1,5 @@
 import { randomInt } from 'node:crypto';
-import { BRAWL_WEAPON_IDS } from '@shared/brawlConstants.js';
+import { BRAWL_QUEUE_MODES, BRAWL_SKILL_IDS, BRAWL_WEAPON_IDS } from '@shared/brawlConstants.js';
 import {
   COOP_CODE_ALPHABET,
   COOP_CODE_LENGTH,
@@ -10,6 +10,8 @@ import {
   THEME_KEYS,
 } from '@shared/constants.js';
 import type {
+  BrawlQueueMode,
+  BrawlSkillId,
   BrawlWeaponId,
   CoopBumpIntent,
   CoopMatchEndSummary,
@@ -25,6 +27,7 @@ import type {
 } from '@shared/types.js';
 import { Hono } from 'hono';
 import type { ServerDeps } from '../lib/deps.js';
+import { getPlayerSkills } from './skills.js';
 import {
   publicRoomsKey,
   roomChannelName,
@@ -108,6 +111,14 @@ function validateRoomConfig(
     return { ok: false, error: 'Invalid visibility (expected public or private)' };
   }
 
+  let mode: Exclude<BrawlQueueMode, 'custom'> = 'solos';
+  if (obj.mode !== undefined) {
+    if (obj.mode !== 'solos' && obj.mode !== 'duos' && obj.mode !== 'trios' && obj.mode !== 'squads') {
+      return { ok: false, error: 'Invalid mode (expected solos, duos, trios, or squads)' };
+    }
+    mode = obj.mode;
+  }
+
   const effectiveBotCount = obj.botsEnabled ? obj.botCount : 0;
   if (effectiveBotCount + obj.maxPlayers > COOP_MAX_TOTAL_ENTITIES) {
     return {
@@ -128,6 +139,7 @@ function validateRoomConfig(
       maxPlayers: obj.maxPlayers,
       visibility: obj.visibility,
       enabledWeapons,
+      mode,
     },
   };
 }
@@ -156,6 +168,11 @@ function parsePlayersHash(
   for (const [username, raw] of Object.entries(rawHash)) {
     try {
       const parsed = JSON.parse(raw) as Partial<CoopPlayerInfo>;
+      const equippedSkills = Array.isArray(parsed.equippedSkills)
+        ? parsed.equippedSkills
+            .filter((s): s is BrawlSkillId => typeof s === 'string' && BRAWL_SKILL_IDS.includes(s as BrawlSkillId))
+            .slice(0, 4)
+        : undefined;
       list.push({
         username,
         colorIdx:
@@ -167,6 +184,10 @@ function parsePlayersHash(
           typeof parsed.joinedAtMs === 'number' && Number.isFinite(parsed.joinedAtMs)
             ? parsed.joinedAtMs
             : 0,
+        ...(typeof parsed.teamId === 'number' && Number.isInteger(parsed.teamId) && parsed.teamId >= 0
+          ? { teamId: parsed.teamId }
+          : {}),
+        ...(equippedSkills ? { equippedSkills } : {}),
       });
     } catch {
       // Ignore malformed player entry.
@@ -366,11 +387,14 @@ export function createRoomRoutes(deps: ServerDeps): Hono {
     const config = parsedConfig.data;
     const code = config.visibility === 'private' ? await generateUniqueRoomCode(deps) : null;
 
+    const hostSkills = await getPlayerSkills(deps.redis, username);
     const hostPlayer: CoopPlayerInfo = {
       username,
       colorIdx: 0,
       isHost: true,
       joinedAtMs: nowMs,
+      teamId: 0,
+      equippedSkills: hostSkills.equippedSkills,
     };
 
     await deps.redis.hSet(roomKey(id), {
@@ -545,13 +569,36 @@ export function createRoomRoutes(deps: ServerDeps): Hono {
     }
 
     const nowMs = deps.now();
-    const latestPlayersHash = await deps.redis.hGetAll(pKey);
+    const [latestPlayersHash, joinSkills] = await Promise.all([
+      deps.redis.hGetAll(pKey),
+      getPlayerSkills(deps.redis, username),
+    ]);
     const latestPlayers = parsePlayersHash(latestPlayersHash);
+    const modeSpec = BRAWL_QUEUE_MODES[existingRoom.config.mode ?? 'solos'];
+    let assignedTeamId = latestPlayers.length;
+    if (modeSpec && modeSpec.teamSize > 1) {
+      const teamCounts = new Array<number>(modeSpec.teamCount).fill(0);
+      for (const lp of latestPlayers) {
+        const tid = typeof lp.teamId === 'number' ? lp.teamId % modeSpec.teamCount : 0;
+        teamCounts[tid]++;
+      }
+      let bestT = 0;
+      let lowest = Infinity;
+      for (let t = 0; t < modeSpec.teamCount; t++) {
+        if (teamCounts[t] < modeSpec.teamSize && teamCounts[t] < lowest) {
+          lowest = teamCounts[t];
+          bestT = t;
+        }
+      }
+      assignedTeamId = bestT;
+    }
     const newPlayer: CoopPlayerInfo = {
       username,
       colorIdx: pickNextColorIdx(latestPlayers),
       isHost: false,
       joinedAtMs: nowMs,
+      teamId: assignedTeamId,
+      equippedSkills: joinSkills.equippedSkills,
     };
 
     await deps.redis.hSet(pKey, { [username]: JSON.stringify(newPlayer) });
@@ -723,6 +770,26 @@ export function createRoomRoutes(deps: ServerDeps): Hono {
         ? THEME_KEYS[randomInt(THEME_KEYS.length)]!
         : room.config.theme;
 
+    // Refresh every player's equippedSkills from server store right before starting the match
+    const refreshedPlayers: CoopPlayerInfo[] = await Promise.all(
+      room.players.map(async (p, idx) => {
+        const sk = await getPlayerSkills(deps.redis, p.username);
+        const modeSpec = BRAWL_QUEUE_MODES[room.config.mode ?? 'solos'];
+        const teamId =
+          modeSpec && modeSpec.teamSize > 1
+            ? (typeof p.teamId === 'number' ? p.teamId % modeSpec.teamCount : idx % modeSpec.teamCount)
+            : idx;
+        return { ...p, teamId, equippedSkills: sk.equippedSkills };
+      }),
+    );
+    const playerUpdates: Record<string, string> = {};
+    for (const p of refreshedPlayers) {
+      playerUpdates[p.username] = JSON.stringify(p);
+    }
+    if (Object.keys(playerUpdates).length > 0) {
+      await deps.redis.hSet(pKey, playerUpdates);
+    }
+
     await deps.redis.hSet(rKey, {
       status: 'playing',
       matchSeed: String(matchSeed),
@@ -735,6 +802,7 @@ export function createRoomRoutes(deps: ServerDeps): Hono {
 
     const updatedRoom: CoopRoomState = {
       ...room,
+      players: refreshedPlayers,
       status: 'playing',
       matchSeed,
       activeTheme: resolvedTheme,
@@ -749,6 +817,90 @@ export function createRoomRoutes(deps: ServerDeps): Hono {
       matchSeed,
     });
     return c.json({ ok: true, room: updatedRoom, matchSeed }, 200);
+  });
+
+  router.post('/:id/team', async (c) => {
+    const username = (await deps.auth.getCurrentUsername()) ?? null;
+    if (!username) return c.json({ ok: false, error: 'Authentication required' }, 401);
+
+    const id = c.req.param('id').trim();
+    const rKey = roomKey(id);
+    const pKey = roomPlayersKey(id);
+    const [hash, playersHash] = await Promise.all([
+      deps.redis.hGetAll(rKey),
+      deps.redis.hGetAll(pKey),
+    ]);
+    const room = parseRoomState(id, hash, playersHash);
+    if (!room) return c.json({ ok: false, error: 'Room not found' }, 404);
+    if (room.status !== 'lobby') {
+      return c.json({ ok: false, error: 'Cannot switch teams during a match' }, 409);
+    }
+    const modeSpec = BRAWL_QUEUE_MODES[room.config.mode ?? 'solos'];
+    if (!modeSpec || modeSpec.teamSize <= 1) {
+      return c.json({ ok: false, error: 'Teams are only available in Duos, Trios, or Squads mode' }, 400);
+    }
+
+    let body: { target?: unknown; teamId?: unknown } = {};
+    try {
+      body = (await c.req.json()) as { target?: unknown; teamId?: unknown };
+    } catch {
+      return c.json({ ok: false, error: 'Invalid JSON body' }, 400);
+    }
+    const targetName =
+      typeof body.target === 'string' && body.target.trim().length > 0
+        ? body.target.trim()
+        : username;
+    if (targetName !== username && room.host !== username) {
+      return c.json({ ok: false, error: 'Only host can move other players' }, 403);
+    }
+    const target = room.players.find((p) => p.username === targetName);
+    if (!target) return c.json({ ok: false, error: 'Player not in room' }, 404);
+    const nextTeam =
+      typeof body.teamId === 'number' && Number.isInteger(body.teamId) && body.teamId >= 0 && body.teamId < modeSpec.teamCount
+        ? body.teamId
+        : (((target.teamId ?? 0) + 1) % modeSpec.teamCount);
+    const updatedPlayer: CoopPlayerInfo = { ...target, teamId: nextTeam };
+    await deps.redis.hSet(pKey, { [target.username]: JSON.stringify(updatedPlayer) });
+    const nowMs = deps.now();
+    await deps.redis.hSet(rKey, { updatedAtMs: String(nowMs) });
+    const updatedRoom: CoopRoomState = {
+      ...room,
+      players: room.players.map((p) => (p.username === target.username ? updatedPlayer : p)),
+      updatedAtMs: nowMs,
+    };
+    updateRoomAuthCache(updatedRoom);
+    await broadcastRoom(deps, id, { type: 'room_state', room: updatedRoom });
+    return c.json({ ok: true, room: updatedRoom }, 200);
+  });
+
+  router.post('/:id/sync-skills', async (c) => {
+    const username = (await deps.auth.getCurrentUsername()) ?? null;
+    if (!username) return c.json({ ok: false, error: 'Authentication required' }, 401);
+
+    const id = c.req.param('id').trim();
+    const rKey = roomKey(id);
+    const pKey = roomPlayersKey(id);
+    const [hash, playersHash] = await Promise.all([
+      deps.redis.hGetAll(rKey),
+      deps.redis.hGetAll(pKey),
+    ]);
+    const room = parseRoomState(id, hash, playersHash);
+    if (!room) return c.json({ ok: false, error: 'Room not found' }, 404);
+    const target = room.players.find((p) => p.username === username);
+    if (!target) return c.json({ ok: false, error: 'Not a member of this room' }, 403);
+    const sk = await getPlayerSkills(deps.redis, username);
+    const updatedPlayer: CoopPlayerInfo = { ...target, equippedSkills: sk.equippedSkills };
+    await deps.redis.hSet(pKey, { [username]: JSON.stringify(updatedPlayer) });
+    const nowMs = deps.now();
+    await deps.redis.hSet(rKey, { updatedAtMs: String(nowMs) });
+    const updatedRoom: CoopRoomState = {
+      ...room,
+      players: room.players.map((p) => (p.username === username ? updatedPlayer : p)),
+      updatedAtMs: nowMs,
+    };
+    updateRoomAuthCache(updatedRoom);
+    await broadcastRoom(deps, id, { type: 'room_state', room: updatedRoom });
+    return c.json({ ok: true, room: updatedRoom }, 200);
   });
 
   router.post('/:id/lobby', async (c) => {

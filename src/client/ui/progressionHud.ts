@@ -1856,6 +1856,7 @@ export class ProgressionController {
 
     if (
       crate &&
+      !document.body.classList.contains('custom-room-active') &&
       (containerId === 'brawl-personal-reward-box' || containerId === 'brawl-end-reward-box')
     ) {
       const dedupeKey =

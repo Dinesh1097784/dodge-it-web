@@ -443,4 +443,37 @@ describe('DODGE IT Standalone Brawl Simulation & Systems', () => {
     expect(data.top[0].isCaller).toBe(true);
     expect(data.top[1].username).toBe('Beta');
   });
+
+  it('syncs 0, 1, 3, and 4 (Prestige) equipped skills onto party and active queue tickets', () => {
+    const mm = new BrawlMatchmaker(() => 0.1);
+    mm.createOrGetParty('Dinesh', ['hulk_leap', 'grapple_slingshot']);
+    mm.setOnline('dinesh', 'lobby', ['chrono_blink']);
+    expect(mm.getUserParty('Dinesh')?.members[0].equippedSkills).toEqual(['chrono_blink']);
+
+    mm.setOnline('Dinesh', 'lobby', []);
+    expect(mm.getUserParty('Dinesh')?.members[0].equippedSkills).toEqual([]);
+
+    mm.setOnline('Dinesh', 'lobby', ['chrono_blink', 'tectonic_wall', 'shockwave_whip', 'phantom_decoy']);
+    expect(mm.getUserParty('Dinesh')?.members[0].equippedSkills).toEqual([
+      'chrono_blink',
+      'tectonic_wall',
+      'shockwave_whip',
+      'phantom_decoy',
+    ]);
+  });
+
+  it('distributes separate solo tickets onto opposing teams in Duos map vote', () => {
+    const mm = new BrawlMatchmaker(() => 0.25);
+    mm.enqueue('Alice', 'duos', ['hulk_leap'], 0);
+    mm.enqueue('Bob', 'duos', ['anchor_slam'], 100);
+    const tick = mm.tick(15_000);
+    expect(tick.newVotes).toHaveLength(1);
+    const vote = tick.newVotes[0];
+    const started = mm.tick(15_000 + 20_000).startedMatches;
+    expect(started).toHaveLength(1);
+    const alice = started[0].humans.find((h) => h.username === 'Alice')!;
+    const bob = started[0].humans.find((h) => h.username === 'Bob')!;
+    expect(alice.teamId).not.toBe(bob.teamId);
+    expect(vote.options).toHaveLength(3);
+  });
 });
