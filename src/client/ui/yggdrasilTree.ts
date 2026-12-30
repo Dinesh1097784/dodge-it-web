@@ -93,7 +93,7 @@ const SHORT_TO_ID: Record<ShortKey, BrawlSkillId> = {
 const TREE_OFFSET_X = 10; // Shifted left from 55 so right column stays 100% clear for the postcard
 
 const SKILL_NODES: Array<[ShortKey, string, number, number]> = [
-  ['leap', 'Hulk Leap', 306, 498],
+  ['leap', 'Leap', 306, 498],
   ['grapple', 'Grapple', 624, 498],
   ['wall', 'Wall', 162, 438],
   ['surge', 'Surge', 768, 438],

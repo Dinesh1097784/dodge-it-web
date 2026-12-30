@@ -229,7 +229,7 @@ export const BRAWL_SKILLS: Record<BrawlSkillId, BrawlSkillDef> = {
   // Branch 1: MIGHT (Root & Left Canopy)
   hulk_leap: {
     id: 'hulk_leap',
-    name: 'Hulk Leap',
+    name: 'Leap',
     shortName: 'LEAP',
     branch: 'might',
     tier: 1,

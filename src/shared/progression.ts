@@ -361,7 +361,7 @@ export const SECRET_ACHIEVEMENTS: Record<SecretAchievementId, SecretAchievementD
   sky_dunk: {
     id: 'sky_dunk',
     name: 'Sky Dunk',
-    description: 'Land a ring-out with Hulk Leap off a bounce pad or peak altitude.',
+    description: 'Land a ring-out with Leap off a bounce pad or peak altitude.',
     spReward: 3,
     coinReward: 120,
   },

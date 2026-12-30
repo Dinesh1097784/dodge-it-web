@@ -1746,7 +1746,7 @@ export function bootGame(hooks = {}) {
       const startBadge = document.getElementById('start-badge');
       if (startBadge) startBadge.textContent = `DAILY #${DAILY_NUM} · ${activeTh.name.toUpperCase()} BOSS`;
       const btnPlay = document.getElementById('btn-play');
-      if (btnPlay) btnPlay.textContent = `PLAY DAILY #${DAILY_NUM}`;
+      if (btnPlay) btnPlay.textContent = 'PLAY';
       const themePill = document.getElementById('daily-theme-pill');
       if (themePill) {
         themePill.textContent = `Theme: ${dailyTh.name}`;
@@ -14018,7 +14018,7 @@ export function bootGame(hooks = {}) {
           player.vy = 0;
           playerSquash.x = 1.26; playerSquash.y = 0.72; playerSquash.z = 1.26;
           vfx.spawnDustPlume(player.x, player.z, 1.9, 0xEF4444, false);
-          spawnFloatPopup(player.x, player.z, 'HULK LEAP!', 'bump');
+          spawnFloatPopup(player.x, player.z, 'LEAP!', 'bump');
         }
       } else if (slot.id === 'anchor_slam') {
         brawlSession.anchorTimer = spec.primeSec;
@@ -14833,7 +14833,7 @@ export function bootGame(hooks = {}) {
                 blastR,
                 blastPow,
                 0xEF4444,
-                comboMult >= 1.18 ? 'SUPER SMASH!' : 'HULK SMASH!'
+                comboMult >= 1.18 ? 'SUPER SMASH!' : 'LEAP SMASH!'
               );
               if (slot) {
                 slot.state = 'cooldown';
