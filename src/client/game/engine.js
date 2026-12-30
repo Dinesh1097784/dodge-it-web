@@ -5060,6 +5060,7 @@ export function bootGame(hooks = {}) {
 
     function setBossTheme(key) {
       Object.values(chars).forEach(c => bossGroup.remove(c));
+      bossGroup.rotation.y = 0;
       const c = chars[key];
       [bossCore, bossWhiteFrame, bossRing1, bossRing2].forEach(o => { o.visible = !c; });
       if (c) bossGroup.add(c);
@@ -6808,6 +6809,7 @@ export function bootGame(hooks = {}) {
       mslWing:   new THREE.BoxGeometry(0.46, 0.045, 0.32),
       mslTrim:   new THREE.BoxGeometry(0.48, 0.055, 0.075),
       mslFin:    new THREE.BoxGeometry(0.05, 0.20, 0.26),
+      mslFlame:  new THREE.ConeGeometry(0.145, 0.56, 6),
       mslSmoke:  new THREE.BoxGeometry(0.11, 0.11, 0.11),
       mslSpark:  new THREE.BoxGeometry(0.09, 0.09, 0.09),
       arcCore:   new THREE.BoxGeometry(0.14, 0.14, 1.0),
@@ -6923,34 +6925,87 @@ export function bootGame(hooks = {}) {
         g.add(fin);
       });
 
-      // Rear thruster glow + staggered voxel plasma & dark-slate smoke wake
-      const glow = new THREE.Mesh(BG.mslSpark, flareMat);
-      glow.scale.set(1.8, 1.1, 1.6);
-      glow.position.set(0, 0, -0.44);
-      g.add(glow);
+      // Rear animated thruster plasma jet + white-hot core + streaming voxel exhaust cubes
+      const flame = new THREE.Mesh(BG.mslFlame, flareMat);
+      flame.rotation.x = -Math.PI / 2;
+      flame.position.set(0, 0, -0.66);
+      g.add(flame);
 
       const core = new THREE.Mesh(BG.mslSpark, BM.techCoreW);
-      core.scale.set(1.0, 0.8, 1.0);
-      core.position.set(0, 0, -0.42);
+      core.scale.set(1.15, 0.85, 1.65);
+      core.position.set(0, 0, -0.44);
       g.add(core);
 
       const wakeSpecs = [
-        [0.0, 0.02, -0.60, flareMat, 1.0],
-        [-0.08, 0.05, -0.76, trimMat, 0.85],
-        [0.09, -0.02, -0.82, BM.techTrim, 0.95],
-        [-0.04, 0.08, -0.98, BM.techTrim, 0.8],
-        [0.06, 0.02, -1.12, flareMat, 0.65],
+        [0.0,   0.01, flareMat,    1.10, 0.00],
+        [-0.09, 0.05, trimMat,     0.92, 0.14],
+        [0.10, -0.03, BM.techTrim, 1.05, 0.28],
+        [-0.05, 0.07, flareMat,    0.88, 0.42],
+        [0.06,  0.03, BM.techTrim, 0.98, 0.56],
+        [-0.08,-0.04, trimMat,     0.80, 0.70],
+        [0.02,  0.06, BM.techTrim, 0.90, 0.84],
       ];
-      wakeSpecs.forEach(([wx, wy, wz, mat, sc]) => {
+      const wakeCubes = wakeSpecs.map(([wx, wy, mat, sc, phase]) => {
         const cb = new THREE.Mesh(BG.mslSmoke, mat);
-        cb.position.set(wx, wy, wz);
+        cb.position.set(wx, wy, -0.46 - phase * 1.1);
         cb.scale.setScalar(sc);
         cb.rotation.set(0.2, 0.4, 0.1);
         g.add(cb);
+        return { m: cb, baseX: wx, baseY: wy, baseScale: sc, phase };
       });
 
+      g.userData = { flame, core, wakeCubes, seed: Math.random() * 10 };
+      animateSlateMissile(g, 0, g.userData.seed);
       g.scale.setScalar(isSec ? 1.14 : 1.32);
       return g;
+    }
+
+    function animateSlateMissile(mesh, t, seed = 0) {
+      const ud = mesh && mesh.userData;
+      if (!ud || !ud.wakeCubes) return;
+      const flick = Math.sin(t * 48 + seed);
+      const flick2 = Math.cos(t * 56 + seed * 1.7);
+      if (ud.flame) {
+        ud.flame.scale.set(0.86 + flick * 0.18, 1.0 + flick2 * 0.55, 0.86 + flick * 0.18);
+        ud.flame.position.z = -0.64 - (0.08 + flick2 * 0.08);
+      }
+      if (ud.core) {
+        ud.core.scale.set(1.0 + flick * 0.16, 0.85 + flick2 * 0.12, 1.45 + Math.sin(t * 62 + seed) * 0.48);
+      }
+      ud.wakeCubes.forEach((wc) => {
+        const p = (t * 4.8 + wc.phase) % 1;
+        wc.m.position.set(
+          wc.baseX + Math.sin(t * 15 + wc.phase * 11) * 0.10 * p,
+          wc.baseY + Math.cos(t * 12 + wc.phase * 9) * 0.07 * p,
+          -0.46 - p * 1.25
+        );
+        wc.m.scale.setScalar(Math.max(0.18, (1 - p * 0.78) * wc.baseScale));
+        wc.m.rotation.set(t * 5.5 + wc.phase * 6, t * 4.2 + wc.phase * 4, t * 3.1);
+      });
+    }
+
+    const _slateMuzzlePos = new THREE.Vector3();
+    const _slateBeamEnd = new THREE.Vector3();
+    function positionBeamMesh(bm, effLen, active, isPrimaryAim = false) {
+      if (currentThemeKey === 'slate' && chars.slate && chars.slate.userData && chars.slate.userData.r && chars.slate.userData.r.muzzle) {
+        if (isPrimaryAim && gameState !== 'START') {
+          bossGroup.rotation.y = 0;
+          chars.slate.rotation.y = Math.PI / 2 - bm.angle;
+        }
+        bossGroup.updateMatrixWorld(true);
+        chars.slate.userData.r.muzzle.getWorldPosition(_slateMuzzlePos);
+        _slateBeamEnd.set(Math.cos(bm.angle) * effLen, 0.58, Math.sin(bm.angle) * effLen);
+        const mx = _slateMuzzlePos.x, my = _slateMuzzlePos.y, mz = _slateMuzzlePos.z;
+        const ex = _slateBeamEnd.x, ey = _slateBeamEnd.y, ez = _slateBeamEnd.z;
+        const segDist = Math.max(0.8, Math.hypot(ex - mx, ey - my, ez - mz));
+        bm.mesh.position.set((mx + ex) * 0.5, (my + ey) * 0.5, (mz + ez) * 0.5);
+        bm.mesh.lookAt(_slateBeamEnd);
+        bm.mesh.scale.set(active ? 1.38 : 0.45, active ? 1.38 : 0.45, segDist / bm.len);
+        return;
+      }
+      bm.mesh.scale.set(active ? 1.55 : 0.5, 1, effLen / bm.len);
+      bm.mesh.position.set(Math.cos(bm.angle) * (effLen / 2), 0.58, Math.sin(bm.angle) * (effLen / 2));
+      bm.mesh.rotation.set(0, -bm.angle + Math.PI / 2, 0);
     }
 
     function makeSlateArrowMesh(isDown) {
@@ -9162,10 +9217,7 @@ export function bootGame(hooks = {}) {
             ? getTectonicWallBlock(0, 0, Math.cos(bm.angle) * bm.len, Math.sin(bm.angle) * bm.len)
             : null;
           const effLen = beamWallHit ? Math.max(1.2, beamWallHit.hitT * bm.len) : bm.len;
-          bm.mesh.scale.x = active ? 1.55 : 0.5;
-          bm.mesh.scale.z = effLen / bm.len;
-          bm.mesh.position.set(Math.cos(bm.angle) * (effLen / 2), 0.58, Math.sin(bm.angle) * (effLen / 2));
-          bm.mesh.rotation.y = -bm.angle + Math.PI / 2;
+          positionBeamMesh(bm, effLen, active, true);
         }
       );
 
@@ -9324,10 +9376,7 @@ export function bootGame(hooks = {}) {
           ? getTectonicWallBlock(0, 0, Math.cos(bm.angle) * bm.len, Math.sin(bm.angle) * bm.len)
           : null;
         const effLen = beamWallHit ? Math.max(1.2, beamWallHit.hitT * bm.len) : bm.len;
-        bm.mesh.scale.x = active ? 1.55 : 0.5;
-        bm.mesh.scale.z = effLen / bm.len;
-        bm.mesh.position.set(Math.cos(bm.angle) * (effLen / 2), 0.58, Math.sin(bm.angle) * (effLen / 2));
-        bm.mesh.rotation.y = -bm.angle + Math.PI / 2;
+        positionBeamMesh(bm, effLen, active, bm === beams[0]);
       });
       slams.forEach((s) => {
         s.age += rawDt;
@@ -9347,6 +9396,7 @@ export function bootGame(hooks = {}) {
         pr.mesh.position.set(pr.x, pr.kind === 'paper' ? 0.62 : 0.6, pr.z);
         if (currentThemeKey === 'slate') {
           pr.mesh.rotation.z = 0; // Keep Option C stealth delta wings level & wide!
+          animateSlateMissile(pr.mesh, elapsed + (pr.id || 0) * 0.13, pr.id || 0);
         } else if (currentThemeKey === 'sunset' && pr.kind !== 'paper' && pr.kind !== 'arrow') {
           pr.mesh.rotation.z += rawDt * 11;
         } else if (pr.spin !== false) {
@@ -12537,10 +12587,7 @@ export function bootGame(hooks = {}) {
             vfx.spawnSparks(beamWallHit.hitX, 0.95, beamWallHit.hitZ, 0xFDE047, 2, 3.0, 4.5, { themed: false });
           }
         }
-        bm.mesh.scale.x = active ? 1.55 : 0.5;
-        bm.mesh.scale.z = effLen / bm.len;
-        bm.mesh.position.set(Math.cos(bm.angle) * (effLen / 2), 0.58, Math.sin(bm.angle) * (effLen / 2));
-        bm.mesh.rotation.y = -bm.angle + Math.PI / 2;
+        positionBeamMesh(bm, effLen, active, i === 0);
 
         if (active) {
           if (localCanInteract) {
@@ -12670,7 +12717,10 @@ export function bootGame(hooks = {}) {
         pr.x += pr.vx * dt;
         pr.z += pr.vz * dt;
         pr.mesh.position.set(pr.x, 0.6, pr.z);
-        if (currentThemeKey === 'sunset') {
+        if (currentThemeKey === 'slate') {
+          pr.mesh.rotation.z = 0;
+          animateSlateMissile(pr.mesh, elapsed, (pr.id || i) * 1.37);
+        } else if (currentThemeKey === 'sunset') {
           pr.mesh.rotation.z += dt * 11;
           const flick = Math.sin(elapsed * 28 + i * 1.7);
           pr.mesh.scale.set(0.96 + flick * 0.10, 0.96 - flick * 0.08, 1.0 + Math.sin(elapsed * 34 + i) * 0.16);
